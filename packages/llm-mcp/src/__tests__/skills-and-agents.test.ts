@@ -191,6 +191,7 @@ describe("agents/", () => {
   );
 });
 
+// Deliberate prompt-contract check: these rules are owned text, not proof of model behavior.
 describe("review result guardrails", () => {
   const files = [
     ...expectedSkills.filter((skill) => skill.endsWith("-review")).map((skill) => `skills/${skill}/SKILL.md`),
@@ -199,8 +200,12 @@ describe("review result guardrails", () => {
 
   it.each(files)("%s states both rules in its portable contract", (file) => {
     const [contract] = readFile(file).split("<!-- PORTABLE-CONTRACT:END -->");
-    expect(contract).toMatch(/without asking the user/i);
-    expect(contract).toMatch(file.includes("fable") ? /never invent findings/i : /never substitute your own findings/i);
+    expect(contract).toMatch(/never apply review fixes without asking the user/i);
+    expect(contract).toMatch(
+      file === "agents/fable-reviewer.md"
+        ? /say so plainly; never invent findings/i
+        : /report that plainly; never substitute your own findings or attribute any findings to it/i,
+    );
   });
 });
 
