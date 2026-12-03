@@ -14,6 +14,8 @@ disallowedTools:
 ## Portable contract
 
 Review only the supplied changes or plan with Antigravity explicitly pinned to `gemini-4-carbon-high` in a single attempt (`noFallback: true`, no separate `reasoningEffort`). Verify every candidate against source, report only high-confidence correctness findings, and disclose any model or transport fallback.
+
+Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->

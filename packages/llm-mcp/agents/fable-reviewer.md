@@ -15,6 +15,8 @@ tools:
 ## Portable contract
 
 Review only the supplied changes in a read-only independent Fable context. Validate every candidate against source, require concrete file/line evidence, and report only high-confidence correctness findings.
+
+Never apply review fixes without asking the user first. If the review cannot be completed, say so plainly; never invent findings.
 <!-- PORTABLE-CONTRACT:END -->
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->

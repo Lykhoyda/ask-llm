@@ -7,6 +7,8 @@ description: Review the current code changes specifically with OpenAI GPT-6.2 So
 ## Portable contract
 
 Gather a bounded diff and context brief, request a read-only Codex review explicitly pinned to `gpt-6.2-sol` with `reasoningEffort: "high"`, verify findings against source, and disclose any model or transport fallback. Do not silently substitute another provider.
+
+Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Host adapters
