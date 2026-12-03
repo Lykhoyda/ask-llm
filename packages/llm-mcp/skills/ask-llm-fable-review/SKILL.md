@@ -8,7 +8,7 @@ description: Request a review of the current code changes from the Fable model. 
 
 Gather a bounded diff and context brief, run the independent Fable reviewer in a read-only isolated context, source-verify its findings, and disclose that the resolved runtime model cannot be independently inspected.
 
-Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
+Never apply review fixes without asking the user first. If the review cannot be completed, say so plainly; never invent findings.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Host adapters

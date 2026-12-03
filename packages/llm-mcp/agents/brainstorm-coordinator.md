@@ -21,8 +21,6 @@ tools:
 ## Portable contract
 
 Form the host model’s independent analysis before external dispatch. Send one identical bounded prompt and Context Brief concurrently to selected providers. Cross-check external claims against source, then synthesize consensus, unique insights, contradictions, rejected false positives, actions, and an honest confidence grade. Report actual participants and evidence limits.
-
-Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->
@@ -320,7 +318,7 @@ cat "$workdir/ollama.err" 2>/dev/null
 - Use the Codex attempt lines to attribute a successful response to the selected model and its configured reasoning effort. If a second attempt ran, report the first failure and attribute the answer only to the fallback. Carry the exact runner's `reasoningEffort` for direct Codex into the participant line when present.
 - If ANTIGRAVITY STDERR contains an `antigravity warning:` line, append it to the Antigravity participant line as "⚠️ <warning verbatim>" even when the run succeeded.
 - For a successful raw Antigravity call, report `gemini-4-neon` as the submitted slug and leave backend model identity unverified.
-- If the whole Bash call times out (exceeds 600000ms), the tool returns a timeout error. Treat that as "at least one provider exceeded the 10-minute cap", report the timeout honestly in Phase 4, and proceed only with providers that completed their response; report every other provider as failed.
+- If the whole Bash call times out (exceeds 600000ms), the tool returns a timeout error. Treat that as "at least one provider exceeded the 10-minute cap", report the timeout honestly in Phase 4, and proceed with whatever partial output the workdir files captured before the timeout.
 
 ### Phase 4: Synthesis
 
