@@ -7,6 +7,8 @@ description: Get a second opinion from Google Antigravity (agy) on your current 
 ## Portable contract
 
 Gather the relevant staged, unstaged, and untracked code changes; build a bounded context brief; request an Antigravity review; verify each reported finding against source; and return only prioritized, source-supported findings. Preserve read-only intent, provider authentication errors, timeout behavior, and explicit failure disclosure.
+
+Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Host adapters

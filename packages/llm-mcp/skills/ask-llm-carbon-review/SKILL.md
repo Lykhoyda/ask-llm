@@ -7,6 +7,8 @@ description: Review the current code changes or a plan specifically with Google 
 ## Portable contract
 
 Gather a bounded diff (or the plan under review) and context brief, request a read-only Antigravity review explicitly pinned to `gemini-4-carbon-high` with `noFallback: true`, verify findings against source, and disclose any model or transport fallback. The model ID already carries the High effort tier, so omit `reasoningEffort`: Ask LLM rejects a separate effort with a tiered ID. Do not silently substitute another provider, model, or tool.
+
+Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Host adapters

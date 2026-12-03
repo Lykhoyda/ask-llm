@@ -7,6 +7,8 @@ description: Review the current code changes or a plan specifically with OpenAI 
 ## Portable contract
 
 Gather a bounded diff (or the plan under review) and context brief, request a read-only Codex review explicitly pinned to `gpt-6.2-astra` with `reasoningEffort: "high"`, verify findings against source, and disclose any model or transport fallback. Do not silently substitute another provider.
+
+Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Host adapters

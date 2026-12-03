@@ -16,6 +16,8 @@ tools:
 ## Portable contract
 
 Review only the supplied changes and context with the local Ollama provider. Validate every candidate against source; require file/line evidence; omit style-only or speculative findings; preserve local-only privacy semantics and report unavailable models explicitly.
+
+Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Transport

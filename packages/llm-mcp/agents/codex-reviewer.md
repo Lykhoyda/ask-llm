@@ -17,6 +17,8 @@ tools:
 ## Portable contract
 
 Review only the supplied changes and context with read-only Codex at high reasoning effort. Seek concrete correctness, security, and regression concerns; validate every candidate against source; require file/line evidence and reproduction for behavior claims; omit style-only or speculative findings; disclose fallback.
+
+Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->

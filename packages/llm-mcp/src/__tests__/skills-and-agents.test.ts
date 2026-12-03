@@ -191,6 +191,25 @@ describe("agents/", () => {
   );
 });
 
+describe("provider result guardrails", () => {
+  const files = [
+    ...expectedSkills
+      .filter((skill) => /(review|compare|brainstorm|brainstorm-all)$/.test(skill))
+      .map((skill) => `skills/${skill}/SKILL.md`),
+    ...expectedAgents
+      .filter((agent) => /(-reviewer|brainstorm-coordinator)\.md$/.test(agent))
+      .map((agent) => `agents/${agent}`),
+  ];
+
+  it.each(files)("%s states both rules in its portable contract", (file) => {
+    const [contract] = readFile(file).split("<!-- PORTABLE-CONTRACT:END -->");
+    expect(contract).toContain("Never apply review fixes without asking the user first.");
+    expect(contract).toContain(
+      "If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.",
+    );
+  });
+});
+
 describe("brainstorm-coordinator permissions", () => {
   const { frontmatter } = parseMarkdownFrontmatter(readFile("agents/brainstorm-coordinator.md"));
 
