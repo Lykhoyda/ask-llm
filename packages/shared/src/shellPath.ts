@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { type ExecFileSyncOptionsWithStringEncoding, execFileSync } from "node:child_process";
 import { accessSync, constants, existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -14,11 +14,15 @@ function extractShellPath(): string | null {
 
   try {
     const shell = process.env.SHELL || "/bin/zsh";
-    const output = execFileSync(shell, ["-ilc", `printf '___PATH___%s___END___\\n' "$PATH"`], {
+    // An interactive shell takes over the terminal and leaves the MCP host stopped with SIGTTIN, so it gets its own
+    // session. Node honors `detached` for sync spawns but omits it from the docs and types.
+    const options: ExecFileSyncOptionsWithStringEncoding & { detached: boolean } = {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5000,
-    });
+      detached: true,
+    };
+    const output = execFileSync(shell, ["-ilc", `printf '___PATH___%s___END___\\n' "$PATH"`], options);
     const match = output.match(/___PATH___(.*)___END___/);
     if (match?.[1]) {
       return match[1].trim();

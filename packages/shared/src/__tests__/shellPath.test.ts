@@ -57,6 +57,13 @@ describe("shellPath", () => {
     expect(path.split(delimiter)[0]).toBe("/login/only");
   });
 
+  it("runs the login shell in its own session so it cannot take over the terminal", async () => {
+    const path = await resolveWithFakeShell('PATH="$(ps -o pgid= -p $$ | tr -d " "):$$:$PATH" exec /bin/sh -c "$2"');
+    const [pgid, pid] = path.split(delimiter);
+    expect(pid).toMatch(/^\d+$/);
+    expect(pgid).toBe(pid);
+  });
+
   it("falls back to the heuristic PATH when the login shell prints no marker", async () => {
     const path = await resolveWithFakeShell("exit 0");
     expect(path.split(delimiter)).toEqual(expect.arrayContaining((process.env.PATH ?? "").split(delimiter)));
