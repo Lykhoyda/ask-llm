@@ -1,5 +1,13 @@
 # @ask-llm/mcp
 
+## 1.10.1
+
+### Patch Changes
+
+- [#479](https://github.com/Lykhoyda/ask-llm/pull/479) [`83ec0a8`](https://github.com/Lykhoyda/ask-llm/commit/83ec0a806dafaa54c3f42e21c9d78abf341c19eb) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Review skills and reviewer agents now tell the host to ask before applying review fixes, and to report a failed or skipped review plainly instead of making up findings for it.
+
+- [#478](https://github.com/Lykhoyda/ask-llm/pull/478) [`ae3993a`](https://github.com/Lykhoyda/ask-llm/commit/ae3993a419c502c0c48f3c7057ce4261fd848ce7) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Stop the startup PATH lookup from taking over the terminal, which left Claude Code suspended with `suspended (tty input)` right after launch.
+
 ## 1.10.0
 
 ### Minor Changes
