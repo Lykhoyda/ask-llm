@@ -1,5 +1,12 @@
 # @ask-llm/plugin
 
+## 0.20.14
+
+### Patch Changes
+
+- Updated dependencies [[`83ec0a8`](https://github.com/Lykhoyda/ask-llm/commit/83ec0a806dafaa54c3f42e21c9d78abf341c19eb), [`ae3993a`](https://github.com/Lykhoyda/ask-llm/commit/ae3993a419c502c0c48f3c7057ce4261fd848ce7)]:
+  - @ask-llm/mcp@1.10.1
+
 ## 0.20.13
 
 ### Patch Changes
