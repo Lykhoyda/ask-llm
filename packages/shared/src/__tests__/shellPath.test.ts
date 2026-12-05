@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import type { ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +68,39 @@ describe("shellPath", () => {
   it("falls back to the heuristic PATH when the login shell prints no marker", async () => {
     const path = await resolveWithFakeShell("exit 0");
     expect(path.split(delimiter)).toEqual(expect.arrayContaining((process.env.PATH ?? "").split(delimiter)));
+  });
+
+  it.skipIf(!existsSync("/bin/zsh"))("falls back promptly when interactive zsh startup times out", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "shellpath-"));
+    const timeout = 150;
+    vi.doMock("node:child_process", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("node:child_process")>();
+      return {
+        ...actual,
+        execFileSync: (file: string, args: string[], options: ExecFileSyncOptionsWithStringEncoding) =>
+          actual.execFileSync(file, args, { ...options, timeout }),
+      };
+    });
+    try {
+      writeFileSync(join(dir, ".zshrc"), '/bin/sleep 2 >/dev/null 2>&1\nexport PATH="/login/only"\n');
+      vi.stubEnv("SHELL", "/bin/zsh");
+      vi.stubEnv("ZDOTDIR", dir);
+      vi.stubEnv("ASK_LLM_PATH", "");
+      vi.stubEnv("PATH", "/fallback/bin");
+      vi.resetModules();
+      const mod = await import("../shellPath.js");
+
+      const started = performance.now();
+      const path = mod.resolveShellPath();
+      const elapsed = performance.now() - started;
+
+      expect(path.split(delimiter).at(-1)).toBe("/fallback/bin");
+      expect(elapsed).toBeGreaterThanOrEqual(timeout - 25);
+      expect(elapsed).toBeLessThan(1000);
+    } finally {
+      vi.doUnmock("node:child_process");
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("getSpawnEnv returns env with PATH set", () => {
