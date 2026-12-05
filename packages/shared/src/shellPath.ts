@@ -20,6 +20,7 @@ function extractShellPath(): string | null {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 5000,
+      killSignal: "SIGKILL",
       detached: true,
     };
     const output = execFileSync(shell, ["-ilc", `printf '___PATH___%s___END___\\n' "$PATH"`], options);
