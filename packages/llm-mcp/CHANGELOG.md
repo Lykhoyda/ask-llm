@@ -1,5 +1,11 @@
 # @ask-llm/mcp
 
+## 1.10.2
+
+### Patch Changes
+
+- [#483](https://github.com/Lykhoyda/ask-llm/pull/483) [`c1ea0b1`](https://github.com/Lykhoyda/ask-llm/commit/c1ea0b197c56e4d8cb0a2c2c32adcfd60e17a20f) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Enforce the login shell PATH lookup timeout so a slow shell startup falls back to the heuristic PATH promptly.
+
 ## 1.10.1
 
 ### Patch Changes
