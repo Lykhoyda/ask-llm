@@ -155,7 +155,7 @@ export async function withReservation<T>(
 }
 
 export function isQuotaFailure(output: string): boolean {
-  return /\b(?:429|rate[ -]limit(?:ed| exceeded)?|too many requests|usage limit|quota[ _-](?:exceeded|exhausted|depleted|limit)|resource_exhausted)\b/i.test(
+  return /\b(?:429|rate[ -]limit(?:ed| exceeded)?|too many requests|usage limit|spend limit|quota[ _-](?:exceeded|exhausted|depleted|limit)|resource_exhausted)\b/i.test(
     output,
   );
 }

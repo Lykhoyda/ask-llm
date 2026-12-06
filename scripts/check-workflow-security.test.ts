@@ -12,6 +12,7 @@ it("rejects local live commands and authorization switches in workflow scalars",
     steps:
       - run: yarn qa:live --full
       - run: node scripts/qa-live.ts
+      - run: node --eval "import('./scripts/qa-live-cursor.ts')"
       - run: >-
           node 'scripts/harness-smoke.ts'
           '--live'
@@ -25,6 +26,7 @@ it("rejects local live commands and authorization switches in workflow scalars",
     "ASK_LLM_LEGACY_LIVE_SMOKE",
     "qa:live",
     "qa-live.ts",
+    "qa-live-cursor.ts",
     "harness-smoke.ts' '--live",
     "prepr:harness --live",
     "doctor --json --live",

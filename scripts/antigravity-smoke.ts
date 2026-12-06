@@ -271,12 +271,14 @@ async function callAntigravity(
     if (unexpectedInvocation) return result("FAIL", "Unexpected agy command or arguments");
     if (conflictingRoute) return result("SKIP_NOT_AUTHORIZED", "Conflicting route or overage signal");
     if (probed && !supported) return result("SKIP_UNAVAILABLE", "agy version unavailable or unsupported");
-    if (observation && isQuotaFailure(`${observation.stdout ?? ""}\n${observation.stderr}`))
-      return result("FAIL", "quota");
-    if (!observation?.stdout) return result("FAIL", "agy model attempt failed or produced no output");
-    if (!isCompleteAnswer(observation)) return result("FAIL", "agy did not report a complete, clean OK response");
+    const failed = (reason: string) => {
+      const diagnostics = `${observation?.stderr ?? ""}\n${reply.isError ? JSON.stringify(reply.content) : ""}`;
+      return result("FAIL", isQuotaFailure(diagnostics) ? "quota" : reason);
+    };
+    if (!observation?.stdout) return failed("agy model attempt failed or produced no output");
+    if (!isCompleteAnswer(observation)) return failed("agy did not report a complete, clean OK response");
     const response = askResponseSchema.safeParse(reply.structuredContent);
-    if (reply.isError || !response.success) return result("FAIL", "Unified MCP result failed");
+    if (reply.isError || !response.success) return failed("Unified MCP result failed");
     if (
       response.data.response !== "OK" ||
       response.data.provider !== "antigravity" ||

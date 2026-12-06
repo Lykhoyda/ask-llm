@@ -6,14 +6,8 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import {
-  gitFingerprint,
-  hasFallbackDisclosure,
-  parseCatalog,
-  RESULTS,
-  runCommand,
-  SCENARIOS,
-} from "./harness-smoke-lib.ts";
+import { PROVIDERS } from "../packages/llm-mcp/src/constants.ts";
+import { gitFingerprint, RESULTS, runCommand, SCENARIOS } from "./harness-smoke-lib.ts";
 import {
   CALL_CAP,
   callBudget,
@@ -31,11 +25,11 @@ const root = new URL("../", import.meta.url);
 const doctor = fileURLToPath(new URL("packages/llm-mcp/dist/ask-llm.js", root));
 const providerNames = { codex: "Codex", claude: "Claude", grok: "Grok" } as const;
 const defaults = {
-  codex: "gpt-6.2-sol",
+  codex: PROVIDERS.codex.defaultModel,
   claude: "claude-opus-5-5",
-  grok: "grok-4.7",
+  grok: PROVIDERS.grok.defaultModel,
   cursor: "gpt-6.2-sol-high",
-  antigravity: "gemini-4-neon",
+  antigravity: PROVIDERS.antigravity.defaultModel,
   antigravityEffort: "high",
 };
 type ModelProfile = typeof defaults;
@@ -322,9 +316,8 @@ async function runDoctor(
         mode,
       );
     }
-    if (isQuotaFailure(check?.status === "fail" ? check.message : call.stderr))
-      return result(id, RESULTS.FAIL, "quota", mode);
-    if (call.exitCode !== 0 || check?.status !== "pass" || (await readdir(cwd)).length) {
+    if (check?.status === "fail" && isQuotaFailure(check.message)) return result(id, RESULTS.FAIL, "quota", mode);
+    if (call.exitCode !== 0 || check?.status !== "pass") {
       return result(id, RESULTS.FAIL, "doctor did not verify a clean response", mode);
     }
     return result(id, RESULTS.PASS, "doctor verified OK", mode);
@@ -333,43 +326,37 @@ async function runDoctor(
 
 async function runCursor(model: string, temp: string, child: typeof runCommand): Promise<Result> {
   return scratch(temp, async (cwd) => {
-    const catalog = await child("agent", ["--list-models"], { cwd, timeoutMs: 20_000 });
-    if (catalog.exitCode === -1) return result("cursor", RESULTS.SKIP_UNAVAILABLE, "agent unavailable");
-    if (catalog.exitCode !== 0 || !parseCatalog("agent", catalog.stdout).includes(model)) {
-      return result("cursor", RESULTS.SKIP_NOT_AUTHORIZED, "exact model is not in the local Cursor catalog");
-    }
     const call = await child(
-      "agent",
+      process.execPath,
       [
-        "--print",
-        "--output-format",
-        "json",
-        "--mode",
-        "ask",
-        "--model",
+        "--input-type=module",
+        "--eval",
+        "const { smokeCursor } = await import(process.argv[1]); console.log(await smokeCursor(process.argv[2]));",
+        new URL("qa-live-cursor.ts", import.meta.url).href,
         model,
-        "Reply with exactly: OK. Do not use any tools.",
       ],
       { cwd, timeoutMs: TIMEOUT_MS },
     );
     if (call.timedOut) return result("cursor", RESULTS.FAIL, "timeout");
-    if (call.exitCode !== 0)
-      return result(
-        "cursor",
-        RESULTS.FAIL,
-        isQuotaFailure(`${call.stdout}\n${call.stderr}`) ? "quota" : "agent failed",
-      );
-    const output = JSON.parse(call.stdout) as { result?: string; model?: string; is_error?: boolean };
-    if (output.is_error) return result("cursor", RESULTS.FAIL, isQuotaFailure(call.stdout) ? "quota" : "agent failed");
-    if (
-      output.result?.trim() !== "OK" ||
-      (output.model && output.model !== model) ||
-      hasFallbackDisclosure(call.stdout) ||
-      (await readdir(cwd)).length
-    ) {
-      return result("cursor", RESULTS.FAIL, "agent did not verify a clean OK response");
+    if (call.exitCode === 0 && (await readdir(cwd)).length === 0) {
+      switch (call.stdout.trim()) {
+        case "ok":
+          return result("cursor", RESULTS.PASS, "ask-cursor-agent verified OK");
+        case "quota":
+          return result("cursor", RESULTS.FAIL, "quota");
+        case "unavailable":
+          return result("cursor", RESULTS.SKIP_UNAVAILABLE, "agent unavailable");
+        case "model-not-authorized":
+          return result(
+            "cursor",
+            RESULTS.SKIP_NOT_AUTHORIZED,
+            "exact model is not authorized by the local Cursor catalog",
+          );
+        case "catalog-failed":
+          return result("cursor", RESULTS.SKIP_NOT_AUTHORIZED, "Cursor catalog could not be read");
+      }
     }
-    return result("cursor", RESULTS.PASS, "ask mode returned OK");
+    return result("cursor", RESULTS.FAIL, "ask-cursor-agent did not verify a clean OK response");
   });
 }
 

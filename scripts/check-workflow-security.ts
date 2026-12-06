@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { visit, parseDocument, isScalar } from "yaml";
 
 const liveEntrypoint =
-  /\b(?:qa:live|qa-live\.ts|antigravity-smoke\.ts|ASK_LLM_HARNESS_SMOKE_LIVE|SMOKE_TEST|ASK_LLM_LEGACY_LIVE_SMOKE)\b|\b(?:harness-smoke\.ts|pre-pr-harness-smoke\.sh|prepr:harness|doctor)['"]?(?:\s|\\\s)+(?:--[\w-]+(?:[= ][\w-]+)?\s+)*['"]?--live\b/;
+  /\b(?:qa:live|qa-live(?:-cursor)?\.ts|antigravity-smoke\.ts|ASK_LLM_HARNESS_SMOKE_LIVE|SMOKE_TEST|ASK_LLM_LEGACY_LIVE_SMOKE)\b|\b(?:harness-smoke\.ts|pre-pr-harness-smoke\.sh|prepr:harness|doctor)['"]?(?:\s|\\\s)+(?:--[\w-]+(?:[= ][\w-]+)?\s+)*['"]?--live\b/;
 
 export function liveWorkflowViolations(source: string): string[] {
   const violations = new Set<string>();

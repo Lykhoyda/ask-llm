@@ -27,7 +27,20 @@ else if (tool === "codex" && args.join(" ") === "login status") {
   );
 } else if (tool === "grok" && args.includes("--help")) console.log("-p  --output-format");
 else if (tool === "grok" && args.includes("-p")) console.log(JSON.stringify({ response: "OK", model }));
-else if (tool === "agent" && args[0] === "--list-models") console.log("gpt-6.2-sol-high  GPT 6.2 Sol (High)");
-else if (tool === "agent" && args[0] === "--print") {
-  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "OK", model }));
+else if (tool === "agent" && args[0] === "--list-models") console.log("gpt-6.2-sol-high - GPT 6.2 Sol (High)");
+else if (
+  tool === "agent" &&
+  args[0] === "--print" &&
+  args[args.indexOf("--output-format") + 1] === "stream-json" &&
+  args.includes("--stream-partial-output")
+) {
+  console.log(JSON.stringify({ type: "system", subtype: "init", model }));
+  console.log(
+    JSON.stringify({
+      type: "result",
+      subtype: "success",
+      result: "OK",
+      usage: { input_tokens: 429, output_tokens: 1 },
+    }),
+  );
 } else process.exitCode = 3;

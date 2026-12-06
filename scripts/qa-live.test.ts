@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PROVIDERS } from "../packages/llm-mcp/src/constants.ts";
 import { runCommand } from "./harness-smoke-lib.ts";
 import { callBudget, KEY_VARIABLES, withReservation } from "./qa-live-state.ts";
 
@@ -108,6 +109,11 @@ describe("local QA entry point", () => {
     expect(antigravity.stderr).toContain("Antigravity requires fresh confirmation at a terminal");
     expect(await invocations()).toEqual([]);
     expect(await readdir(state)).toEqual(["models.json"]);
+    expect(JSON.parse(await readFile(join(state, "models.json"), "utf8"))).toMatchObject({
+      codex: PROVIDERS.codex.defaultModel,
+      grok: PROVIDERS.grok.defaultModel,
+      antigravity: PROVIDERS.antigravity.defaultModel,
+    });
   });
 
   it(
@@ -122,6 +128,7 @@ describe("local QA entry point", () => {
       expect(output.stdout).toContain("- Local QA (core) — PASS");
       const calls = await invocations();
       expect(modelCalls(calls).map(({ tool }) => tool)).toEqual(["codex", "claude", "grok", "agent"]);
+      expect(output.stdout).toContain("PASS cursor: ask-cursor-agent verified OK");
       expect(calls.filter(({ tool }) => excluded.includes(tool))).toEqual([]);
       for (const call of calls) {
         expect(
