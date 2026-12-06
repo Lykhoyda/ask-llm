@@ -27,6 +27,8 @@ if (!appServer) {
       break;
   }
 } else {
+  const pin = readFileSync(join(root, "pin"), "utf8");
+  const [unrelatedDefault, unrelatedSecond] = ["gpt-6.2-astra", "gpt-6-luna", "gpt-6.1-sol"].filter((id) => id !== pin);
   const cwd = process.cwd();
   const auth = join(cwd, "auth.json");
   const hasAuth = existsSync(auth);
@@ -92,7 +94,7 @@ if (!appServer) {
               : hasAuth
                 ? {
                     type: "chatgpt",
-                    planType: "plus",
+                    planType: scenario === "pin-missing" ? "enterprise_cbp_usage_based" : "plus",
                     email: "reviewer@example.test",
                     workspaceName: "Example Research",
                   }
@@ -109,11 +111,8 @@ if (!appServer) {
         }
         result =
           params.cursor === null
-            ? { data: [model("gpt-6.2-astra", true), model("gpt-6.2-sol", false, true)], nextCursor: "1" }
-            : {
-                data: scenario === "pin-missing" ? [model("gpt-6-luna", false)] : [model("gpt-6.2-sol", false)],
-                nextCursor: null,
-              };
+            ? { data: [model(unrelatedDefault, true), model(pin, false, true)], nextCursor: "1" }
+            : { data: [model(scenario === "pin-missing" ? unrelatedSecond : pin, false)], nextCursor: null };
         break;
       default:
         console.log(JSON.stringify({ id, error: { code: -32601, message: "Method not found" } }));

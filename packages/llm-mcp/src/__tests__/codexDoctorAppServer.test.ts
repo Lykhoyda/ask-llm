@@ -53,6 +53,7 @@ describe("unified doctor Codex discovery", () => {
     writeFileSync(join(codexHome, "config.toml"), userConfig);
     if (scenario !== "signed-out") writeFileSync(auth, '{"auth_mode":"chatgpt"}\n');
     writeFileSync(join(fixture, "scenario"), scenario);
+    writeFileSync(join(fixture, "pin"), pin);
     if (scenario !== "missing") {
       writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec '${process.execPath}' '${fake}' '${fixture}' "$@"\n`, {
         mode: 0o755,
@@ -122,7 +123,8 @@ describe("unified doctor Codex discovery", () => {
       { includeHidden: false, limit: 50, cursor: null },
       { includeHidden: false, limit: 50, cursor: "1" },
     ]);
-    expect(codex()).toMatchObject({
+    const provider = codex();
+    expect(provider).toMatchObject({
       states: {
         cliLogin: { scope: "host", source: "codex-app-server", mode: "chatgpt", plan: "plus" },
         authenticated: "yes",
@@ -132,11 +134,12 @@ describe("unified doctor Codex discovery", () => {
         source: "codex-app-server",
         pinned: { id: pin, listed: true },
         models: [
-          { id: "gpt-6.2-astra", isDefault: true, efforts: ["high"] },
-          { id: "gpt-6.2-sol", isDefault: false, efforts: ["high"] },
+          { isDefault: true, efforts: ["high"] },
+          { id: pin, isDefault: false, efforts: ["high"] },
         ],
       },
     });
+    expect(provider?.catalog?.models[0].id).not.toBe(pin);
     expect(result.stdout + result.stderr).not.toMatch(/reviewer@example\.test|Example Research|user-example-7468/);
   });
 
@@ -146,6 +149,13 @@ describe("unified doctor Codex discovery", () => {
       states: { authenticated: "yes" },
       catalog: { pinned: { id: pin, listed: false } },
     });
+  });
+
+  it("keeps Codex health ahead of guidance in a truncated TOON row", () => {
+    const toon = parseDoctorToon(sandbox("pin-missing").run("toon").result.stdout);
+    const index = toon.providers.findIndex(({ provider }) => provider === "Codex");
+    expect(toon.truncations).toContainEqual(expect.objectContaining({ field: `providers[${index}].detail` }));
+    expect(toon.providers[index]?.detail).toContain("codex doctor: ok | Verify access");
   });
 
   it("distinguishes API-key login without echoing the masked key", () => {

@@ -163,7 +163,7 @@ esac
       runDoctor(command, legacyHealth, [...providerCalls, appServerCall], "--format", "toon"),
     );
     expect(toon.providers.find(({ provider }) => provider === "Codex")?.detail).toBe(
-      "Codex CLI login (host): api-key | Check the credential and route in native Codex. | codex doctor: error",
+      "Codex CLI login (host): api-key | codex doctor: error | Check the credential and route in native Codex.",
     );
   });
 

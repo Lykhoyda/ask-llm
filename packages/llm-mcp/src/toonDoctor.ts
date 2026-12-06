@@ -243,8 +243,8 @@ function providerRow(
       cliLogin && `Codex CLI login (host): ${cliLogin.mode}${cliLogin.plan ? ` (${cliLogin.plan})` : ""}`,
       cliLogin?.appServerSkipped && CODEX_MANAGED_SKIP,
       provider.catalog && formatPinnedCatalog(provider.catalog),
-      cliLogin && CODEX_CLI_LOGIN_DETAIL[cliLogin.mode].nextStep,
       healthDetail,
+      cliLogin && CODEX_CLI_LOGIN_DETAIL[cliLogin.mode].nextStep,
     ]
       .filter(Boolean)
       .join(" | ") || undefined;
