@@ -13,6 +13,8 @@ import { constrainPromptToSchema, type JsonSchema } from "./structuredOutput.js"
 
 interface GrokCliEnvelope {
   model?: string;
+  /** Grok Build's documented `--output-format json` answer field. */
+  text?: string;
   response?: string;
   result?: string;
   content?: string;
@@ -97,7 +99,7 @@ function parseEnvelope(raw: string): GrokCliEnvelope {
 
 function responseText(envelope: GrokCliEnvelope): string {
   const nested = typeof envelope.message === "object" ? envelope.message.content : undefined;
-  const value = envelope.response ?? envelope.result ?? envelope.content ?? nested ?? envelope.message;
+  const value = envelope.text ?? envelope.response ?? envelope.result ?? envelope.content ?? nested ?? envelope.message;
   return typeof value === "string" ? value.trimEnd() : "";
 }
 

@@ -114,8 +114,8 @@ console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 2, o
     `${fakePreamble()}
 if (args.includes("--help")) { console.log("-p --output-format --model --effort --sandbox --prompt-file"); process.exit(0); }
 if (args[0] === "models") { console.log("${config.model} fixture"); process.exit(0); }
-const model = args[args.indexOf("--model") + 1];
-console.log(JSON.stringify({ model, response: marker, usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 } }));
+// Grok Build's documented --output-format json result: the answer is \`text\`, and no top-level model is named.
+console.log(JSON.stringify({ text: marker, stopReason: "end_turn", sessionId: "fixture-session", requestId: "fixture-request", usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 } }));
 `,
   );
   await installFake(
