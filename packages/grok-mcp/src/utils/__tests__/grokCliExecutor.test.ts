@@ -21,16 +21,30 @@ const HELP_WITHOUT_PROMPT_FILE =
   "-p, --prompt <TEXT>  --single --output-format <FORMAT> --model <MODEL> --sandbox <PROFILE>";
 const HELP_WITH_PROMPT_FILE = `${HELP_WITHOUT_PROMPT_FILE} --prompt-file <PATH>  Read the prompt from a file`;
 
+// Grok Build 1.0.70's headless docs (`--output-format json`): one object carrying the answer under `text`,
+// with no top-level model field. A {response} fixture hid that this executor never read `text`.
+const GROK_BUILD_JSON_RESULT = {
+  text: "CLI review",
+  stopReason: "end_turn",
+  sessionId: "abc123",
+  requestId: "xyz789",
+  cwd: "/repo",
+  num_turns: 1,
+  usage: {
+    input_tokens: 7210,
+    cache_read_input_tokens: 41000,
+    cache_creation_input_tokens: 0,
+    output_tokens: 1893,
+    reasoning_tokens: 412,
+    total_tokens: 50103,
+  },
+  modelUsage: { "grok-4.6": { inputTokens: 7210, outputTokens: 1893, cacheReadInputTokens: 41000, modelCalls: 1 } },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   delete process.env.ASK_GROK_TIMEOUT_MS;
-  executeCommandMock.mockResolvedValue(
-    JSON.stringify({
-      model: "grok-4.7",
-      response: "CLI review",
-      usage: { input_tokens: 20, output_tokens: 8, reasoning_tokens: 3 },
-    }),
-  );
+  executeCommandMock.mockResolvedValue(JSON.stringify(GROK_BUILD_JSON_RESULT));
 });
 
 describe("Grok CLI harness", () => {
@@ -67,22 +81,24 @@ describe("Grok CLI harness", () => {
     expect(executeCommandMock.mock.calls[0][5]).toBe(3210);
   });
 
-  it("returns the CLI-reported model and normalized usage without fallback", async () => {
-    const result = await executeGrokCLI({ prompt: "review" });
+  // A completed Grok Build answer was reported as "no final response" because `text` went unread.
+  it("returns the answer and usage from Grok Build's documented json result", async () => {
+    executeCommandMock.mockResolvedValueOnce(JSON.stringify({ ...GROK_BUILD_JSON_RESULT, text: "OK" }));
+    const result = await executeGrokCLI({ prompt: "Reply with exactly: OK", model: "grok-build" });
+    expect(result.response.startsWith("OK")).toBe(true);
     expect(result).toMatchObject({
-      model: "grok-4.7",
-      reportedModel: "grok-4.7",
+      model: "grok-build",
+      reportedModel: undefined,
       harness: "grok-cli",
-      usage: { provider: "grok", thinkingTokens: 3, fellBack: false },
+      usage: { provider: "grok", inputTokens: 7210, outputTokens: 1893, thinkingTokens: 412, fellBack: false },
     });
-    expect(result.response).toContain("CLI review");
   });
 
-  it("keeps the requested model effective but leaves reportedModel empty when the CLI omits it", async () => {
-    executeCommandMock.mockResolvedValueOnce(JSON.stringify({ response: "no model field" }));
+  it("returns the CLI-reported model when the result names one", async () => {
+    executeCommandMock.mockResolvedValueOnce(JSON.stringify({ ...GROK_BUILD_JSON_RESULT, model: "grok-4.7" }));
     const result = await executeGrokCLI({ prompt: "review", model: "grok-build" });
-    expect(result).toMatchObject({ model: "grok-build", reportedModel: undefined, harness: "grok-cli" });
-    expect(result.usage.model).toBe("grok-build");
+    expect(result).toMatchObject({ model: "grok-4.7", reportedModel: "grok-4.7", usage: { model: "grok-4.7" } });
+    expect(result.response).toContain("CLI review");
   });
 
   it("propagates cancellation to the command boundary", async () => {
@@ -132,7 +148,7 @@ describe("Grok CLI harness", () => {
       additionalProperties: false,
     };
     executeCommandMock.mockResolvedValueOnce(
-      JSON.stringify({ model: "grok-build", response: 'Sure:\n```json\n{"verdict":"ship","score":9}\n```' }),
+      JSON.stringify({ ...GROK_BUILD_JSON_RESULT, text: 'Sure:\n```json\n{"verdict":"ship","score":9}\n```' }),
     );
 
     const result = await executeGrokCLI({ prompt: "judge", outputSchema });
@@ -143,7 +159,6 @@ describe("Grok CLI harness", () => {
     );
     expect(logging).toEqual({ sensitiveValues: [args[2]] });
     expect(result.response.startsWith('Sure:\n```json\n{"verdict":"ship","score":9}\n```')).toBe(true);
-    expect(result.model).toBe("grok-build");
   });
 
   it("capability-probes the official headless flags and parses model discovery", async () => {
@@ -171,7 +186,7 @@ describe("Grok CLI harness", () => {
     executeCommandMock.mockImplementationOnce(async (_command: string, args: string[]) => {
       observedPath = args[args.indexOf("--prompt-file") + 1];
       observedContent = readFileSync(observedPath, "utf8");
-      return JSON.stringify({ model: "grok-build", response: "ok" });
+      return JSON.stringify(GROK_BUILD_JSON_RESULT);
     });
 
     await executeGrokCLI({ prompt });
