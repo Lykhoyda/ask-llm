@@ -201,7 +201,7 @@ On Claude Code the Cursor and direct Grok tools come from the user-scoped `ask-l
 
 `codex-pair` uses host-specific review lifecycles:
 
-- **Claude Code:** the PostToolUse hook fires after `Edit` / `Write` / `MultiEdit` when a marker exists.
+- **Claude Code:** the PostToolUse hook requires a marker and a user-owned Codex grant, and skips secret-looking filenames.
 - **Grok CLI:** see [Grok per-edit pairing](/advanced/codex-pair#grok-cli) for manual hook registration, reviewer selection and coverage limits.
 - **Pi:** the extension observes successful built-in `tool_result` edit/write events and additionally requires project trust plus user-owned allowlist consent through `/codex-pair`. A committed marker alone is never consent. Findings use non-triggering `steer` delivery and are non-blocking; print-mode asynchronous pairing is unsupported.
 - **Cursor Agent:** the supported Agent Skills surface runs an on-demand consent-gated pair session through a user-installed `ask-codex` leaf when exposed, otherwise the fully pinned unified `ask-llm`; the first call creates a persisted Thread ID with model, effort, and include directories, and follow-ups resume it without claiming Claude hooks are active. See [Cursor Agent Host](/compatibility/cursor).
@@ -209,7 +209,7 @@ On Claude Code the Cursor and direct Grok tools come from the user-scoped `ask-l
 
 > This is the "hidden" surface of the plugin: the hook ships in every install but is disabled by default until a project opts in. The full mechanism, env vars, and cost characteristics live in [Codex Pair](/advanced/codex-pair).
 
-For enablement, marker configuration and pause/resume, follow the host-specific instructions in [Codex Pair](/advanced/codex-pair). A marker alone does not install Grok's hook or satisfy Pi's consent requirements.
+For enablement, marker configuration and pause/resume, follow the host-specific instructions in [Codex Pair](/advanced/codex-pair). A marker alone does not install Grok's hook or satisfy Claude Code or Pi consent requirements.
 
 **How it differs from `/codex-review`**: in a four-task benchmark recorded in the project's [decision log](https://github.com/Lykhoyda/ask-llm/blob/main/docs/DECISIONS.md) (four structurally different task types: CRUD, URL parsing, RFC-spec implementation, stateful business logic, picked so the result would generalize across domains): Claude alone caught **2 of 10** probes; Claude + `/codex-review` caught **7 of 10**; Claude + `codex-pair` caught **10 of 10**. The three probes `/codex-review` missed exemplified the "looks fine, runs wrong" class its ≥80-confidence filter structurally suppresses; code that compiles and type-checks but produces wrong results at runtime. **The recall improvement is task-agnostic**; the two surfaces are complementary, not competing.
 

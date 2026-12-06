@@ -3,7 +3,7 @@
 
 These Agent, MCP, hook, `CLAUDE_PLUGIN_ROOT`, and `AskUserQuestion` mechanics apply only on Claude Code.
 
-`/codex-pair` orchestrates setup and status for the codex-pair PostToolUse hook. The hook runs automatically on every Edit/Write/MultiEdit when the project opts in via `.codex-pair/context.md`; invoke this command for setup, catch-up and status.
+`/codex-pair` orchestrates setup and status for the codex-pair PostToolUse hook. The hook reviews eligible Edit/Write/MultiEdit targets only with both `.codex-pair/context.md` and the user-owned Codex grant for its canonical directory. The marker supplies context, not consent. Invoke this command for setup, catch-up and status.
 
 ## 1. Detect current state
 
@@ -105,7 +105,7 @@ Start catch-up and show the plugin's status output from the project.
 node "${CLAUDE_PLUGIN_ROOT}/scripts/codex-pair-log.mjs" start
 ```
 
-The command schedules eligible dirty files for an active marker and prints status. It resolves the same configuration as the hook, including effort, `blockOn`, disabled and pause state, and recent reviews. See [Catch-up review](reference.md#catch-up-review) for coverage and the turn-end setting. Existing markers stay advisory unless they opt in with `blockOn: HIGH`.
+The command schedules eligible dirty files only for a granted, active marker and prints status. If it reports a missing grant, show the user the [grant instructions](https://lykhoyda.github.io/ask-llm/advanced/codex-pair#grant-codex-access-on-claude-code). The user must grant consent outside the repository; never create or modify their allowlist from this skill. It resolves the same configuration as the hook, including effort, `blockOn`, disabled and pause state, and recent reviews. See [Catch-up review](reference.md#catch-up-review) for coverage and the turn-end setting. Existing markers stay advisory unless they opt in with `blockOn: HIGH`.
 
 If status warns that `.codex-pair/` is not ignored by git, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/codex-pair-log.mjs" setup` from the same directory to apply the local exclusion while preserving the marker. Show the setup output and stop if it exits non-zero.
 

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { contentHash, drainPending, readDebounceRecords, readEditRecord } from "../../scripts/lib/debounce-state.mjs";
 import { inflightLockPath } from "../../scripts/lib/state.mjs";
 import { collectInFlight } from "../../scripts/lib/stop-gate.mjs";
-import { PLUGIN_ROOT } from "./_helpers.js";
+import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 const WORKER_PATH = path.join(PLUGIN_ROOT, "scripts", "codex-pair-debounce-worker.mjs");
 const FIXTURE_DIR = path.join(PLUGIN_ROOT, "src", "__tests__", "_fixtures");
@@ -24,6 +24,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
   beforeEach(() => {
     dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "debounce-worker-")));
     fs.mkdirSync(path.join(dir, ".codex-pair"), { recursive: true });
+    writePairGrantFixture(`${dir}-pi`, dir);
     fs.writeFileSync(path.join(dir, ".codex-pair/context.md"), "# ctx");
     started = path.join(dir, "codex-started");
     release = path.join(dir, "codex-release");
@@ -36,6 +37,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
       sleep(10_000),
     ]);
     for (const c of children.splice(0)) if (c.exitCode === null) c.kill("SIGKILL");
+    fs.rmSync(`${dir}-pi`, { recursive: true, force: true });
     // A worker detached by the hook can still be writing here; retry through that race.
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
@@ -50,6 +52,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
   function workerEnv(file: string, generation: number, scenario: string | null) {
     return {
       ...process.env,
+      PI_CODING_AGENT_DIR: `${dir}-pi`,
       CP_MARKER_DIR: dir,
       CP_FILE: file,
       CP_TOOL: "Edit",

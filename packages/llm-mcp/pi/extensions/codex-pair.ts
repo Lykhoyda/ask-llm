@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, stat, unlink, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { executeClaudeCLI, isNestedSessionBlocked } from "@ask-llm/mcp/providers/claude/executor";
@@ -12,6 +11,7 @@ import {
   type CodexExecutorOptions,
 } from "@ask-llm/mcp/providers/codex/executor";
 import { parseFrontmatter } from "../../scripts/lib/frontmatter.mjs";
+import { allowlistPath, findGrant, type Grant, readAllowlist } from "../../scripts/lib/pair-allowlist.mjs";
 import { loadPairDefaults } from "../../scripts/lib/pair-config-io.mjs";
 import { resolveConfig } from "../../scripts/lib/pair-config.mjs";
 import {
@@ -51,7 +51,6 @@ import { buildVerdictMessage, parseRecognizedConcerns, type Concerns } from "../
 
 const MAX_TIMER_MS = 2_147_483_647;
 const MESSAGE_TYPE = "ask-llm-codex-pair";
-const ALLOWLIST_FILE = "codex-pair-projects.json";
 const ALLOWLIST_LOCK_RETRY_MS = 25;
 const ALLOWLIST_LOCK_TIMEOUT_MS = 5_000;
 const ALLOWLIST_LOCK_STALE_MS = 30_000;
@@ -144,13 +143,6 @@ interface ReviewedRecord {
   review?: ReviewIdentity;
 }
 
-interface Grant {
-  root: string;
-  allowedAt: string;
-  reviewer: Reviewer;
-  id?: string;
-}
-
 interface AllowlistLock {
   id: string;
   pid: number;
@@ -159,14 +151,6 @@ interface AllowlistLock {
 
 function hash(value: string): string {
   return createHash("sha256").update(value).digest("hex");
-}
-
-function configDir(): string {
-  return process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
-}
-
-function allowlistPath(): string {
-  return join(configDir(), "ask-llm", ALLOWLIST_FILE);
 }
 
 async function writeJsonAtomic(path: string, value: unknown, canCommit = () => true): Promise<boolean> {
@@ -180,46 +164,6 @@ async function writeJsonAtomic(path: string, value: unknown, canCommit = () => t
   } finally {
     await unlink(tmp).catch(() => {});
   }
-}
-
-function readAllowlist(): { projects: Grant[] } {
-  let raw: string;
-  try {
-    raw = readFileSync(allowlistPath(), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { projects: [] };
-    throw error;
-  }
-  let parsed: { version?: unknown; projects?: Array<Partial<Grant> | null> } | null;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("Invalid Pi codex-pair allowlist JSON. Check codex-pair-projects.json in your Pi config.");
-  }
-  if ((parsed?.version !== 1 && parsed?.version !== 2) || !Array.isArray(parsed.projects)) {
-    throw new Error("Unsupported Pi codex-pair allowlist. Check codex-pair-projects.json in your Pi config.");
-  }
-  const roots = new Map<string, Grant | undefined>();
-  for (const row of parsed.projects) {
-    if (typeof row?.root !== "string" || !isAbsolute(row.root)) continue;
-    const reviewer = parsed.version === 1 ? "codex" : row.reviewer;
-    if (
-      !roots.has(row.root) &&
-      typeof row.allowedAt === "string" &&
-      Number.isFinite(Date.parse(row.allowedAt)) &&
-      (reviewer === "codex" || reviewer === "claude") &&
-      (row.id === undefined || typeof row.id === "string")
-    ) {
-      roots.set(row.root, { root: row.root, allowedAt: row.allowedAt, reviewer, id: row.id });
-    } else {
-      roots.set(row.root, undefined);
-    }
-  }
-  return { projects: [...roots.values()].filter((row) => row !== undefined) };
-}
-
-function findGrant(markerDir: string, reviewer: Reviewer): Grant | undefined {
-  return readAllowlist().projects.find((entry) => entry.root === markerDir && entry.reviewer === reviewer);
 }
 
 async function recoverAbandonedAllowlistLock(lockPath: string): Promise<boolean> {

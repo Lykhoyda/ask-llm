@@ -131,7 +131,7 @@ export function* dirtyCoverage(markerDir: string, { atStop = false, deadline = I
   if (dirty === null) throw new Error(`Unable to scan Git dirty files for ${markerDir}`);
   if (!dirty?.size) return;
   const reviews = readReviews(markerDir);
-  const scope = readFileScope(markerDir);
+  const scope = readFileScope(markerDir, { skipSecrets: writerFamily === "claude" });
   const canonical = canonicalFile(markerDir);
   for (const path of dirty) {
     if (Date.now() >= deadline) return;

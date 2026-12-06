@@ -116,7 +116,7 @@ export function* dirtyCoverage(markerDir, { atStop = false, deadline = Infinity 
     if (!dirty?.size)
         return;
     const reviews = readReviews(markerDir);
-    const scope = readFileScope(markerDir);
+    const scope = readFileScope(markerDir, { skipSecrets: writerFamily === "claude" });
     const canonical = canonicalFile(markerDir);
     for (const path of dirty) {
         if (Date.now() >= deadline)

@@ -21,7 +21,7 @@ import {
 } from "../../scripts/lib/broker-lifecycle.mts";
 import { bumpEditRecord, readEditRecord } from "../../scripts/lib/debounce-state.mjs";
 import { clearSession, readRegisteredMarkers, registerMarker } from "../../scripts/lib/session-registry.mjs";
-import { PLUGIN_ROOT } from "./_helpers.js";
+import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 const SESSION_PATH = path.join(PLUGIN_ROOT, "scripts", "codex-pair-session.mjs");
 
@@ -58,6 +58,7 @@ describe("codex-pair session hooks", () => {
   });
   afterEach(() => {
     clearSession(session);
+    fs.rmSync(`${repo}-pi`, { recursive: true, force: true });
     fs.rmSync(repo, { recursive: true, force: true });
   });
 
@@ -822,6 +823,7 @@ describe("codex-pair session hooks", () => {
       });
       const env = {
         ...process.env,
+        ...writePairGrantFixture(`${repo}-pi`, repo),
         CODEX_HOME: repo,
         PATH: `${path.join(PLUGIN_ROOT, "src", "__tests__", "_fixtures")}:${process.env.PATH}`,
         FAKE_CODEX_SCENARIO: "none",
@@ -840,6 +842,7 @@ describe("codex-pair session hooks", () => {
       expect(log).toContain('"verdict":"broker_fallback"');
     } finally {
       removeIsolatedBrokerHome(home);
+      fs.rmSync(`${repo}-pi`, { recursive: true, force: true });
     }
   });
 
@@ -857,6 +860,7 @@ describe("codex-pair session hooks", () => {
       (hooks[event][0].hooks[0].command as string).replaceAll(["$", "{CLAUDE_PLUGIN_ROOT}"].join(""), root).split(" ");
     const env = {
       ...process.env,
+      ...writePairGrantFixture(`${repo}-pi`, repo),
       PATH: `${path.join(PLUGIN_ROOT, "src", "__tests__", "_fixtures")}:${process.env.PATH}`,
       FAKE_CODEX_SCENARIO: "none",
       ASK_CODEX_BROKER: "0",
