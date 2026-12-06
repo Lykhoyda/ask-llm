@@ -227,7 +227,7 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
     return 0;
   }
 
-  const specs: ProviderSpec[] = (await buildProviderSpecs()).map((spec) =>
+  const specs = (await buildProviderSpecs({ includeCodexLoginMode: Boolean(ownCli) })).map((spec) =>
     spec.key === "antigravity" && !options.live ? { ...spec, probeVersion: false } : spec,
   );
   const [probed, hosts] = await Promise.all([

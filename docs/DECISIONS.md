@@ -1192,6 +1192,8 @@ changeset rule does not apply; the changeset covers `ask-codex-mcp` + `@ask-llm/
 - **Alternatives rejected:** (a) codex branches in `shared/doctor.ts` — breaks the provider-agnostic boundary; (b) version-gate on `codex --version ≥0.137` — brittle string parsing; (c) static import of the codex enricher in llm-mcp — tsdown could inline it and it crashes when codex-mcp is absent; the config-driven dynamic import degrades gracefully; (d) `codex plugin list` inclusion — YAGNI; (e) rolling codex health into ask-llm's overall status/exit code — false alarms (codex `warning` for "app-server not running" doesn't mean ask-llm is broken).
 - **Reference:** `docs/plans/2026-06-14-codex-doctor-enrichment-design.md`; issue #183.
 
+**Follow-up for ASK-62 ([#463](https://github.com/Lykhoyda/ask-llm/issues/463)).** The user-facing `ask-llm doctor` adds optional `states.cliLogin` from its existing host `codex login status` result. It recognizes ChatGPT, a configured API key, and signed-out status. Ambiguous or unsupported output leaves the mode unknown. Credential validity, provider identity, and model access remain unverified. The existing authenticated state still controls readiness. `codex doctor --json` remains the single informational Codex health diagnostic, including completed nonzero JSON reports. App-server catalog discovery is deferred because managed configuration can direct startup reads outside a private Codex home before initialization. ASK-62 remains open for picker and configured-provider discovery, account-scoped catalogs, and preflight entitlement.
+
 ## ADR-121: Consolidate the `kano:indifferent` upstream-sync audit backlog — #151/#152 → #183, close notice #171
 
 - **Date:** 2026-06-14

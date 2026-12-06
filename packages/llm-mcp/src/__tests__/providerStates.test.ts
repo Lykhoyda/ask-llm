@@ -19,8 +19,47 @@ describe("localProviderStates", () => {
     const run = runner(result);
     const states = await localProviderStates("codex", installed, run);
     expect(states).toEqual({ installed: "yes", authenticated, permitted: "yes" });
-    expect(run).toHaveBeenCalledWith("codex", ["login", "status"], "/nonexistent");
+    expect(run).toHaveBeenCalledExactlyOnceWith("codex", ["login", "status"], "/nonexistent");
   });
+
+  it.each([
+    [{ code: 0, stdout: "Logged in using ChatGPT\r\n" }, "chatgpt", "yes"],
+    [{ code: 0, stderr: "API key configured - ***\n" }, "api-key", "yes"],
+    [
+      {
+        code: 0,
+        stderr: "API key configured - sk-proj-***ABCDE\nAuthentication is checked when you send a request.\n",
+      },
+      "api-key",
+      "yes",
+    ],
+    [{ code: 1, stderr: "Not logged in\n" }, "signed-out", "no"],
+    [{ code: 0, stderr: "Logged in using workload identity\n" }, "unknown", "yes"],
+    [{ code: 0, stderr: "Logged in using access token\n" }, "unknown", "yes"],
+    [{ code: 0 }, "unknown", "yes"],
+    [{ code: -1 }, "unknown", "unknown"],
+    [{ code: 0, stderr: "Not logged in\n" }, "unknown", "yes"],
+    [{ code: 2, stderr: "Not logged in\n" }, "unknown", "no"],
+    [{ code: 1, stderr: "Error: Not logged in\n" }, "unknown", "no"],
+    [{ code: 1, stdout: "Not logged in\n", stderr: "Logged in using ChatGPT\n" }, "unknown", "no"],
+    [{ code: 0, stdout: "Logged in using ChatGPT\n", stderr: "API key configured - ***\n" }, "unknown", "yes"],
+    [{ code: 0, stdout: "Logged in using ChatGPT\n", stderr: "Unexpected output\n" }, "unknown", "yes"],
+    [{ code: 0, stderr: "Logged in using ChatGPT extra\n" }, "unknown", "yes"],
+    [{ code: 0, stderr: "API key configured - sk-proj-unmasked\n" }, "unknown", "yes"],
+  ] as const)(
+    "classifies host Codex output %j as %s without changing authenticated=%s",
+    async (result, mode, authenticated) => {
+      const run = runner(result);
+      vi.stubEnv("OPENAI_API_KEY", "synthetic-env-key");
+      expect(await localProviderStates("codex", { ...installed, includeCodexLoginMode: true }, run)).toEqual({
+        installed: "yes",
+        authenticated,
+        permitted: "yes",
+        cliLogin: { scope: "host", source: "codex-login-status", mode },
+      });
+      expect(run).toHaveBeenCalledExactlyOnceWith("codex", ["login", "status"], "/nonexistent");
+    },
+  );
 
   it.each([
     [{ code: 0, stdout: '{"loggedIn": true}', stderr: "warning" }, "yes"],
@@ -38,6 +77,9 @@ describe("localProviderStates", () => {
       installed: "no",
       authenticated: "unknown",
       permitted: "yes",
+    });
+    expect(await localProviderStates("codex", { ...missing, includeCodexLoginMode: true }, run)).toMatchObject({
+      cliLogin: { scope: "host", source: "codex-login-status", mode: "unknown" },
     });
     expect(run).not.toHaveBeenCalled();
   });

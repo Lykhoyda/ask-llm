@@ -9,7 +9,7 @@ interface VersionSupportResult {
   remediation?: string;
 }
 
-export async function buildProviderSpecs(): Promise<ProviderSpec[]> {
+export async function buildProviderSpecs({ includeCodexLoginMode = false } = {}): Promise<ProviderSpec[]> {
   const specs: ProviderSpec[] = [];
   for (const [key, config] of Object.entries(PROVIDERS)) {
     if (!isProviderEligible(config)) continue;
@@ -88,7 +88,7 @@ export async function buildProviderSpecs(): Promise<ProviderSpec[]> {
       availabilityFailure: config.availabilityFailure,
       assessVersion,
       enrich,
-      localStates: (ctx) => localProviderStates(key, ctx),
+      localStates: (ctx) => localProviderStates(key, { ...ctx, includeCodexLoginMode }),
     });
   }
   return specs;

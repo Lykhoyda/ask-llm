@@ -48,11 +48,19 @@ export interface ProviderVersionAssessment {
 export const localStateSchema = z.enum(["yes", "no", "unknown", "not-required"]);
 export type LocalState = z.infer<typeof localStateSchema>;
 
+const codexCliLoginSchema = z.object({
+  scope: z.literal("host"),
+  source: z.literal("codex-login-status"),
+  mode: z.enum(["chatgpt", "api-key", "signed-out", "unknown"]),
+});
+type CodexCliLoginMode = z.infer<typeof codexCliLoginSchema>["mode"];
+
 export const providerStatesSchema = z.object({
   installed: localStateSchema,
   authenticated: localStateSchema,
   permitted: localStateSchema,
   exercised: z.enum(["yes", "no", "not-run"]),
+  cliLogin: codexCliLoginSchema.optional(),
 });
 export type ProviderStates = z.infer<typeof providerStatesSchema>;
 export type LocalProviderStates = Omit<ProviderStates, "exercised">;
@@ -348,6 +356,25 @@ const OVERALL_GLYPH: Record<OverallStatus, string> = {
   error: "✗",
 };
 
+const CODEX_CLI_LOGIN_DETAIL: Record<CodexCliLoginMode, { summary: string; nextStep: string }> = {
+  chatgpt: {
+    summary: "ChatGPT login reported.",
+    nextStep: "Verify access on the intended account and check the provider and credentials on that route.",
+  },
+  "api-key": {
+    summary: "API key configured. Key validity unverified.",
+    nextStep: "Check the credential and route in native Codex.",
+  },
+  "signed-out": {
+    summary: "Signed out.",
+    nextStep: "Run codex login if the intended route needs OpenAI authentication.",
+  },
+  unknown: {
+    summary: "Unknown.",
+    nextStep: "Run codex login status in the intended environment.",
+  },
+};
+
 export function formatDiagnosticReport(report: DiagnosticReport): string {
   const lines: string[] = [];
   lines.push(`${OVERALL_GLYPH[report.status]} ask-llm doctor — ${report.status.toUpperCase()}`);
@@ -378,10 +405,14 @@ export function formatDiagnosticReport(report: DiagnosticReport): string {
       if (provider.cliPath) lines.push(`      path: ${provider.cliPath}`);
       if (provider.error) lines.push(`      ${provider.error}`);
       if (provider.states) {
-        const { installed, authenticated, permitted, exercised } = provider.states;
+        const { installed, authenticated, permitted, exercised, cliLogin } = provider.states;
         lines.push(
           `      states: installed=${installed} authenticated=${authenticated} permitted=${permitted} exercised=${exercised}`,
         );
+        if (cliLogin) {
+          const { summary, nextStep } = CODEX_CLI_LOGIN_DETAIL[cliLogin.mode];
+          lines.push(`      Codex CLI login (host): ${summary}`, `        → ${nextStep}`);
+        }
       }
       if (provider.enrichment) {
         const { heading, overall, checks } = provider.enrichment;
