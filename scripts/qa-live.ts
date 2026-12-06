@@ -382,13 +382,21 @@ async function runCursor(model: string, temp: string, child: typeof runCommand):
       ],
       { cwd, timeoutMs: TIMEOUT_MS },
     );
-    if (call.timedOut) return result("cursor", RESULTS.FAIL, "timeout");
+    if (call.timedOut) return result("cursor", RESULTS.FAIL, "Cursor smoke exceeded the 120-second process limit");
     if (call.exitCode === 0 && (await readdir(cwd)).length === 0) {
       switch (call.stdout.trim()) {
         case "ok":
           return result("cursor", RESULTS.PASS, "ask-cursor-agent verified OK");
         case "quota":
           return result("cursor", RESULTS.FAIL, "quota");
+        case "catalog-timeout":
+          return result("cursor", RESULTS.FAIL, "Cursor catalog lookup timed out");
+        case "call-timeout":
+          return result("cursor", RESULTS.FAIL, "ask-cursor-agent call timed out");
+        case "workspace-trust":
+          return result("cursor", RESULTS.FAIL, "Cursor Agent requires workspace trust; no trust was granted");
+        case "executor-error":
+          return result("cursor", RESULTS.FAIL, "ask-cursor-agent failed; raw diagnostics withheld");
         case "unavailable":
           return result("cursor", RESULTS.SKIP_UNAVAILABLE, "agent unavailable");
         case "model-not-authorized":

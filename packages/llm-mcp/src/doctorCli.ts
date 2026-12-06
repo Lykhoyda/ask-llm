@@ -10,7 +10,7 @@ import {
   type ProviderSpec,
   runDiagnostics,
 } from "@ask-llm/shared";
-import { PROVIDERS } from "./constants.js";
+import { LOCAL_QA_PROMPT, PROVIDERS } from "./constants.js";
 import { type DetectedHost, detectHosts } from "./hosts/detect.js";
 import { type ParityRow, parityRowsFor } from "./hosts/parity.js";
 import type { HostId } from "./hosts/registry.js";
@@ -129,7 +129,7 @@ export async function exerciseProviders(
     if (scratch) {
       process.chdir(scratch);
       ({ results } = await dispatchMultiLlm({
-        prompt: qaModel ? `${LIVE_PROMPT}. Do not use any tools.` : LIVE_PROMPT,
+        prompt: qaModel ? LOCAL_QA_PROMPT : LIVE_PROMPT,
         providers: ready,
         getExecutor: (key) => executors.get(key),
         signal: AbortSignal.timeout(LIVE_TIMEOUT_MS),

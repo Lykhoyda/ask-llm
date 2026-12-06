@@ -191,6 +191,47 @@ describe("local QA entry point", () => {
     expect(modelCalls(await invocations()).map(({ tool }) => tool)).toEqual(["codex", "claude", "grok", "agent"]);
   });
 
+  it("reports a Cursor workspace trust failure without trusting the folder", { timeout: 20_000 }, async () => {
+    await writeFile(join(temp, "cursor-needs-trust"), "");
+    const output = await run(["--yes"]);
+    expect(output.exitCode).toBe(1);
+    const reason = "Cursor Agent requires workspace trust; no trust was granted";
+    expect(output.stdout).toContain(`FAIL cursor: ${reason}`);
+    const { raw, report } = await evidence();
+    expect(report.results).toContainEqual(expect.objectContaining({ id: "cursor", status: "FAIL", reason }));
+    expect(raw + output.stdout + output.stderr).not.toContain("Workspace is not trusted:");
+    const cursorCalls = modelCalls(await invocations()).filter(({ tool }) => tool === "agent");
+    expect(cursorCalls).toHaveLength(1);
+    expect(cursorCalls[0].args).not.toContain("--trust");
+  });
+
+  it.each([
+    ["cursor-catalog-hang", "catalog-timeout", 600, 900, 0],
+    ["cursor-model-hang", "call-timeout", 1500, 900, 1],
+    ["cursor-model-hang", "call-timeout", 1500, 2250, 1],
+  ] as const)(
+    "returns %s as %s (catalog %d ms, executor %d ms, %d model calls)",
+    async (marker, outcome, catalogMs, executorMs, calls) => {
+      await writeFile(join(temp, marker), "");
+      const output = await runCommand(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          "const {smokeCursor} = await import(process.argv[1]); console.log(await smokeCursor('gpt-6.2-sol-high', JSON.parse(process.argv[2])));",
+          new URL("qa-live-cursor.ts", import.meta.url).href,
+          JSON.stringify({ catalogMs, executorMs, callMs: 1800 }),
+        ],
+        { cwd: repo, env: { ...env, GMCPT_LOG_LEVEL: "silent" }, timeoutMs: 4500, killProcessGroup: true },
+      );
+      expect(output.timedOut, output.stderr).toBe(false);
+      expect(output.exitCode).toBe(0);
+      expect(output.stdout.trim()).toBe(outcome);
+      expect(modelCalls(await invocations())).toHaveLength(calls);
+    },
+    7000,
+  );
+
   it.each([
     ["use-api-key", "SKIP_NOT_AUTHORIZED", "ChatGPT sign-in required", "api-key", 0],
     ["exhaust-codex", "FAIL", "quota", "chatgpt", 1],
