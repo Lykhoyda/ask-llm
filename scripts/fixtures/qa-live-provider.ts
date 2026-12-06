@@ -34,7 +34,7 @@ else if (
   args[args.indexOf("--output-format") + 1] === "stream-json" &&
   args.includes("--stream-partial-output")
 ) {
-  console.log(JSON.stringify({ type: "system", subtype: "init", model }));
+  console.log(JSON.stringify({ type: "system", subtype: "init", model: "GPT 6.2 Sol (High)" }));
   console.log(
     JSON.stringify({
       type: "result",

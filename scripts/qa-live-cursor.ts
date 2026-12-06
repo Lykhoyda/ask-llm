@@ -36,8 +36,7 @@ export async function smokeCursor(model: string): Promise<string> {
       usage.fellBack ||
       value.provider !== provider ||
       value.harness !== "cursor-agent" ||
-      value.model !== model ||
-      (value.reportedModel && value.reportedModel !== model)
+      value.model !== model
     )
       return "attempt-failed";
     const footer = formatUsageStats({
@@ -47,7 +46,11 @@ export async function smokeCursor(model: string): Promise<string> {
       cachedTokens: usage.cachedTokens,
       thinkingTokens: usage.thinkingTokens,
     });
-    if (value.response !== `OK${footer}`) return "attempt-failed";
+    const displayFooter =
+      value.reportedModel && value.reportedModel !== model
+        ? `\n[Cursor Agent reported model: ${value.reportedModel}]`
+        : "";
+    if (value.response !== `OK${footer}${displayFooter}`) return "attempt-failed";
     return "ok";
   } finally {
     await Promise.all([client.close(), server.close()]);
