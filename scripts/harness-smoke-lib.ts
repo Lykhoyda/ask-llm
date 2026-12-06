@@ -418,6 +418,8 @@ interface RunCommandOptions {
   env?: NodeJS.ProcessEnv;
   stdin?: string;
   timeoutMs?: number;
+  killProcessGroup?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface CommandResult {
@@ -434,19 +436,44 @@ export async function runCommand(
   args: string[],
   options: RunCommandOptions = {},
 ): Promise<CommandResult> {
-  const { cwd, env = process.env, stdin = "", timeoutMs = 30_000 } = options;
+  const { cwd, env = process.env, stdin = "", timeoutMs = 30_000, killProcessGroup = false, signal } = options;
+  if (signal?.aborted) return { exitCode: -1, stdout: "", stderr: "", timedOut: false };
   return new Promise<CommandResult>((resolveResult) => {
     let stdout = "";
     let stderr = "";
     let timedOut = false;
     let settled = false;
     let inputError: Error | undefined;
-    const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], shell: false });
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+      shell: false,
+      detached: killProcessGroup,
+    });
+    const kill = (signal: NodeJS.Signals) => {
+      if (!killProcessGroup || !child.pid) child.kill(signal);
+      else {
+        try {
+          process.kill(-child.pid, signal);
+        } catch (error) {
+          if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+        }
+      }
+    };
+    const terminate = () => {
+      kill("SIGTERM");
+      setTimeout(() => kill("SIGKILL"), 500).unref();
+    };
+    signal?.addEventListener("abort", terminate, { once: true });
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGTERM");
-      setTimeout(() => child.kill("SIGKILL"), 500).unref();
+      terminate();
     }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", terminate);
+    };
     child.stdout.on("data", (chunk: Buffer) => (stdout += chunk));
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
     child.stdin.on("error", (error: NodeJS.ErrnoException) => {
@@ -456,13 +483,13 @@ export async function runCommand(
     child.on("error", (error) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cleanup();
       resolveResult({ exitCode: -1, stdout, stderr: `${stderr}${error.message}`, timedOut });
     });
     child.on("close", (code) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cleanup();
       resolveResult({
         exitCode: inputError ? -1 : (code ?? -1),
         stdout,
@@ -539,7 +566,7 @@ async function runSetupPreview(scenario: Scenario, root: string, tempRoot: strin
   };
 }
 
-async function gitFingerprint(cwd: string, commandRunner: CommandRunner): Promise<string> {
+export async function gitFingerprint(cwd: string, commandRunner: CommandRunner): Promise<string> {
   const status = await commandRunner("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all"], {
     cwd,
     timeoutMs: 10_000,

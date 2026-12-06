@@ -110,6 +110,7 @@ Driven by [changesets/action](https://github.com/changesets/action) (ADR-076). T
 
 Before merging a Version Packages PR:
 
+- On the exact PR commit, build and run `yarn qa:live --full` locally with the intended subscriptions. It combines bounded live core calls and the deterministic host matrix. Keep the redacted summary with the PR and resolve any required failure or skip before release. See [Local QA stage](HARNESS-SMOKE.md#local-qa-stage).
 - Confirm both `@ask-llm/mcp` and `@ask-llm/plugin` already exist on npm; trusted publishing does not bootstrap a new package.
 - Confirm both packages have a trusted publisher for repository `Lykhoyda/ask-llm`, workflow `release.yml`, no environment, with direct `npm publish` allowed. Configuring only one can leave a partial release.
 

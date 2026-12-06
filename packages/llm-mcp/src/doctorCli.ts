@@ -6,6 +6,7 @@ import {
   type DiagnosticCheck,
   type DiagnosticReport,
   formatDiagnosticReport,
+  formatUsageStats,
   type ProviderSpec,
   runDiagnostics,
 } from "@ask-llm/shared";
@@ -32,6 +33,7 @@ import { googleRouteCheck } from "./utils/providerStates.js";
 const LIVE_PROMPT = "Reply with exactly: OK";
 const LIVE_TIMEOUT_MS = 120_000;
 const SKIP_REGISTRATION_FOR: HostId[] = ["gemini"];
+const QA_PROVIDERS = new Set(["codex", "claude", "grok"]);
 
 function withChecks(report: DiagnosticReport, added: DiagnosticCheck[]): DiagnosticReport {
   const checks = [...report.checks, ...added];
@@ -79,6 +81,7 @@ export async function exerciseProviders(
   report: DiagnosticReport,
   specs: ProviderSpec[],
   load: ExecutorLoader = loadExecutor,
+  qaModel?: string,
 ): Promise<DiagnosticReport> {
   const keyByName = new Map(specs.map((spec) => [spec.name, spec.key]));
   const skipped = new Map<string, string>();
@@ -87,7 +90,9 @@ export async function exerciseProviders(
     const key = keyByName.get(provider.name);
     if (!key || !provider.states) continue;
     if (key === "gemini" || key === "antigravity") skipped.set(key, "Google route and funding unverified.");
-    else if (!provider.available) skipped.set(key, "not available");
+    else if (qaModel && key === "codex" && provider.states.cliLogin?.mode !== "chatgpt") {
+      skipped.set(key, "ChatGPT sign-in required");
+    } else if (!provider.available) skipped.set(key, "not available");
     else if (provider.states.permitted === "no") skipped.set(key, "not permitted");
     else if (provider.states.authenticated === "no") skipped.set(key, "not authenticated");
     else ready.push(key);
@@ -95,7 +100,9 @@ export async function exerciseProviders(
 
   const executors = new Map<string, ExecutorFn>();
   const grokHarness =
-    process.env.ASK_GROK_HARNESS === "grok-cli" || (!process.env.ASK_GROK_HARNESS && !process.env.XAI_API_KEY?.trim())
+    qaModel ||
+    process.env.ASK_GROK_HARNESS === "grok-cli" ||
+    (!process.env.ASK_GROK_HARNESS && !process.env.XAI_API_KEY?.trim())
       ? "grok-cli"
       : "xai-api";
   for (const key of ready) {
@@ -107,6 +114,7 @@ export async function exerciseProviders(
           sandbox: "read-only",
           readOnly: true,
           singleAttempt: true,
+          ...(qaModel && { model: qaModel, strictOutcome: key === "codex", rawResponse: key === "codex" }),
           ...(key === "grok" ? { harness: grokHarness } : {}),
           ...(key === "codex" ? { reasoningEffort: "low" as const } : {}),
         }),
@@ -121,7 +129,7 @@ export async function exerciseProviders(
     if (scratch) {
       process.chdir(scratch);
       ({ results } = await dispatchMultiLlm({
-        prompt: LIVE_PROMPT,
+        prompt: qaModel ? `${LIVE_PROMPT}. Do not use any tools.` : LIVE_PROMPT,
         providers: ready,
         getExecutor: (key) => executors.get(key),
         signal: AbortSignal.timeout(LIVE_TIMEOUT_MS),
@@ -142,6 +150,13 @@ export async function exerciseProviders(
     if (!result) {
       checks.push({ name, status: "skip", message: `not exercised: ${skipped.get(key) ?? "not ready"}` });
     } else if (result.ok) {
+      const footer = result.usage ? formatUsageStats(result.usage) : "";
+      const answer =
+        footer && result.response?.endsWith(footer) ? result.response.slice(0, -footer.length) : result.response;
+      if (qaModel && (answer?.trim() !== "OK" || result.usage?.fellBack)) {
+        checks.push({ name, status: "fail", message: "expected a clean OK response without fallback" });
+        return { ...provider, states: { ...provider.states, exercised: "no" as const } };
+      }
       checks.push({
         name,
         status: "pass",
@@ -227,12 +242,26 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
     return 0;
   }
 
-  const specs = (await buildProviderSpecs({ includeCodexLoginMode: Boolean(ownCli) })).map((spec) =>
-    spec.key === "antigravity" && !options.live ? { ...spec, probeVersion: false } : spec,
-  );
+  // Local QA selects one provider before discovery, so a failed preflight cannot spend on another route.
+  const qaProvider = options.live ? process.env.ASK_LLM_QA_DOCTOR_PROVIDER : undefined;
+  const qaModel = process.env.ASK_LLM_QA_DOCTOR_MODEL;
+  if (qaProvider !== undefined && (!QA_PROVIDERS.has(qaProvider) || !qaModel)) {
+    process.stderr.write("Invalid local QA doctor selection.\n");
+    return 2;
+  }
+  const specs = (
+    await buildProviderSpecs({ includeCodexLoginMode: Boolean(ownCli), subscriptionOnly: qaProvider !== undefined })
+  )
+    .filter((spec) => qaProvider === undefined || spec.key === qaProvider)
+    .map((spec) => {
+      if (qaProvider !== undefined) return { ...spec, enrich: undefined };
+      return spec.key === "antigravity" && !options.live ? { ...spec, probeVersion: false } : spec;
+    });
   const [probed, hosts] = await Promise.all([
     runDiagnostics(specs),
-    ownCli && options.format !== "toon" ? doctorHosts(ownCli, options.live) : Promise.resolve(undefined),
+    qaProvider === undefined && ownCli && options.format !== "toon"
+      ? doctorHosts(ownCli, options.live)
+      : Promise.resolve(undefined),
   ]);
 
   const installed = new Set(
@@ -243,9 +272,11 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
   );
   let report = withChecks(probed, routeChecks);
   if (options.live) {
-    report = await exerciseProviders(report, specs);
-    const quota = await antigravityQuotaCheck(probed);
-    if (quota) report = withChecks(report, [quota]);
+    report = await exerciseProviders(report, specs, loadExecutor, qaProvider === undefined ? undefined : qaModel);
+    if (qaProvider === undefined) {
+      const quota = await antigravityQuotaCheck(probed);
+      if (quota) report = withChecks(report, [quota]);
+    }
   }
   process.stdout.write(hosts ? formatWithHosts(report, hosts, options) : formatDoctorOutput(report, options));
 

@@ -1,0 +1,34 @@
+import { expect, it } from "vitest";
+import { liveWorkflowViolations } from "./check-workflow-security.ts";
+
+// The local QA stage must never invoke live smoke from a workflow (ADR-210).
+it("rejects local live commands and authorization switches in workflow scalars", () => {
+  const workflow = `jobs:
+  check:
+    env:
+      ASK_LLM_HARNESS_SMOKE_LIVE: "1"
+      SMOKE_TEST: "1"
+      ASK_LLM_LEGACY_LIVE_SMOKE: "1"
+    steps:
+      - run: yarn qa:live --full
+      - run: node scripts/qa-live.ts
+      - run: >-
+          node 'scripts/harness-smoke.ts'
+          '--live'
+      - run: yarn prepr:harness --live
+      - run: ask-llm doctor --json --live
+      - run: node scripts/antigravity-smoke.ts
+`;
+  expect(liveWorkflowViolations(workflow)).toEqual([
+    "ASK_LLM_HARNESS_SMOKE_LIVE",
+    "SMOKE_TEST",
+    "ASK_LLM_LEGACY_LIVE_SMOKE",
+    "qa:live",
+    "qa-live.ts",
+    "harness-smoke.ts' '--live",
+    "prepr:harness --live",
+    "doctor --json --live",
+    "antigravity-smoke.ts",
+  ]);
+  expect(liveWorkflowViolations("run: yarn prepr:harness && node scripts/harness-smoke.ts --dry-run\n")).toEqual([]);
+});

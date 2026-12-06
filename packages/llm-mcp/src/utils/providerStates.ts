@@ -81,18 +81,33 @@ function codexLoginMode(status: StatusResult | undefined): CodexCliLogin["mode"]
   return mask?.[0] === signature && knownApiKeyOutput ? "api-key" : "unknown";
 }
 
-async function claudeAuth(pathEnv: string, run: StatusRunner): Promise<LocalState> {
-  const { stdout } = await run("claude", ["auth", "status"], pathEnv);
+async function claudeAuth(pathEnv: string, run: StatusRunner, subscriptionOnly = false): Promise<LocalState> {
+  const { code, stdout } = await run("claude", ["auth", "status"], pathEnv);
   try {
-    const { loggedIn } = JSON.parse(stdout) as { loggedIn?: unknown };
+    const { loggedIn, authMethod, apiProvider } = JSON.parse(stdout) as {
+      loggedIn?: unknown;
+      authMethod?: unknown;
+      apiProvider?: unknown;
+    };
+    if (subscriptionOnly) {
+      return code === 0 && loggedIn === true && authMethod === "claude.ai" && apiProvider === "firstParty"
+        ? "yes"
+        : "no";
+    }
     if (typeof loggedIn === "boolean") return loggedIn ? "yes" : "no";
   } catch {}
-  return "unknown";
+  return subscriptionOnly ? "no" : "unknown";
 }
 
 export async function localProviderStates(
   key: string,
-  ctx: { cliPath?: string; available: boolean; pathEnv: string; includeCodexLoginMode?: boolean },
+  ctx: {
+    cliPath?: string;
+    available: boolean;
+    pathEnv: string;
+    includeCodexLoginMode?: boolean;
+    subscriptionOnly?: boolean;
+  },
   run: StatusRunner = runStatus,
 ): Promise<LocalProviderStates> {
   const onPath = (command: string) => resolveSpawnCommand(command, { ...process.env, PATH: ctx.pathEnv }) !== undefined;
@@ -113,7 +128,7 @@ export async function localProviderStates(
     case "claude":
       return {
         installed,
-        authenticated: ctx.cliPath ? await claudeAuth(ctx.pathEnv, run) : "unknown",
+        authenticated: ctx.cliPath ? await claudeAuth(ctx.pathEnv, run, ctx.subscriptionOnly) : "unknown",
         permitted: "yes",
       };
     case "gemini":

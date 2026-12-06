@@ -1,0 +1,33 @@
+import { appendFileSync, existsSync } from "node:fs";
+import { basename, join } from "node:path";
+
+const tool = basename(process.argv[1]);
+const args = process.argv.slice(2);
+const home = process.env.HOME ?? "";
+const model = args[args.indexOf("--model") + 1];
+appendFileSync(join(home, "dispatch.jsonl"), `${JSON.stringify({ tool, args, envNames: Object.keys(process.env) })}\n`);
+if (args[0] === "--version") console.log(`${tool} 1.5.18`);
+else if (tool === "codex" && args.join(" ") === "login status") {
+  console.log(existsSync(join(home, "use-api-key")) ? "API key configured - ***" : "Logged in using ChatGPT");
+} else if (tool === "codex" && args[0] === "exec") {
+  if (existsSync(join(home, "exhaust-codex"))) {
+    console.log(JSON.stringify({ type: "turn.failed", error: { message: "usage limit reached" } }));
+    process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify({ type: "turn.started" }));
+    console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "OK" } }));
+    console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 4, output_tokens: 1 } }));
+  }
+} else if (tool === "claude" && args.join(" ") === "auth status") {
+  const authMethod = existsSync(join(home, "claude-console")) ? "console" : "claude.ai";
+  console.log(JSON.stringify({ loggedIn: true, authMethod, apiProvider: "firstParty" }));
+} else if (tool === "claude" && args[0] === "--print") {
+  console.log(
+    JSON.stringify({ subtype: "success", is_error: false, result: "OK", modelUsage: { [model]: { inputTokens: 4 } } }),
+  );
+} else if (tool === "grok" && args.includes("--help")) console.log("-p  --output-format");
+else if (tool === "grok" && args.includes("-p")) console.log(JSON.stringify({ response: "OK", model }));
+else if (tool === "agent" && args[0] === "--list-models") console.log("gpt-6.2-sol-high  GPT 6.2 Sol (High)");
+else if (tool === "agent" && args[0] === "--print") {
+  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "OK", model }));
+} else process.exitCode = 3;

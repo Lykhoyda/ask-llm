@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-210: Run subscription smoke locally, outside CI
+
+**Status:** Accepted (2026-12-06).
+
+**Context:** CI cannot use contributors' signed-in CLI subscriptions. Live host workflows can make nested calls the matrix launcher cannot count or bound, and the standalone diagnostics do not implement a local QA spending policy.
+
+**Decision:** Add `yarn qa:live`. Core scopes the existing live doctor to one Codex, Claude or Grok leg at a time and adds one Cursor Agent ask-mode attempt. Full adds only the deterministic host matrix. Keep Antigravity separately confirmed per run and keep Gemini, xAI API and Ollama unauthorized. Reject CI before discovery and forbid live entry points in workflow lint. Use a reduced child environment, force Grok Build and require Codex's ChatGPT login signal. Ask before spending unless explicitly acknowledged, cap the plan, and reserve each profile/commit for six hours. Write redacted evidence in a private local directory.
+
+**Consequences:** No live models run in the pre-push hook or CI. Full demonstrates real subscription availability and deterministic host routing, not live model interpretation of host workflows. Non-Codex sign-in mode and billing remain unverified where the CLI does not establish them. The runner does not post a release status or install a schedule.
+
 ## ADR-209: Discover the Codex account mode and catalog in an isolated doctor session
 
 **Status:** Accepted (2026-12-06)
