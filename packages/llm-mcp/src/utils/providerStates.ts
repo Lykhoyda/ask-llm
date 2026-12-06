@@ -3,11 +3,13 @@ import { type DiagnosticCheck, type LocalProviderStates, type LocalState, resolv
 
 const STATUS_PROBE_TIMEOUT_MS = 5000;
 
-type StatusRunner = (
-  command: string,
-  args: string[],
-  pathEnv: string,
-) => Promise<{ code: number; stdout: string; stderr: string }>;
+interface StatusResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+type StatusRunner = (command: string, args: string[], pathEnv: string) => Promise<StatusResult>;
 
 const runStatus: StatusRunner = (command, args, pathEnv) =>
   new Promise((resolve) => {
@@ -56,10 +58,27 @@ export function googleRouteCheck(key: string, providerName: string, env = proces
   };
 }
 
-async function codexAuth(pathEnv: string, run: StatusRunner): Promise<LocalState> {
-  const { code, stdout, stderr } = await run("codex", ["login", "status"], pathEnv);
+function codexAuth({ code, stdout, stderr }: StatusResult): LocalState {
   if (code === 0) return "yes";
   return /not logged in/i.test(`${stdout}${stderr}`) ? "no" : "unknown";
+}
+
+type CodexCliLogin = NonNullable<LocalProviderStates["cliLogin"]>;
+
+function codexLoginMode(status: StatusResult | undefined): CodexCliLogin["mode"] {
+  if (!status) return "unknown";
+  const { code, stdout, stderr } = status;
+  const lines = [...stdout.split(/\r?\n/), ...stderr.split(/\r?\n/)].filter((line) => line !== "");
+  const [signature, notice] = lines;
+  if (code === 1 && lines.length === 1 && signature === "Not logged in") return "signed-out";
+  if (code !== 0 || !signature) return "unknown";
+  if (lines.length === 1 && signature === "Logged in using ChatGPT") return "chatgpt";
+
+  // Codex masks short keys as *** and long keys as eight characters, ***, then five characters.
+  const mask = signature.match(/^API key configured - (?:[A-Za-z0-9_-]{8}\*{3}[A-Za-z0-9_-]{5}|\*{3})/);
+  const knownApiKeyOutput =
+    lines.length === 1 || (lines.length === 2 && notice === "Authentication is checked when you send a request.");
+  return mask?.[0] === signature && knownApiKeyOutput ? "api-key" : "unknown";
 }
 
 async function claudeAuth(pathEnv: string, run: StatusRunner): Promise<LocalState> {
@@ -73,18 +92,24 @@ async function claudeAuth(pathEnv: string, run: StatusRunner): Promise<LocalStat
 
 export async function localProviderStates(
   key: string,
-  ctx: { cliPath?: string; available: boolean; pathEnv: string },
+  ctx: { cliPath?: string; available: boolean; pathEnv: string; includeCodexLoginMode?: boolean },
   run: StatusRunner = runStatus,
 ): Promise<LocalProviderStates> {
   const onPath = (command: string) => resolveSpawnCommand(command, { ...process.env, PATH: ctx.pathEnv }) !== undefined;
   const installed: LocalState = ctx.cliPath ? "yes" : "no";
   switch (key) {
-    case "codex":
-      return {
+    case "codex": {
+      const status = ctx.cliPath ? await run("codex", ["login", "status"], ctx.pathEnv) : undefined;
+      const states: LocalProviderStates = {
         installed,
-        authenticated: ctx.cliPath ? await codexAuth(ctx.pathEnv, run) : "unknown",
+        authenticated: status ? codexAuth(status) : "unknown",
         permitted: "yes",
       };
+      if (ctx.includeCodexLoginMode) {
+        states.cliLogin = { scope: "host", source: "codex-login-status", mode: codexLoginMode(status) };
+      }
+      return states;
+    }
     case "claude":
       return {
         installed,

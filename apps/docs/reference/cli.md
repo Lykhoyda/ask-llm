@@ -17,6 +17,10 @@ description: Setup, removal, diagnostics and existing server modes.
 | `ask-llm doctor --json` | Full structured report |
 | `ask-llm doctor --live` | Optional quota-consuming provider exercise |
 
+`ask-llm doctor` reports the host Codex CLI login mode from its existing `codex login status` check. Text includes a suggested next step, TOON includes the mode in the provider detail, and JSON exposes `providers[].states.cliLogin` for Codex with `scope: "host"`, `source: "codex-login-status"`, and a `mode` of `chatgpt`, `api-key`, `signed-out`, or `unknown`.
+
+This is local login evidence. Credential validity, the configured provider, and model access remain unverified. For a custom provider, check the credentials and model on the intended route in native Codex. The separate `codex doctor --json` health report remains informational, and `--live` uses the existing readiness checks.
+
 ## Host IDs
 
 `claude`, `codex`, `cursor`, `agy`, `grok`, `gemini`, `pi`, `claude-desktop`, `opencode`. Use `--host` with a comma-separated list. `-h` / `--help` is available on setup, remove and doctor. Setup and remove exit nonzero if a step fails or manual guidance remains outstanding.

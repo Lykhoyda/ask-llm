@@ -148,7 +148,12 @@ describe("runDoctorCli --live", () => {
           key: "codex",
           name: "Codex",
           command: "node",
-          localStates: async () => ({ installed: "yes", authenticated: "yes", permitted: "yes" }),
+          localStates: async () => ({
+            installed: "yes",
+            authenticated: "yes",
+            permitted: "yes",
+            cliLogin: { scope: "host", source: "codex-login-status", mode: "unknown" },
+          }),
         },
       ],
     }));
@@ -173,9 +178,9 @@ describe("runDoctorCli --live", () => {
     expect(report.providers[0].states?.exercised).toBe("not-run");
   });
 
-  it("exercises ready providers and fails the exit code when a call fails", async () => {
+  it("exercises a ready Codex with unknown login mode and fails the exit code when a call fails", async () => {
     const ok = await doctor(["--live", "--json"], async () => ({ response: "OK", model: "stub-model" }));
-    expect(ok.report.providers[0].states?.exercised).toBe("yes");
+    expect(ok.report.providers[0].states).toMatchObject({ exercised: "yes", cliLogin: { mode: "unknown" } });
     expect(ok.report.checks).toContainEqual(expect.objectContaining({ name: "Live: Codex", status: "pass" }));
 
     const failed = await doctor(["--live", "--json"], async () => {

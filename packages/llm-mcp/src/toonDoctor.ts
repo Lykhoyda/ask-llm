@@ -176,6 +176,8 @@ export function doctorHelp(includeHosts = false): string {
           "Provider states: installed, authenticated and permitted come from local signals only",
           "(yes, no, unknown or not-required); permitted is yes unless Ask LLM gates the provider",
           "(today only Antigravity); exercised stays not-run unless --live is given.",
+          "Codex CLI login mode comes from the existing host codex login status check.",
+          "It reports local login evidence. Credential validity and model access remain unverified.",
         ]
       : []),
     "",
@@ -225,9 +227,13 @@ function providerRow(
   full: boolean,
   truncations: TruncationRecord[],
 ): ProviderRow {
-  const detail =
+  const healthDetail =
     provider.error ??
     (provider.enrichment ? `${provider.enrichment.heading}: ${provider.enrichment.overall}` : undefined);
+  const cliLogin = provider.states?.cliLogin;
+  const detail = cliLogin
+    ? [`Codex CLI login (host): ${cliLogin.mode}`, healthDetail].filter(Boolean).join(" | ")
+    : healthDetail;
   const row: ProviderRow = {
     provider: provider.name,
     availability: provider.available ? "available" : "unavailable",

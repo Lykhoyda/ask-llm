@@ -33,6 +33,7 @@ function enrichedNodeSpec(enrich: ProviderSpec["enrich"]): ProviderSpec {
     name: "Codex",
     command: "node",
     enrich,
+    localStates: async () => ({ installed: "yes", authenticated: "yes", permitted: "yes" }),
   };
 }
 
@@ -63,6 +64,18 @@ describe("unified diagnose MCP output", () => {
                     },
                   },
                 },
+                states: {
+                  required: ["installed", "authenticated", "permitted", "exercised"],
+                  properties: {
+                    cliLogin: {
+                      properties: {
+                        scope: { const: "host" },
+                        source: { const: "codex-login-status" },
+                        mode: { enum: ["chatgpt", "api-key", "signed-out", "unknown"] },
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -75,8 +88,9 @@ describe("unified diagnose MCP output", () => {
       const result = await client.callTool({ name: "diagnose", arguments: {} });
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toMatchObject({
-        providers: [{ name: "Codex", enrichment }],
+        providers: [{ name: "Codex", enrichment, states: { authenticated: "yes" } }],
       });
+      expect(JSON.stringify(result)).not.toContain("cliLogin");
       expect(result.content).toContainEqual(
         expect.objectContaining({ type: "text", text: expect.stringContaining("codex doctor: WARNING") }),
       );

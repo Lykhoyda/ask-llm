@@ -499,6 +499,34 @@
                     ],
                     "type": "string"
                   },
+                  "cliLogin": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "chatgpt",
+                          "api-key",
+                          "signed-out",
+                          "unknown"
+                        ],
+                        "type": "string"
+                      },
+                      "scope": {
+                        "const": "host",
+                        "type": "string"
+                      },
+                      "source": {
+                        "const": "codex-login-status",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "source",
+                      "mode"
+                    ],
+                    "type": "object"
+                  },
                   "exercised": {
                     "enum": [
                       "yes",
