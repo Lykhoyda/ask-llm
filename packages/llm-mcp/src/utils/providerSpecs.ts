@@ -1,3 +1,4 @@
+import type { probeCodexAppServer } from "@ask-llm/codex-mcp/executor";
 import type { ProviderSpec } from "@ask-llm/shared";
 import { INSTALL_HINTS, isProviderEligible, PROVIDERS } from "../constants.js";
 import { loadProviderModule } from "./providerModules.js";
@@ -88,7 +89,26 @@ export async function buildProviderSpecs({ includeCodexLoginMode = false } = {})
       availabilityFailure: config.availabilityFailure,
       assessVersion,
       enrich,
-      localStates: (ctx) => localProviderStates(key, { ...ctx, includeCodexLoginMode }),
+      localStates: async (ctx) => {
+        const local = await localProviderStates(key, { ...ctx, includeCodexLoginMode });
+        if (!config.appServerProbeFn || !ctx.cliPath || !local.cliLogin) return local;
+        try {
+          const mod = (await loadProviderModule(config.executorModule)) as Record<string, unknown>;
+          const probe = mod[config.appServerProbeFn] as typeof probeCodexAppServer | undefined;
+          const result = await probe?.({
+            cliPath: ctx.cliPath,
+            pathEnv: ctx.pathEnv,
+            pinnedId: config.defaultModel,
+            fallbackMode: local.cliLogin.mode,
+          });
+          if (!result) return local;
+          if ("skipped" in result)
+            return { ...local, cliLogin: { ...local.cliLogin, appServerSkipped: result.skipped } };
+          return { ...local, ...result };
+        } catch {
+          return local;
+        }
+      },
     });
   }
   return specs;

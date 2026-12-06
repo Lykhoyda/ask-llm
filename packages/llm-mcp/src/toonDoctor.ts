@@ -1,5 +1,12 @@
 import { DOCTOR_QUOTA_MIN_VERSION } from "@ask-llm/antigravity-mcp/executor";
-import { type DiagnosticReport, formatDiagnosticReport, type ProviderProbe } from "@ask-llm/shared";
+import {
+  CODEX_CLI_LOGIN_DETAIL,
+  CODEX_MANAGED_SKIP,
+  type DiagnosticReport,
+  formatDiagnosticReport,
+  formatPinnedCatalog,
+  type ProviderProbe,
+} from "@ask-llm/shared";
 import { decode, encode } from "@toon-format/toon";
 
 export const DOCTOR_TOON_SCHEMA = "ask-llm.doctor";
@@ -176,8 +183,8 @@ export function doctorHelp(includeHosts = false): string {
           "Provider states: installed, authenticated and permitted come from local signals only",
           "(yes, no, unknown or not-required); permitted is yes unless Ask LLM gates the provider",
           "(today only Antigravity); exercised stays not-run unless --live is given.",
-          "Codex CLI login mode comes from the existing host codex login status check.",
-          "It reports local login evidence. Credential validity and model access remain unverified.",
+          "Codex account and model catalog discovery uses an isolated app-server when safe.",
+          "Login status is the fallback. Catalog membership does not establish model access.",
         ]
       : []),
     "",
@@ -231,9 +238,16 @@ function providerRow(
     provider.error ??
     (provider.enrichment ? `${provider.enrichment.heading}: ${provider.enrichment.overall}` : undefined);
   const cliLogin = provider.states?.cliLogin;
-  const detail = cliLogin
-    ? [`Codex CLI login (host): ${cliLogin.mode}`, healthDetail].filter(Boolean).join(" | ")
-    : healthDetail;
+  const detail =
+    [
+      cliLogin && `Codex CLI login (host): ${cliLogin.mode}${cliLogin.plan ? ` (${cliLogin.plan})` : ""}`,
+      cliLogin?.appServerSkipped && CODEX_MANAGED_SKIP,
+      provider.catalog && formatPinnedCatalog(provider.catalog),
+      cliLogin && CODEX_CLI_LOGIN_DETAIL[cliLogin.mode].nextStep,
+      healthDetail,
+    ]
+      .filter(Boolean)
+      .join(" | ") || undefined;
   const row: ProviderRow = {
     provider: provider.name,
     availability: provider.available ? "available" : "unavailable",

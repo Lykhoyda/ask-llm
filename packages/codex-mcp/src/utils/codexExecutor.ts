@@ -29,6 +29,7 @@ import { assertCodexSupportsModel, CodexModelSupportError } from "./codexVersion
 // Re-exported on the `@ask-llm/codex-mcp/executor` surface so the llm-mcp orchestrator
 // can load the doctor enrichment by name (mirrors how executeCodexCLI is loaded).
 // `parseCodexDoctorJson` stays internal — tests import it from "./codexDoctor.js".
+export { type CodexAppServerProbe, probeCodexAppServer } from "./codexAppServer.js";
 export { enrichCodexDoctor } from "./codexDoctor.js";
 
 export function resolveCodexTimeoutMs(): number {
