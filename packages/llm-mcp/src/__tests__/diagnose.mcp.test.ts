@@ -64,18 +64,7 @@ describe("unified diagnose MCP output", () => {
                     },
                   },
                 },
-                states: {
-                  required: ["installed", "authenticated", "permitted", "exercised"],
-                  properties: {
-                    cliLogin: {
-                      properties: {
-                        scope: { const: "host" },
-                        source: { const: "codex-login-status" },
-                        mode: { enum: ["chatgpt", "api-key", "signed-out", "unknown"] },
-                      },
-                    },
-                  },
-                },
+                states: { required: ["installed", "authenticated", "permitted", "exercised"] },
               },
             },
           },
@@ -90,7 +79,8 @@ describe("unified diagnose MCP output", () => {
       expect(result.structuredContent).toMatchObject({
         providers: [{ name: "Codex", enrichment, states: { authenticated: "yes" } }],
       });
-      expect(JSON.stringify(result)).not.toContain("cliLogin");
+      expect(result.structuredContent).not.toHaveProperty("providers.0.states.cliLogin");
+      expect(result.structuredContent).not.toHaveProperty("providers.0.catalog");
       expect(result.content).toContainEqual(
         expect.objectContaining({ type: "text", text: expect.stringContaining("codex doctor: WARNING") }),
       );
