@@ -447,9 +447,8 @@ it("Grok start and both resume paths leave shell-written files for foreground re
     JSON.stringify({ v: 1, kind: "quota", reason: "usage limit", at: new Date(0).toISOString() }),
   );
   shellWrite("edit.ts");
-  const output = run(WATCH, {
-    env: { ...env, CODEX_PAIR_FORCE_SYNC: "1" },
-    event: { tool_name: "Edit", tool_input: { file_path: join(repo, "edit.ts") } },
+  const output = run("grok-pair-watch.mjs", {
+    event: { hook_event_name: "PostToolUse", tool_name: "search_replace", tool_input: { file_path: "edit.ts" } },
   });
   expect(JSON.parse(output).hookSpecificOutput.additionalContext).toContain("codex-pair OK:");
   expect(report()).toEqual([{ repository: repo, file: "shell.ts", status: "not-started" }]);

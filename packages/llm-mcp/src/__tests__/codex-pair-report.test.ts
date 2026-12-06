@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { PLUGIN_ROOT } from "./_helpers.js";
+import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 let scratch: string;
 let repo: string;
@@ -37,6 +37,7 @@ function script(name: string, args: string[], input = "", env: NodeJS.ProcessEnv
       ...process.env,
       CODEX_PAIR_DISABLED: name === "codex-pair-stop-gate.mjs" ? "1" : "0",
       CLAUDE_CONFIG_DIR: join(scratch, "claude"),
+      PI_CODING_AGENT_DIR: join(scratch, "pi"),
       ...env,
     },
     timeout: 20_000,
@@ -361,6 +362,7 @@ it("excludes old incomplete rows from window metrics but retains latest-review u
 });
 
 it("records manual transitions once and resumes the shared hook state", () => {
+  writePairGrantFixture(join(scratch, "pi"), repo);
   expect(cli("resume")).toContain("was not paused");
   expect(existsSync(log)).toBe(false);
   expect(cli("pause")).toContain("paused for");
