@@ -15,6 +15,7 @@ export interface ProviderConfig {
   versionAssessmentFn?: string;
   enrichModule?: string;
   enrichFn?: string;
+  appServerProbeFn?: string;
   disabledWhenEnvVar?: string;
 }
 
@@ -35,6 +36,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     modelEnvVar: "ASK_CODEX_MODEL",
     enrichModule: "@ask-llm/codex-mcp/executor",
     enrichFn: "enrichCodexDoctor",
+    appServerProbeFn: "probeCodexAppServer",
   },
   claude: {
     name: "Claude",

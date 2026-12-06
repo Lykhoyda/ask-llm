@@ -418,6 +418,63 @@
               "available": {
                 "type": "boolean"
               },
+              "catalog": {
+                "additionalProperties": false,
+                "properties": {
+                  "models": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "efforts": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "efforts"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "pinned": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "listed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "listed"
+                    ],
+                    "type": "object"
+                  },
+                  "source": {
+                    "const": "codex-app-server",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "models",
+                  "pinned"
+                ],
+                "type": "object"
+              },
               "cliPath": {
                 "type": "string"
               },
@@ -502,13 +559,26 @@
                   "cliLogin": {
                     "additionalProperties": false,
                     "properties": {
+                      "appServerSkipped": {
+                        "const": "managed-configuration",
+                        "type": "string"
+                      },
                       "mode": {
                         "enum": [
                           "chatgpt",
                           "api-key",
                           "signed-out",
+                          "custom-provider",
+                          "bedrock",
+                          "gcp",
                           "unknown"
                         ],
+                        "type": "string"
+                      },
+                      "plan": {
+                        "type": "string"
+                      },
+                      "provider": {
                         "type": "string"
                       },
                       "scope": {
@@ -516,7 +586,10 @@
                         "type": "string"
                       },
                       "source": {
-                        "const": "codex-login-status",
+                        "enum": [
+                          "codex-login-status",
+                          "codex-app-server"
+                        ],
                         "type": "string"
                       }
                     },

@@ -17,9 +17,14 @@ description: Setup, removal, diagnostics and existing server modes.
 | `ask-llm doctor --json` | Full structured report |
 | `ask-llm doctor --live` | Optional quota-consuming provider exercise |
 
-`ask-llm doctor` reports the host Codex CLI login mode from its existing `codex login status` check. Text includes a suggested next step, TOON includes the mode in the provider detail, and JSON exposes `providers[].states.cliLogin` for Codex with `scope: "host"`, `source: "codex-login-status"`, and a `mode` of `chatgpt`, `api-key`, `signed-out`, or `unknown`.
+`ask-llm doctor` reports the host Codex login mode and, when discoverable, the isolated Codex model catalog. Text and TOON summarize the result and give a next step. JSON exposes Codex's `providers[].states.cliLogin` (`scope: "host"`) and an optional `providers[].catalog`:
 
-This is local login evidence. Credential validity, the configured provider, and model access remain unverified. For a custom provider, check the credentials and model on the intended route in native Codex. The separate `codex doctor --json` health report remains informational, and `--live` uses the existing readiness checks.
+- `cliLogin.source` is `codex-app-server` on discovery or `codex-login-status` on fallback. `mode` can be `chatgpt`, `api-key`, `signed-out`, `custom-provider`, `bedrock`, `gcp`, or `unknown`. A recognized ChatGPT `plan` can appear, but not account identity. An unambiguous custom provider ID can appear as `provider`.
+- `catalog.source` is `codex-app-server`. `models` lists visible entries as `{ id, isDefault, efforts }`; `pinned: { id, listed }` checks the Ask LLM built-in Codex default against that list. A listed model is not proof of account entitlement or successful inference.
+
+The discovery subprocess uses a disposable home and working directory. It never loads your user or project configuration. Doctor reads only plain top-level provider and profile selection as text; unresolved profiles remain unknown. It does not show the isolated OpenAI catalog for an alternate or unresolved route. With the default route, it can link the existing file-based Codex sign-in without copying credentials. Discovery sends no model prompt and does not request token refresh, but Codex can contact its services and can update the linked auth file. Keychain- or environment-only sign-ins may use the login-status fallback instead.
+
+Doctor skips discovery under known managed policy or if the app-server reports unexpected layers or managed requirements (`cliLogin.appServerSkipped: "managed-configuration"`). It also falls back if discovery is unavailable, fails or times out. These results don't change readiness or the exit code. The separate `codex doctor --json` health report remains informational. Use `--live` to exercise providers; its existing readiness and quota rules still apply.
 
 ## Host IDs
 

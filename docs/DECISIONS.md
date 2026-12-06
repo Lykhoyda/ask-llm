@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-209: Discover the Codex account mode and catalog in an isolated doctor session
+
+**Status:** Accepted (2026-12-06)
+
+**Context:** [#463](https://github.com/Lykhoyda/ask-llm/issues/463) needs a lightweight check that Ask LLM's Codex model appears in the CLI's catalog. The host login-status observation in ADR-122 distinguishes conventional login modes but cannot discover models. A regular Codex launch can load user or project settings, and a private home alone does not exclude managed policy.
+
+**Decision:** Unified `ask-llm doctor` uses a config-driven provider probe that starts a bounded stdio app-server with a private home, cwd, environment and file-only auth backend. Known system files and macOS forced preferences stop it before spawn. The probe requires the exact private config layer, at most an empty system layer, and null managed requirements before `account/read` or `model/list`. For the default route it links, but does not copy, an existing auth file. It requests no token refresh, starts no turn, and maps only account mode, recognized plan and visible catalog fields. A separate bounded text read recognizes plain top-level provider selection without loading the user config or attempting to resolve profiles. Alternate and unresolved routes do not inherit OpenAI's catalog.
+
+**Consequences:** JSON adds an optional catalog and pin check; existing authentication/readiness, health and exit status stay intact. Discovery failures retain the previous login-status mode. Codex may contact its discovery services or update a linked auth file despite the no-refresh account request. A policy discovered only during startup can have been loaded by Codex before the protocol guard declines the probe. The model list may include bundled entries; neither listed membership nor an account type proves entitlement. The provider-only CLI and MCP diagnostics do not run discovery.
+
 ## ADR-208: Add a Carbon-pinned review and a frontier brainstorm panel
 
 **Status:** Accepted (2026-11-27).
@@ -1192,7 +1202,7 @@ changeset rule does not apply; the changeset covers `ask-codex-mcp` + `@ask-llm/
 - **Alternatives rejected:** (a) codex branches in `shared/doctor.ts` — breaks the provider-agnostic boundary; (b) version-gate on `codex --version ≥0.137` — brittle string parsing; (c) static import of the codex enricher in llm-mcp — tsdown could inline it and it crashes when codex-mcp is absent; the config-driven dynamic import degrades gracefully; (d) `codex plugin list` inclusion — YAGNI; (e) rolling codex health into ask-llm's overall status/exit code — false alarms (codex `warning` for "app-server not running" doesn't mean ask-llm is broken).
 - **Reference:** `docs/plans/2026-06-14-codex-doctor-enrichment-design.md`; issue #183.
 
-**Follow-up for ASK-62 ([#463](https://github.com/Lykhoyda/ask-llm/issues/463)).** The user-facing `ask-llm doctor` adds optional `states.cliLogin` from its existing host `codex login status` result. It recognizes ChatGPT, a configured API key, and signed-out status. Ambiguous or unsupported output leaves the mode unknown. Credential validity, provider identity, and model access remain unverified. The existing authenticated state still controls readiness. `codex doctor --json` remains the single informational Codex health diagnostic, including completed nonzero JSON reports. App-server catalog discovery is deferred because managed configuration can direct startup reads outside a private Codex home before initialization. ASK-62 remains open for picker and configured-provider discovery, account-scoped catalogs, and preflight entitlement.
+**Follow-up for ASK-62 ([#463](https://github.com/Lykhoyda/ask-llm/issues/463)).** The user-facing `ask-llm doctor` adds optional `states.cliLogin` from its existing host `codex login status` result. It recognizes ChatGPT, a configured API key, and signed-out status. Ambiguous or unsupported output leaves the mode unknown. Credential validity, provider identity, and model access remain unverified. The existing authenticated state still controls readiness. `codex doctor --json` remains the single informational Codex health diagnostic, including completed nonzero JSON reports. This first version deferred app-server catalog discovery because managed configuration can direct startup reads outside a private Codex home before initialization. ADR-209 adds guarded discovery and retains this login-status observation as its fallback.
 
 ## ADR-121: Consolidate the `kano:indifferent` upstream-sync audit backlog — #151/#152 → #183, close notice #171
 

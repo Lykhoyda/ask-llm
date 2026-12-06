@@ -50,10 +50,20 @@ export type LocalState = z.infer<typeof localStateSchema>;
 
 const codexCliLoginSchema = z.object({
   scope: z.literal("host"),
-  source: z.literal("codex-login-status"),
-  mode: z.enum(["chatgpt", "api-key", "signed-out", "unknown"]),
+  source: z.enum(["codex-login-status", "codex-app-server"]),
+  mode: z.enum(["chatgpt", "api-key", "signed-out", "custom-provider", "bedrock", "gcp", "unknown"]),
+  plan: z.string().optional(),
+  provider: z.string().optional(),
+  appServerSkipped: z.literal("managed-configuration").optional(),
 });
-type CodexCliLoginMode = z.infer<typeof codexCliLoginSchema>["mode"];
+export type CodexCliLogin = z.infer<typeof codexCliLoginSchema>;
+
+const providerCatalogSchema = z.object({
+  source: z.literal("codex-app-server"),
+  models: z.array(z.object({ id: z.string(), isDefault: z.boolean(), efforts: z.array(z.string()) })),
+  pinned: z.object({ id: z.string(), listed: z.boolean() }),
+});
+export type ProviderCatalog = z.infer<typeof providerCatalogSchema>;
 
 export const providerStatesSchema = z.object({
   installed: localStateSchema,
@@ -74,6 +84,7 @@ export const diagnosticProviderSchema = z.object({
   error: z.string().optional(),
   enrichment: providerEnrichmentSchema.optional(),
   states: providerStatesSchema.optional(),
+  catalog: providerCatalogSchema.optional(),
 });
 export type ProviderProbe = z.infer<typeof diagnosticProviderSchema>;
 
@@ -115,7 +126,11 @@ export interface ProviderSpec {
     probeError: string | undefined,
   ) => ProviderVersionAssessment | Promise<ProviderVersionAssessment>;
   enrich?: (ctx: { command: string; pathEnv: string }) => Promise<ProviderEnrichment | undefined>;
-  localStates?: (ctx: { cliPath?: string; available: boolean; pathEnv: string }) => Promise<LocalProviderStates>;
+  localStates?: (ctx: {
+    cliPath?: string;
+    available: boolean;
+    pathEnv: string;
+  }) => Promise<LocalProviderStates & Pick<ProviderProbe, "catalog">>;
 }
 
 const UNKNOWN_LOCAL_STATES: LocalProviderStates = {
@@ -127,10 +142,12 @@ const UNKNOWN_LOCAL_STATES: LocalProviderStates = {
 async function probeStates(
   spec: ProviderSpec,
   ctx: { cliPath?: string; available: boolean; pathEnv: string },
-): Promise<{ states?: ProviderStates }> {
+): Promise<Pick<ProviderProbe, "states" | "catalog">> {
   if (!spec.localStates) return {};
-  const local = await spec.localStates(ctx).catch(() => UNKNOWN_LOCAL_STATES);
-  return { states: { ...local, exercised: "not-run" } };
+  const { catalog, ...local } = await spec
+    .localStates(ctx)
+    .catch(() => ({ ...UNKNOWN_LOCAL_STATES, catalog: undefined }));
+  return { states: { ...local, exercised: "not-run" }, ...(catalog && { catalog }) };
 }
 
 const NODE_MIN_MAJOR = 24;
@@ -356,7 +373,7 @@ const OVERALL_GLYPH: Record<OverallStatus, string> = {
   error: "✗",
 };
 
-const CODEX_CLI_LOGIN_DETAIL: Record<CodexCliLoginMode, { summary: string; nextStep: string }> = {
+export const CODEX_CLI_LOGIN_DETAIL: Record<CodexCliLogin["mode"], { summary: string; nextStep: string }> = {
   chatgpt: {
     summary: "ChatGPT login reported.",
     nextStep: "Verify access on the intended account and check the provider and credentials on that route.",
@@ -369,11 +386,29 @@ const CODEX_CLI_LOGIN_DETAIL: Record<CodexCliLoginMode, { summary: string; nextS
     summary: "Signed out.",
     nextStep: "Run codex login if the intended route needs OpenAI authentication.",
   },
+  "custom-provider": {
+    summary: "Custom model provider configured.",
+    nextStep: "Check the credentials and model on that route in native Codex.",
+  },
+  bedrock: {
+    summary: "Amazon Bedrock route reported.",
+    nextStep: "Check the AWS credentials and model access in native Codex.",
+  },
+  gcp: {
+    summary: "Google Cloud route reported.",
+    nextStep: "Check the Google Cloud credentials and model access in native Codex.",
+  },
   unknown: {
     summary: "Unknown.",
     nextStep: "Run codex login status in the intended environment.",
   },
 };
+
+export function formatPinnedCatalog({ models, pinned }: ProviderCatalog): string {
+  return `Isolated Codex catalog: ${models.length} models; ${pinned.id} ${pinned.listed ? "listed" : "not listed"} (access unverified).`;
+}
+
+export const CODEX_MANAGED_SKIP = "Codex app-server discovery skipped: managed or unexpected configuration.";
 
 export function formatDiagnosticReport(report: DiagnosticReport): string {
   const lines: string[] = [];
@@ -411,9 +446,17 @@ export function formatDiagnosticReport(report: DiagnosticReport): string {
         );
         if (cliLogin) {
           const { summary, nextStep } = CODEX_CLI_LOGIN_DETAIL[cliLogin.mode];
-          lines.push(`      Codex CLI login (host): ${summary}`, `        → ${nextStep}`);
+          const extra = [
+            cliLogin.plan && `plan: ${cliLogin.plan}`,
+            cliLogin.provider && `provider: ${cliLogin.provider}`,
+          ]
+            .filter(Boolean)
+            .join(", ");
+          lines.push(`      Codex CLI login (host): ${summary}${extra ? ` (${extra})` : ""}`, `        → ${nextStep}`);
+          if (cliLogin.appServerSkipped) lines.push(`      ${CODEX_MANAGED_SKIP}`);
         }
       }
+      if (provider.catalog) lines.push(`      ${formatPinnedCatalog(provider.catalog)}`);
       if (provider.enrichment) {
         const { heading, overall, checks } = provider.enrichment;
         lines.push(`      ${heading}: ${overall.toUpperCase()}`);

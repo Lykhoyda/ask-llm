@@ -84,6 +84,10 @@ describe("Codex host login diagnostics", () => {
   writeFileSync(
     join(bin, "codex"),
     `#!/bin/sh
+if [ "$*" = 'app-server --listen stdio://' ]; then
+  printf '%s\\n' "$*" >> '${callLog}'
+  exit 99
+fi
 printf '%s\\n' "$*" >> "$CODEX_CALL_LOG"
 test -f "$HOME/.codex/config.toml" && test -f "$CODEX_HOME/auth.json" && test -f .codex/config.toml || exit 98
 case "$*" in
@@ -110,18 +114,19 @@ esac
     expect(result.status).toBe(0);
     expect(readFileSync(callLog, "utf8").trimEnd().split("\n").sort()).toEqual(expectedCalls.toSorted());
     const output = `${result.stdout}${result.stderr}`;
-    expect(output).not.toMatch(/catalogProbe|Codex app-server \(isolated\)|Isolated catalog unavailable/);
+    expect(output).not.toContain("Isolated Codex catalog");
     expect(output).not.toContain(maskedKey);
     return result.stdout;
   }
 
   const providerCalls = ["--version", "doctor --json", "login status"];
-  const hostCalls = [...providerCalls, "--version", "mcp list --json"];
+  const appServerCall = "app-server --listen stdio://";
+  const hostCalls = [...providerCalls, appServerCall, "--version", "mcp list --json"];
 
   it.each([
     { health: "completed nonzero JSON", output: legacyHealth },
     { health: "legacy health failure", output: "unusable health output" },
-  ])("preserves the health outcome for $health and only runs the existing host checks", ({ output }) => {
+  ])("keeps login-status fallback and the health outcome for $health when app-server exits", ({ output }) => {
     const report = JSON.parse(runDoctor(command, output, hostCalls, "--json"));
     expect(report.status).toBe("warning");
     expect(report.hosts.find(({ id }: { id: string }) => id === "codex")).toMatchObject({
@@ -154,9 +159,11 @@ esac
     expect(text).toContain("Codex CLI login (host): API key configured. Key validity unverified.");
     expect(text).toContain("Check the credential and route in native Codex.");
     expect(text).toContain("codex doctor: ERROR");
-    const toon = parseDoctorToon(runDoctor(command, legacyHealth, providerCalls, "--format", "toon"));
+    const toon = parseDoctorToon(
+      runDoctor(command, legacyHealth, [...providerCalls, appServerCall], "--format", "toon"),
+    );
     expect(toon.providers.find(({ provider }) => provider === "Codex")?.detail).toBe(
-      "Codex CLI login (host): api-key | codex doctor: error",
+      "Codex CLI login (host): api-key | codex doctor: error | Check the credential and route in native Codex.",
     );
   });
 
@@ -379,7 +386,8 @@ describe("host discovery commands", () => {
     expect(help).toContain("Provider report and hosts");
     expect(help).toContain("provider-only diagnostics (no hosts)");
     expect(help).toContain("registration change requires");
-    expect(help).toContain("existing host codex login status check");
+    expect(help).toContain("isolated app-server");
+    expect(help).toContain("Login status is the fallback");
   });
 
   it.each([[["setup"]], [["setup", "--json"]], [["remove"]]])("refuses %j without a terminal or -y", (args) => {

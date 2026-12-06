@@ -20,6 +20,8 @@ export type {
   LocalProviderStates,
   LocalState,
   OverallStatus,
+  CodexCliLogin,
+  ProviderCatalog,
   ProviderEnrichment,
   ProviderEnrichmentCheck,
   ProviderProbe,
@@ -29,10 +31,13 @@ export type {
 } from "./doctor.js";
 export {
   checkStatusSchema,
+  CODEX_CLI_LOGIN_DETAIL,
+  CODEX_MANAGED_SKIP,
   diagnosticCheckSchema,
   diagnosticProviderSchema,
   diagnosticReportSchema,
   formatDiagnosticReport,
+  formatPinnedCatalog,
   overallStatusSchema,
   providerEnrichmentCheckSchema,
   providerEnrichmentSchema,
