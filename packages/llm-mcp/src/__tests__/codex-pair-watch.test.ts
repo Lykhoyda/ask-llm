@@ -9,7 +9,7 @@ import { readFileScope } from "../../scripts/lib/pair-file-scope.mjs";
 import { parseFrontmatter } from "../../scripts/lib/frontmatter.mts";
 import { clearSession, readRegisteredMarkers } from "../../scripts/lib/session-registry.mjs";
 import type { LogEntry } from "../../scripts/lib/stop-gate.mts";
-import { PLUGIN_ROOT, readFile } from "./_helpers.js";
+import { PLUGIN_ROOT, readFile, writePairGrantFixture } from "./_helpers.js";
 
 const HOOK_PATH = path.join(PLUGIN_ROOT, "scripts", "codex-pair-watch.mjs");
 
@@ -629,14 +629,17 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
 
   let tempDir: string;
   let originalCwd: string;
+  const grantedProjects = new Set<string>();
 
   beforeEach(() => {
+    grantedProjects.clear();
     originalCwd = process.cwd();
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-pair-test-"));
   });
 
   afterEach(() => {
     process.chdir(originalCwd);
+    fs.rmSync(`${tempDir}-pi`, { recursive: true, force: true });
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -644,7 +647,7 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
     return spawnSync(process.execPath, [HOOK_PATH], {
       input: stdinPayload,
       cwd,
-      env: { ...process.env, ...extraEnv },
+      env: { ...process.env, PI_CODING_AGENT_DIR: `${tempDir}-pi`, ...extraEnv },
       encoding: "utf-8",
       timeout: 10_000,
     });
@@ -655,6 +658,8 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
   function setupMarker(dir: string, content = "# test context") {
     fs.mkdirSync(path.join(dir, ".codex-pair"), { recursive: true });
     fs.writeFileSync(path.join(dir, ".codex-pair/context.md"), content);
+    grantedProjects.add(dir);
+    writePairGrantFixture(`${tempDir}-pi`, ...grantedProjects);
   }
 
   it("exits 0 on malformed JSON (must not throw)", () => {
@@ -1642,7 +1647,12 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
       cwd,
       encoding: "utf-8",
       timeout: 20_000,
-      env: { ...process.env, PATH: `${FIXTURE_DIR}:${process.env.PATH}`, FAKE_CODEX_SCENARIO: "none" },
+      env: {
+        ...process.env,
+        ...writePairGrantFixture(`${tempDir}-pi`, cwd),
+        PATH: `${FIXTURE_DIR}:${process.env.PATH}`,
+        FAKE_CODEX_SCENARIO: "none",
+      },
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/systemMessage/); // inline verdict (v0.7.0 behavior preserved)
@@ -1680,7 +1690,7 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
       cwd,
       encoding: "utf-8",
       timeout: 10_000,
-      env: { ...process.env, PATH: path.join(cwd, "empty-bin") },
+      env: { ...process.env, ...writePairGrantFixture(`${tempDir}-pi`, cwd), PATH: path.join(cwd, "empty-bin") },
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/reviewed y\.ts — 1H\/0M\/0L/);
@@ -4463,11 +4473,13 @@ describe("scripts/codex-pair-watch.mjs — MultiEdit + parallel-fire fixtures", 
 
   afterEach(() => {
     fs.rmSync(tempDir, { recursive: true, force: true });
+    fs.rmSync(`${tempDir}-pi`, { recursive: true, force: true });
   });
 
   function setupMarker(dir: string, content = "# test context") {
     fs.mkdirSync(path.join(dir, ".codex-pair"), { recursive: true });
     fs.writeFileSync(path.join(dir, ".codex-pair/context.md"), content);
+    writePairGrantFixture(`${tempDir}-pi`, dir);
   }
 
   function runHookSyncWithFakeCodex(
@@ -4481,6 +4493,7 @@ describe("scripts/codex-pair-watch.mjs — MultiEdit + parallel-fire fixtures", 
       cwd,
       env: {
         ...process.env,
+        PI_CODING_AGENT_DIR: `${tempDir}-pi`,
         PATH: `${FIXTURE_DIR}:${process.env.PATH}`,
         FAKE_CODEX_SCENARIO: scenario,
         ASK_CODEX_TIMEOUT_MS: extraEnv.ASK_CODEX_TIMEOUT_MS ?? "30000",
@@ -4505,6 +4518,7 @@ describe("scripts/codex-pair-watch.mjs — MultiEdit + parallel-fire fixtures", 
         cwd,
         env: {
           ...process.env,
+          PI_CODING_AGENT_DIR: `${tempDir}-pi`,
           PATH: `${FIXTURE_DIR}:${process.env.PATH}`,
           FAKE_CODEX_SCENARIO: scenario,
           ASK_CODEX_TIMEOUT_MS: extraEnv.ASK_CODEX_TIMEOUT_MS ?? "30000",
@@ -4790,6 +4804,7 @@ describe("codex-pair-watch.mjs — session registry (#209)", () => {
   });
   afterEach(() => {
     clearSession(SESSION);
+    fs.rmSync(`${repo}-pi`, { recursive: true, force: true });
     fs.rmSync(repo, { recursive: true, force: true });
   });
 
@@ -4804,6 +4819,7 @@ describe("codex-pair-watch.mjs — session registry (#209)", () => {
         session_id: SESSION,
       }),
       cwd: repo,
+      env: { ...process.env, ...writePairGrantFixture(`${repo}-pi`, repo) },
       encoding: "utf-8",
       timeout: 10_000,
     });

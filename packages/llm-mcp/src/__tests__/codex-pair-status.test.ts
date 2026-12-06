@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { PLUGIN_ROOT } from "./_helpers.js";
+import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -11,7 +11,8 @@ afterEach(() => {
 });
 function fixture(marker = "# ctx") {
   const dir = mkdtempSync(join(tmpdir(), "pair-status-"));
-  dirs.push(dir);
+  dirs.push(dir, `${dir}-pi`);
+  writePairGrantFixture(`${dir}-pi`, dir);
   mkdirSync(join(dir, ".codex-pair", "state"), { recursive: true });
   writeFileSync(join(dir, ".codex-pair", "context.md"), marker);
   mkdirSync(join(dir, "nested"));
@@ -23,6 +24,7 @@ function status(dir: string, extra: Record<string, string | undefined> = {}) {
     encoding: "utf8",
     env: {
       ...process.env,
+      PI_CODING_AGENT_DIR: `${dir}-pi`,
       CODEX_PAIR_DISABLED: undefined,
       CODEX_PAIR_HOST: undefined,
       ASK_CODEX_MODEL: undefined,

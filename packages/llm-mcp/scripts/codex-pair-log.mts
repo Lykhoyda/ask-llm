@@ -8,6 +8,7 @@ import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseFrontmatter } from "./lib/frontmatter.mts";
+import { hasClaudeWatchGrant } from "./lib/pair-allowlist.mts";
 import { startCatchUp } from "./lib/pair-catch-up.mts";
 import { loadPairDefaults } from "./lib/pair-config-io.mts";
 import { resolveBlockOn, resolveConfig } from "./lib/pair-config.mts";
@@ -260,6 +261,7 @@ function showStatus(markerDir: string, entries: LogEntry[]): void {
     refusal = error instanceof Error ? error.message : String(error);
   }
   const pause = readPauseInfo(markerDir);
+  const hasGrant = process.env.CODEX_PAIR_HOST === "grok" || hasClaudeWatchGrant(markerDir);
   const state =
     process.env.CODEX_PAIR_DISABLED === "1"
       ? "disabled (CODEX_PAIR_DISABLED=1)"
@@ -267,7 +269,9 @@ function showStatus(markerDir: string, entries: LogEntry[]): void {
         ? `paused (${pause.manual ? "manual" : pause.kind})`
         : refusal
           ? `disabled (${refusal})`
-          : "active";
+          : hasGrant
+            ? "active"
+            : "disabled (missing user-owned Codex grant)";
   process.stdout.write(
     [
       `codex-pair status — ${markerDir}`,
@@ -373,8 +377,10 @@ async function main(): Promise<void> {
       const detail = [pause.reason, pause.resetHint && `resets ~${pause.resetHint}`].filter(Boolean).join(", ");
       process.stdout.write(`Previous auto-pause (${pause.kind})${detail ? ` — ${detail}` : ""}\n`);
     }
-    if (process.env.CODEX_PAIR_HOST !== "grok") startCatchUp(markerDir, sessionId);
-    process.stdout.write(`codex-pair resumed for ${markerDir}. Reviews are active.\n`);
+    const grokHost = process.env.CODEX_PAIR_HOST === "grok";
+    if (!grokHost) startCatchUp(markerDir, sessionId);
+    const reviews = grokHost || hasClaudeWatchGrant(markerDir) ? "active" : "disabled without a user-owned Codex grant";
+    process.stdout.write(`codex-pair resumed for ${markerDir}. Reviews are ${reviews}.\n`);
     return;
   }
   if (args.cmd === "start" && process.env.CODEX_PAIR_HOST !== "grok") startCatchUp(markerDir, sessionId);

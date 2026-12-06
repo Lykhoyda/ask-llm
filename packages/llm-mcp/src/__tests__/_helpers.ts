@@ -6,6 +6,20 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_ROOT = path.resolve(here, "..", "..");
 export const REPO_ROOT = path.resolve(PLUGIN_ROOT, "..", "..");
 
+export function writePairGrantFixture(config: string, ...projects: string[]): { PI_CODING_AGENT_DIR: string } {
+  const dir = path.join(config, "ask-llm");
+  fs.mkdirSync(dir, { recursive: true });
+  const grants = projects.map((root) => ({
+    root: fs.realpathSync(root),
+    reviewer: "codex",
+    allowedAt: "2026-12-01T10:00:00Z",
+  }));
+  fs.writeFileSync(path.join(dir, "codex-pair-projects.json"), JSON.stringify({ version: 2, projects: grants }), {
+    mode: 0o600,
+  });
+  return { PI_CODING_AGENT_DIR: config };
+}
+
 export function readFile(rel: string): string {
   return fs.readFileSync(path.join(PLUGIN_ROOT, rel), "utf-8");
 }

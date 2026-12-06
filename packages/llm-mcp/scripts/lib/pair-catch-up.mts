@@ -2,6 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { hasClaudeWatchGrant } from "./pair-allowlist.mts";
 import { dirtyCoverage, reviewPending } from "./pair-coverage.mts";
 import { collectSessionMarkers } from "./session-registry.mts";
 import { INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, tryAcquireInflightLock } from "./state.mts";
@@ -32,7 +33,9 @@ export function lockCatchUpTarget({ markerDir, file, timeoutMs }: CatchUpTarget)
 export function startCatchUp(markerDir: string | null, sessionId: string | undefined, atStop = false): boolean {
   if (process.env.CODEX_PAIR_DISABLED === "1" || process.env.CODEX_PAIR_HOST === "grok") return false;
   const deadline = Date.now() + PASS_BUDGET_MS;
-  const activeMarkers = collectSessionMarkers(markerDir, sessionId).filter((marker) => !readPauseInfo(marker));
+  const activeMarkers = collectSessionMarkers(markerDir, sessionId).filter(
+    (marker) => hasClaudeWatchGrant(marker) && !readPauseInfo(marker),
+  );
   const targets: CatchUpTarget[] = [];
   let firstLock: string | undefined;
 

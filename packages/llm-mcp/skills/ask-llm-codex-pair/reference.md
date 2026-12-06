@@ -35,11 +35,9 @@ Examples —
  Concurrency: "this handler must be idempotent under retry".]
 ```
 
-The hook is always loaded by the plugin, but **self-gates on this file's presence**. No file → silent no-op (zero codex calls, zero cost). File present → every Edit/Write/MultiEdit triggers a codex review.
+The marker supplies review context. Claude Code also requires a user-owned Codex grant for the canonical marker directory, shared with Pi. See [Grant Codex access on Claude Code](https://lykhoyda.github.io/ask-llm/advanced/codex-pair#grant-codex-access-on-claude-code). Without both, the edit hook sends no files. The hook skips `.env*`, keys, and common credential filenames even with a grant.
 
-The marker file's *presence* is the switch; its *content* is the context codex needs to review intelligently. One artifact, two purposes.
-
-**Keep `.codex-pair/` out of git.** On Claude Code, `/codex-pair` setup adds `.codex-pair/` to git's local exclude file (the path `git rev-parse --git-path info/exclude` prints, shared by linked worktrees) unless git already ignores the entire directory, and never edits `.gitignore`; a directory-wide `.gitignore` or global ignore entry works too. Setup verifies exclusion after appending and exits non-zero if higher-priority rules still prevent it. The marker is per-developer opt-in: each contributor's review context is their own (model preference, severity threshold, project rules they care about). One developer iterating on prompt wording shouldn't dirty the shared history. The hook itself is project policy (it ships in the plugin); the marker is the per-developer activation switch. Per [ADR-092](../../../../docs/DECISIONS.md), every state artifact (marker, log, cache, ignore globs, pause sentinel, inflight locks) nests under the single directory, so one ignore line covers everything — including any future state files added later:
+**Keep `.codex-pair/` out of git.** On Claude Code, `/codex-pair` setup adds `.codex-pair/` to git's local exclude file (the path `git rev-parse --git-path info/exclude` prints, shared by linked worktrees) unless git already ignores the entire directory, and never edits `.gitignore`; a directory-wide `.gitignore` or global ignore entry works too. Setup verifies exclusion after appending and exits non-zero if higher-priority rules still prevent it. The marker holds per-developer context: each contributor's review context is their own (model preference, severity threshold, project rules they care about). One developer iterating on prompt wording shouldn't dirty the shared history. The hook itself is project policy (it ships in the plugin); the external allowlist is the per-developer authorization. Per [ADR-092](../../../../docs/DECISIONS.md), every state artifact (marker, log, cache, ignore globs, pause sentinel, inflight locks) nests under the single directory, so one ignore line covers everything — including any future state files added later:
 
 ```
 .codex-pair/
@@ -53,7 +51,7 @@ To onboard a new contributor or a fresh worktree, commit a template at `.codex-p
 |---|---|
 | Temporarily for this project (keep marker, keep project context) | `/codex-pair-pause` (resume with `/codex-pair-resume`) |
 | Per-file/per-directory | Add patterns to `.codex-pair/ignore` (gitignore-style globs) |
-| Permanently for this project | `rm -rf .codex-pair/` |
+| Permanently for this project | Remove the project’s Codex allowlist entry |
 | Just this session | `/plugin disable ask-llm` |
 | Just this command | `CODEX_PAIR_DISABLED=1 <whatever command>` |
 
@@ -77,11 +75,11 @@ Claude edits src/billing/charge.ts
         ▼
   PostToolUse hook fires
         │
-        ├─ Walk up from cwd looking for .codex-pair/context.md
+        ├─ Walk up from the edited file looking for .codex-pair/context.md
         │
-        ├─ NOT FOUND → exit silently (no codex call, no log)
+        ├─ NO MARKER OR GRANT → exit silently (no Codex call)
         │
-        └─ FOUND → read marker content as project context
+        └─ ELIGIBLE AND GRANTED → read marker content as project context
                    ▼
                    Run codex review with HIGH/MED/LOW grading
                    ▼

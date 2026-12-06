@@ -17,7 +17,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { bumpEditRecord, readEditRecord, markReviewed, contentHash } from "../../scripts/lib/debounce-state.mjs";
 import { inflightLockPath, releaseInflightLock, pausePath, tryAcquireInflightLock } from "../../scripts/lib/state.mjs";
-import { PLUGIN_ROOT } from "./_helpers.js";
+import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 const SESSION = "catch-up-test";
 const LOG = "codex-pair-log.mjs";
@@ -30,6 +30,7 @@ let repo: string;
 let calls: string;
 let released: string;
 let started: string;
+const projects = new Set<string>();
 
 function git(cwd: string, ...args: string[]) {
   execFileSync("git", ["-C", cwd, ...args], { stdio: "ignore" });
@@ -46,6 +47,8 @@ function initRepo(name: string) {
   for (const file of ["tracked.ts", "deleted.ts"]) writeFileSync(join(root, file), "export const before = true;\n");
   git(root, "add", ".");
   git(root, "commit", "-qm", "Initial files");
+  projects.add(root);
+  writePairGrantFixture(join(scratch, "pi"), ...projects);
   return root;
 }
 
@@ -72,6 +75,7 @@ function run(
       PATH: `${join(PLUGIN_ROOT, "src", "__tests__", "_fixtures")}:${process.env.PATH}`,
       CLAUDE_CODE_SESSION_ID: SESSION,
       CODEX_PAIR_SESSION_REGISTRY_ROOT: scratch,
+      PI_CODING_AGENT_DIR: join(scratch, "pi"),
       CLAUDE_CONFIG_DIR: join(scratch, "claude"),
       CODEX_PAIR_DISABLED: "0",
       CODEX_PAIR_FORCE_SYNC: "",
@@ -127,6 +131,7 @@ function edit(path: string, cwd = repo) {
 
 beforeEach(() => {
   scratch = realpathSync(mkdtempSync(join(tmpdir(), "codex-pair-catch-up-")));
+  projects.clear();
   repo = initRepo("main");
   calls = join(scratch, "review-calls");
   released = join(scratch, "release");
@@ -442,9 +447,8 @@ it("Grok start and both resume paths leave shell-written files for foreground re
     JSON.stringify({ v: 1, kind: "quota", reason: "usage limit", at: new Date(0).toISOString() }),
   );
   shellWrite("edit.ts");
-  const output = run(WATCH, {
-    env: { ...env, CODEX_PAIR_FORCE_SYNC: "1" },
-    event: { tool_name: "Edit", tool_input: { file_path: join(repo, "edit.ts") } },
+  const output = run("grok-pair-watch.mjs", {
+    event: { hook_event_name: "PostToolUse", tool_name: "search_replace", tool_input: { file_path: "edit.ts" } },
   });
   expect(JSON.parse(output).hookSpecificOutput.additionalContext).toContain("codex-pair OK:");
   expect(report()).toEqual([{ repository: repo, file: "shell.ts", status: "not-started" }]);

@@ -8,7 +8,7 @@ import { resolveReviewer } from "../../scripts/lib/pair-semantics.mjs";
 import { buildReviewPrompt } from "../../scripts/lib/prompt.mjs";
 import { addAck, cachePathFor, computeCacheKey, hashConcernBody } from "../../scripts/lib/state.mjs";
 import { collectBlockingHighs } from "../../scripts/lib/stop-gate.mjs";
-import { PLUGIN_ROOT } from "./_helpers.js";
+import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 describe("Grok payload adapter", () => {
   it("maps file edits relative to the event cwd and preserves the session", () => {
@@ -109,6 +109,7 @@ process.stdin.on('end', () => {
       ...process.env,
       PATH: `${join(root, "bin")}:${process.env.PATH}`,
       HOME: join(root, "home"),
+      ...writePairGrantFixture(`${root}-pi`, root),
       GROK_HOME: join(root, "home/.grok"),
       CAPTURE: join(root, "calls.jsonl"),
       CODEX_PAIR_DISABLED: "0",
@@ -121,7 +122,10 @@ process.stdin.on('end', () => {
       ASK_CLAUDE_TIMEOUT_MS: "2000",
     };
   });
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(`${root}-pi`, { recursive: true, force: true });
+  });
 
   function run(tool = "search_replace", input: Record<string, unknown> = { file_path: "file.ts" }, claudeHost = false) {
     const result = spawnSync(

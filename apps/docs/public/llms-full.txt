@@ -867,7 +867,7 @@ In the portable `/codex-pair` skill, a positively identified Codex writer with a
 
 Codex-pair supports each host with a different lifecycle adapter. The detailed detached-worker and Stop-gate material on this page describes **Claude Code**. On **Cursor Agent** there is no background reviewer: `/codex-pair` runs an on-demand, consent-gated persisted Codex session (through a user-installed `ask-codex` leaf when exposed, otherwise the fully pinned unified `ask-llm`) and the `-ack`/`-pause`/`-resume` toggles are not exposed; see [Cursor Agent Host](https://lykhoyda.github.io/ask-llm/compatibility/cursor). On **Pi**, successful `tool_result` edit/write events feed an in-process debounce; findings are delivered with non-triggering `steer`; the marker, project trust and consent for the selected reviewer and canonical project are required; shutdown aborts active review work; blocking Stop-gate and one-shot print parity are unsupported. See [Pi Host Support](https://lykhoyda.github.io/ask-llm/compatibility/pi#pi-codex-pair-consent).
 
-**codex-pair** is the plugin's flagship feature: continuous, opt-in code review where Codex reads every file Claude edits. It is the recall-first complement to the on-demand `/codex-review` skill. Setup never enables pairing. The hook is always loaded but **self-gates on a project marker file** and stays completely silent (zero cost, zero Codex calls) until a project opts in. Once enabled, a burst of edits to one file coalesces into a single debounced review of the **settled** file state, run by a detached worker; verdicts surface to Claude on both hook channels (transcript `systemMessage` plus model-visible `additionalContext`) and drain on the next edit, the next user prompt, or at turn end via the Stop hook.
+**codex-pair** is the plugin's flagship feature: continuous, opt-in code review where Codex reviews eligible files Claude edits. It is the recall-first complement to the on-demand `/codex-review` skill. Setup never enables pairing. The hook is always loaded but **requires a project marker and a separate user-owned Codex grant** and stays completely silent (zero cost, zero Codex calls) until a project opts in. Once enabled, a burst of edits to one file coalesces into a single debounced review of the **settled** file state, run by a detached worker; verdicts surface to Claude on both hook channels (transcript `systemMessage` plus model-visible `additionalContext`) and drain on the next edit, the next user prompt, or at turn end via the Stop hook.
 
 > **Why this exists**: in a four-task benchmark recorded in the project's [decision log](https://github.com/Lykhoyda/ask-llm/blob/main/docs/DECISIONS.md) (four structurally different task types: CRUD endpoint, URL shortener, RFC-spec implementation, stateful business logic, chosen so the result would generalize across domains) Claude alone caught **2 of 10** probes; Claude + `/codex-review` caught **7 of 10**; Claude + `codex-pair` caught **10 of 10**. The three probes `/codex-review` missed exemplified the **"looks fine, runs wrong"** class: code that compiles, lints, and type-checks but produces wrong results because of an implicit invariant the model couldn't infer from a single file. codex-pair's recall-first HIGH/MED/LOW grading catches that class. **The improvement is task-agnostic**, reproduced across all four tasks, not just the headline one. The two surfaces are **complementary, not competing**. (A subsequent lived-experience audit confirms the benchmark holds in real flow on this very repo.)
 
@@ -880,7 +880,7 @@ Grok file edit / shell call -> shared pair hook -> Codex Sol (default)
                                        additionalContext -> next Grok step
 ```
 
-Grok CLI 1.0.70 supports the same marker, review prompt, findings format, cache, log and pause/resume/ack state. Reviews run synchronously so the note reaches the model before the hook exits; Grok ignores the guide's `async` field. Catch-up is unavailable on Grok: it has neither a Stop gate nor a prompt drain. Existing Claude Code behavior and defaults remain unchanged.
+Grok CLI 1.0.70 supports the same marker, review prompt, findings format, cache, log and pause/resume/ack state. Reviews run synchronously so the note reaches the model before the hook exits; Grok ignores the guide's `async` field. Catch-up is unavailable on Grok: it has neither a Stop gate nor a prompt drain. The Claude Code grant does not configure or install the Grok hook.
 
 Create `.codex-pair/context.md` with project invariants and optional frontmatter:
 
@@ -942,9 +942,30 @@ charge). Concurrent requests are real. URL inputs are untrusted.
 EOF
 ```
 
-On Claude Code, the marker file opts the project into review; `CODEX_PAIR_DISABLED=1` or a pause sentinel still prevents reviews. Its content is review context. Interactively drafted markers explicitly set `blockOn: false` for advisory review; template copies preserve their settings, including `blockOn`. An existing marker without `blockOn` remains advisory. On Pi, marker presence is only the repository-side gate: it never authorizes provider transfer/cost without Pi project trust and separate interactive `/codex-pair` consent stored outside the repository.
+On Claude Code, the marker supplies review context; it never grants permission to transfer files. Interactively drafted markers set `blockOn: false`; template copies preserve their settings. An existing marker without `blockOn` remains advisory.
 
-**Do NOT commit the `.codex-pair/` directory**: keep it ignored. Each contributor's review context is their own; one developer iterating on prompt wording shouldn't dirty the shared history. The hook itself is project-policy (it's in the plugin); the marker is per-developer opt-in. Every state artifact (marker, log, cache, `ignore` globs, pause sentinel, inflight locks) nests under the single directory; one ignore line covers everything:
+### Grant Codex access on Claude Code
+
+Only grant access if you want eligible edited file contents and project context sent to Codex. The hook shares Pi’s reviewer-specific allowlist, stored outside the project at `~/.pi/agent/ask-llm/codex-pair-projects.json` (or `ask-llm/codex-pair-projects.json` under your absolute `PI_CODING_AGENT_DIR`). Set that environment variable only in your own shell or host configuration, not from repository settings.
+
+If you already granted **Codex** consent with `/codex-pair` in Pi for the same canonical marker directory, Claude Code uses that entry. Pi still requires its own project trust. To grant without Pi, edit the allowlist yourself in a private editor. For a new file, use this format, substitute the marker directory's `pwd -P` output and the current timestamp, and make the file private (`chmod 600`):
+
+```json
+{
+  "version": 2,
+  "projects": [
+    {
+      "root": "/absolute/canonical/project",
+      "reviewer": "codex",
+      "allowedAt": "2026-01-01T12:00:00Z"
+    }
+  ]
+}
+```
+
+In an existing version 2 file, preserve other projects and keep only one entry per root. Use Pi to update an existing version 1 file. Remove the entry or revoke in Pi to stop future reviews on both hosts; this cannot recall a review already sent. `CODEX_PAIR_DISABLED=1` and the pause sentinel still stop new reviews. `codex-pair-log.mjs --status` reports a missing grant before review.
+
+**Do NOT commit the `.codex-pair/` directory**: keep it ignored. Each contributor's review context is their own; one developer iterating on prompt wording shouldn't dirty the shared history. The hook itself is project-policy (it's in the plugin); the marker is per-developer review context. Every state artifact (marker, log, cache, `ignore` globs, pause sentinel, inflight locks) nests under the single directory; one ignore line covers everything:
 
 ```gitignore
 .codex-pair/
@@ -980,7 +1001,7 @@ Decide BEFORE you opt in; the hook consumes provider quota or incurs account cha
 
 ## Slash commands
 
-The `/codex-pair` suite is the human-facing dashboard and controls for the hook. The hook itself runs automatically once the marker exists; these commands are for setup, inspection, and toggling.
+The `/codex-pair` suite is the human-facing dashboard and controls for the hook. The hook runs automatically once the marker and grant are present; these commands are for setup, inspection, and toggling.
 
 | Command | What it does |
 |---|---|
@@ -995,7 +1016,7 @@ codex-pair is implemented as five hooks working together, all dependency-free wi
 
 | Hook | Trigger | Action |
 |---|---|---|
-| `codex-pair-watch` (PostToolUse) | After every `Edit` / `Write` / `MultiEdit` | If a `.codex-pair/context.md` marker exists from the edited file's directory up to the project root, the edit is queued for review with the marker's content as context. Edits are **debounced**: a burst within the 15s settle window coalesces into one review of the settled state, run by a detached worker. No marker means the hook exits silently after one `fs.access()` call: **zero Codex calls, zero cost** |
+| `codex-pair-watch` (PostToolUse) | After every `Edit` / `Write` / `MultiEdit` | The hook checks the edited file’s marker directory, its user-owned Codex grant and the file scope before queueing an edit. Edits are **debounced**: a burst within the 15s settle window coalesces into one review of the settled state, run by a detached worker. No marker or grant means the hook sends no file. |
 | `codex-pair-prompt-drain` (UserPromptSubmit) | On every user prompt | Drains queued codex-pair verdicts that finished mid-turn so they reach Claude without waiting for the next edit |
 | `codex-pair-stop-gate` (Stop) | At turn end | Starts a catch-up pass in the background and drains queued verdicts. With `blockOn: HIGH` in the marker frontmatter (opt-in, default OFF), blocks turn-end while unaddressed HIGH findings or in-flight reviews remain. See [Stop gate](#stop-gate-opt-in) below |
 | `codex-pair-session` (SessionStart) | At Claude session start | Announces or clears a pause, starts the broker when enabled and catches up after automatic resume |
@@ -1007,7 +1028,7 @@ In the shared review hook scripts (Claude Code and Grok CLI), a reviewer reply t
 
 ### Catch-up review
 
-On Claude Code, catch-up runs when `/codex-pair` finds or creates an active marker, on manual or automatic resume, and at turn end. Each pass reviews up to 10 files in sequence within one two-minute budget, using the same worker, cache, and file rules as per-edit review. Quota auto-pause ends the pass. The Stop hook starts the pass without waiting for a review. Set `catchUpOnStop: false` in `.codex-pair/context.md` frontmatter to skip the turn-end pass for that project.
+On Claude Code, catch-up runs when `/codex-pair` finds or creates an active marker, on manual or automatic resume, and at turn end. Each pass checks the same grant and reviews up to 10 files in sequence within one two-minute budget, using the same worker, cache, and file rules as per-edit review. Quota auto-pause ends the pass. The Stop hook starts the pass without waiting for a review. Set `catchUpOnStop: false` in `.codex-pair/context.md` frontmatter to skip the turn-end pass for that project.
 
 A pass considers eligible dirty or untracked files in the marker's Git repository and any sibling repositories already registered in the session. It can pick up edits made through the shell, before activation, or during a pause. Shell writes committed before the pass, sibling repositories touched only through the shell, and deletions are outside its coverage. Catch-up also skips symlinks, symlinked path components beneath the marker directory, and files under another marker. No Bash hook is registered on Claude Code.
 
@@ -1057,6 +1078,7 @@ When the hook pauses itself (provider quota exhausted, or 3 consecutive review f
 - Usage varies by the selected model, reasoning effort, and workload; see [Account costs](https://lykhoyda.github.io/ask-llm/operation/costs#account-costs).
 - Files over the size cap fall back to an adaptive partial-view review (header + git diff against HEAD, OR head + tail)
 - `node_modules/`, `dist/`, lockfiles, fonts, archives, sourcemaps, snapshots, minified assets skipped automatically
+- Claude Code also skips `.env*`, common private-key extensions, SSH key names, and common credential or secret-store names. Include and ignore rules cannot re-include these files. This is a filename filter, not content scanning; keep secrets out of ordinary source and marker context.
 - The content-hash cache skips unchanged review inputs; changing reasoning effort causes a cache miss.
 
 For typical opted-in projects (small surface where review depth matters), the cost is acceptable. For routine refactor work across a whole repo, leave the marker file out and use `/codex-review` on demand instead.
@@ -1154,9 +1176,9 @@ If coverage cannot be determined because Git scanning, marker reading, or review
 
 From the project directory, the same CLI accepts `pause` and `resume` to change the sentinel and record transitions. Use `ack <hash>` with a non-empty reason on stdin to acknowledge a finding. For example, pipe `printf '%s\n' 'Accepted pending follow-up'` to `node packages/llm-mcp/scripts/codex-pair-log.mjs ack fc69d46835dfd2ab`.
 
-`--status` reads the same resolver as the hook and works before any review is logged; a missing marker produces an error. It reports `disabled (CODEX_PAIR_DISABLED=1)`, `paused (manual|quota|failures)` or `active`. An invalid or same-family reviewer also reports `disabled` with the refusal reason, unless the disable switch or a pause takes precedence. For valid configuration it shows the reviewer, model, fallback, effort, threshold, timeout, file-size limit, debounce settings and `Guards turn end on: HIGH` or `nothing`. Claude review labels fallback and effort as unused.
+`--status` reads the same resolver as the hook and works before any review is logged; a missing marker produces an error. It reports `disabled (CODEX_PAIR_DISABLED=1)`, `paused (manual|quota|failures)`, `disabled (missing user-owned Codex grant)` or `active`. An invalid or same-family reviewer also reports `disabled` with the refusal reason, unless the disable switch or a pause takes precedence. For valid configuration it shows the reviewer, model, fallback, effort, threshold, timeout, file-size limit, debounce settings and `Guards turn end on: HIGH` or `nothing`. Claude review labels fallback and effort as unused.
 
-It observes pause state without clearing expired auto-pauses or starting a reviewer. These are the current process's resolved settings; run it with the hook's environment. For Grok CLI, prefix the command with `CODEX_PAIR_HOST=grok` so reviewer selection uses the Grok writer family. Active means the marker is enabled and unpaused, not proof that a host registered or ran its hook; recent log entries provide that evidence. The Claude Code skill uses the `start` subcommand to schedule catch-up before showing the same status.
+It observes pause state without clearing expired auto-pauses or starting a reviewer. These are the current process's resolved settings; run it with the hook's environment. For Grok CLI, prefix the command with `CODEX_PAIR_HOST=grok` so reviewer selection uses the Grok writer family. On Claude Code, active also requires a user-owned Codex grant. Active means the marker is enabled and unpaused, not proof that a host registered or ran its hook; recent log entries provide that evidence. The Claude Code skill uses the `start` subcommand to schedule catch-up before showing the same status.
 
 Output shape (one line per log entry):
 

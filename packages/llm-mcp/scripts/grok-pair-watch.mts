@@ -10,10 +10,11 @@ async function main(): Promise<void> {
   for await (const chunk of process.stdin) raw += chunk;
   const payload = adaptGrokPayload(JSON.parse(raw), process.cwd());
   if (!payload) return;
-  const child = spawn(process.execPath, [fileURLToPath(new URL("./codex-pair-watch.mjs", import.meta.url))], {
-    stdio: ["pipe", "inherit", "inherit"],
-    env: { ...process.env, CODEX_PAIR_HOST: "grok" },
-  });
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(new URL("./codex-pair-watch.mjs", import.meta.url)), "--grok-adapter"],
+    { stdio: ["pipe", "inherit", "inherit"] },
+  );
   child.stdin.on("error", () => {});
   child.stdin.end(JSON.stringify(payload));
   child.on("error", (error) => {

@@ -10,7 +10,7 @@ import {
   removeIsolatedBrokerHome,
   writeBrokerDescriptor,
 } from "../../scripts/lib/broker-lifecycle.mts";
-import { PLUGIN_ROOT } from "./_helpers.js";
+import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 type Scenario =
   | "success"
@@ -179,6 +179,7 @@ async function runBrokerEdit(
     });
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      ...writePairGrantFixture(`${repo}-pi`, repo),
       CODEX_HOME: repo,
       PATH: `${path.join(PLUGIN_ROOT, "src", "__tests__", "_fixtures")}:${process.env.PATH}`,
       FAKE_CODEX_SCENARIO: fakeCodexScenario,
@@ -230,6 +231,7 @@ async function runBrokerEdit(
     if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
     removeIsolatedBrokerHome(home);
     fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(`${repo}-pi`, { recursive: true, force: true });
   }
 }
 

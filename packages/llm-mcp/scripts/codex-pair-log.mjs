@@ -6,6 +6,7 @@ import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseFrontmatter } from "./lib/frontmatter.mjs";
+import { hasClaudeWatchGrant } from "./lib/pair-allowlist.mjs";
 import { startCatchUp } from "./lib/pair-catch-up.mjs";
 import { loadPairDefaults } from "./lib/pair-config-io.mjs";
 import { resolveBlockOn, resolveConfig } from "./lib/pair-config.mjs";
@@ -253,13 +254,16 @@ function showStatus(markerDir, entries) {
         refusal = error instanceof Error ? error.message : String(error);
     }
     const pause = readPauseInfo(markerDir);
+    const hasGrant = process.env.CODEX_PAIR_HOST === "grok" || hasClaudeWatchGrant(markerDir);
     const state = process.env.CODEX_PAIR_DISABLED === "1"
         ? "disabled (CODEX_PAIR_DISABLED=1)"
         : pause
             ? `paused (${pause.manual ? "manual" : pause.kind})`
             : refusal
                 ? `disabled (${refusal})`
-                : "active";
+                : hasGrant
+                    ? "active"
+                    : "disabled (missing user-owned Codex grant)";
     process.stdout.write([
         `codex-pair status — ${markerDir}`,
         `State: ${state}`,
@@ -361,9 +365,11 @@ async function main() {
             const detail = [pause.reason, pause.resetHint && `resets ~${pause.resetHint}`].filter(Boolean).join(", ");
             process.stdout.write(`Previous auto-pause (${pause.kind})${detail ? ` — ${detail}` : ""}\n`);
         }
-        if (process.env.CODEX_PAIR_HOST !== "grok")
+        const grokHost = process.env.CODEX_PAIR_HOST === "grok";
+        if (!grokHost)
             startCatchUp(markerDir, sessionId);
-        process.stdout.write(`codex-pair resumed for ${markerDir}. Reviews are active.\n`);
+        const reviews = grokHost || hasClaudeWatchGrant(markerDir) ? "active" : "disabled without a user-owned Codex grant";
+        process.stdout.write(`codex-pair resumed for ${markerDir}. Reviews are ${reviews}.\n`);
         return;
     }
     if (args.cmd === "start" && process.env.CODEX_PAIR_HOST !== "grok")
