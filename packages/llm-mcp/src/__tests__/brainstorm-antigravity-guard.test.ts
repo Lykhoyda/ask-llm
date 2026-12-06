@@ -70,6 +70,8 @@ describe.each(shells)("brainstorm antigravity participant under %s", (shell) => 
     const stdout = execFileSync(shell, [...shellFlags(shell), script], {
       cwd: workdir,
       env,
+      // A socket-backed stdin can make Bash take its remote startup path instead of reading BASH_ENV.
+      stdio: ["ignore", "pipe", "pipe"],
       encoding: "utf-8",
       timeout: 20_000,
     });
