@@ -62,6 +62,29 @@ const result = (id: Id, status: Status, reason: string, signInMode = NOT_VERIFIE
 });
 const usage = "Usage: yarn qa:live [--core|--full] [--yes] [--force] [--with-antigravity]";
 
+function diagnosticSummary(detail: string): string {
+  // Child diagnostics can contain prompts, tokens and local paths; only emit fixed descriptions.
+  if (detail === "expected a clean OK response without fallback") return detail;
+  if (/read-only sandbox could not start/i.test(detail)) return "read-only sandbox could not start";
+  if (
+    /\b(?:unsupported|unknown|invalid) model\b|\bmodel(?:\s+"[^"]+")? (?:is unavailable|not found|is not supported)\b/i.test(
+      detail,
+    )
+  ) {
+    return "model not available on this route";
+  }
+  if (/\bauthentication failed\b|\bunauthorized\b|\bnot authenticated\b/i.test(detail)) return "authentication failed";
+  if (/\b(?:malformed JSON|invalid JSON)\b/i.test(detail)) return "malformed JSON";
+  if (/\b(?:timed out|timeout)\b/i.test(detail)) return "reported a timeout";
+  if (/\bProvider "(?:codex|claude|grok)" is not loaded\b/i.test(detail)) return "provider executor could not load";
+  if (/\b(?:ended without a completed turn|returned no final response)\b/i.test(detail)) return "no completed answer";
+  if (/\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND)\b/i.test(detail)) return "module could not load";
+  if (/\b(?:EACCES|EPERM)\b/i.test(detail)) return "permission denied";
+  if (/\bENOENT\b/i.test(detail)) return "required file or command not found";
+  if (/\bENOSPC\b/i.test(detail)) return "no space left on device";
+  return detail.trim() ? "unrecognized diagnostic withheld" : "no diagnostic reported";
+}
+
 async function modelProfile(state: string): Promise<ModelProfile> {
   const path = join(state, "models.json");
   try {
@@ -171,8 +194,9 @@ async function main(): Promise<number> {
         let item: Result;
         try {
           item = leg.run ? await leg.run() : result(leg.id, RESULTS.SKIP_NOT_AUTHORIZED, "not selected", "not used");
-        } catch {
-          item = result(leg.id, RESULTS.FAIL, "check could not complete");
+        } catch (error) {
+          const detail = error instanceof SyntaxError ? "malformed JSON" : error instanceof Error ? error.message : "";
+          item = result(leg.id, RESULTS.FAIL, `check could not complete: ${diagnosticSummary(detail)}`);
         }
         results.push(item);
         console.log(`${item.status} ${item.id}: ${item.reason}`);
@@ -284,8 +308,14 @@ async function runDoctor(
     let report: DoctorOutput;
     try {
       report = JSON.parse(call.stdout) as DoctorOutput;
+      if (!Array.isArray(report?.checks) || !Array.isArray(report.providers)) throw new SyntaxError();
     } catch {
-      return result(id, RESULTS.FAIL, "doctor did not return a report");
+      const output = call.stdout.trim() ? "invalid JSON report" : "missing JSON report";
+      return result(
+        id,
+        RESULTS.FAIL,
+        `doctor exited ${call.exitCode} with ${output}: ${diagnosticSummary(call.stderr)}`,
+      );
     }
     const name = providerNames[id];
     const provider = report.providers?.find((item) => item.name === name);
@@ -306,8 +336,23 @@ async function runDoctor(
         mode,
       );
     }
-    const check = report.checks?.find((item) => item.name === `Live: ${name}`);
-    if (check?.status === "skip") {
+    const liveCheck = `Live: ${name}`;
+    const check = report.checks.find((item) => item?.name === liveCheck);
+    if (check?.status === "fail" && isQuotaFailure(check.message ?? "")) return result(id, RESULTS.FAIL, "quota", mode);
+    const failed = check?.status === "fail" ? check : report.checks.find((item) => item?.status === "fail");
+    if (failed) {
+      const checkName = [liveCheck, `Provider: ${name}`, "Node.js version", "PATH resolution"].find(
+        (candidate) => candidate === failed.name,
+      );
+      const detail =
+        checkName === "Node.js version"
+          ? "requires Node 24 or newer"
+          : checkName === "PATH resolution"
+            ? "no CLI search path resolved"
+            : diagnosticSummary(typeof failed.message === "string" ? failed.message : "");
+      return result(id, RESULTS.FAIL, `${checkName ?? "Doctor preflight"} — ${detail}`, mode);
+    }
+    if (check?.status === "skip" && call.exitCode === 0) {
       const missing = provider?.states?.installed === "no";
       return result(
         id,
@@ -316,9 +361,9 @@ async function runDoctor(
         mode,
       );
     }
-    if (check?.status === "fail" && isQuotaFailure(check.message)) return result(id, RESULTS.FAIL, "quota", mode);
-    if (call.exitCode !== 0 || check?.status !== "pass") {
-      return result(id, RESULTS.FAIL, "doctor did not verify a clean response", mode);
+    if (check?.status !== "pass") return result(id, RESULTS.FAIL, `${liveCheck} — no outcome reported`, mode);
+    if (call.exitCode !== 0) {
+      return result(id, RESULTS.FAIL, `doctor exited ${call.exitCode} despite a passing ${liveCheck} check`, mode);
     }
     return result(id, RESULTS.PASS, "doctor verified OK", mode);
   });

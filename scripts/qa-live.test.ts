@@ -170,6 +170,27 @@ describe("local QA entry point", () => {
     });
   });
 
+  it("retains distinct doctor failure causes without retaining child output", { timeout: 20_000 }, async () => {
+    await writeFile(join(temp, "codex-non-ok"), "");
+    await writeFile(join(temp, "grok-sandbox-error"), "");
+    const output = await run(["--yes"]);
+    expect(output.exitCode).toBe(1);
+    const { raw, report } = await evidence();
+    for (const [id, reason] of [
+      ["codex", "Live: Codex — expected a clean OK response without fallback"],
+      ["grok", "Live: Grok — read-only sandbox could not start"],
+    ]) {
+      expect(output.stdout).toContain(`FAIL ${id}: ${reason}`);
+      expect(report.results).toContainEqual(expect.objectContaining({ id, status: "FAIL", reason }));
+    }
+    for (const privateText of ["I could not complete the request.", "docker.sock", temp]) {
+      expect(raw).not.toContain(privateText);
+    }
+    expect(output.stdout + output.stderr).not.toContain("docker.sock");
+    expect(output.stdout + output.stderr).not.toContain("I could not complete the request.");
+    expect(modelCalls(await invocations()).map(({ tool }) => tool)).toEqual(["codex", "claude", "grok", "agent"]);
+  });
+
   it.each([
     ["use-api-key", "SKIP_NOT_AUTHORIZED", "ChatGPT sign-in required", "api-key", 0],
     ["exhaust-codex", "FAIL", "quota", "chatgpt", 1],

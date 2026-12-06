@@ -15,7 +15,8 @@ else if (tool === "codex" && args.join(" ") === "login status") {
     process.exitCode = 1;
   } else {
     console.log(JSON.stringify({ type: "turn.started" }));
-    console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "OK" } }));
+    const text = existsSync(join(home, "codex-non-ok")) ? "I could not complete the request." : "OK";
+    console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text } }));
     console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 4, output_tokens: 1 } }));
   }
 } else if (tool === "claude" && args.join(" ") === "auth status") {
@@ -26,8 +27,12 @@ else if (tool === "codex" && args.join(" ") === "login status") {
     JSON.stringify({ subtype: "success", is_error: false, result: "OK", modelUsage: { [model]: { inputTokens: 4 } } }),
   );
 } else if (tool === "grok" && args.includes("--help")) console.log("-p  --output-format");
-else if (tool === "grok" && args.includes("-p")) console.log(JSON.stringify({ response: "OK", model }));
-else if (tool === "agent" && args[0] === "--list-models") console.log("gpt-6.2-sol-high - GPT 6.2 Sol (High)");
+else if (tool === "grok" && args.includes("-p")) {
+  if (existsSync(join(home, "grok-sandbox-error"))) {
+    console.error(`sandbox failed: cannot connect to Docker socket ${join(home, "docker.sock")}`);
+    process.exitCode = 1;
+  } else console.log(JSON.stringify({ response: "OK", model }));
+} else if (tool === "agent" && args[0] === "--list-models") console.log("gpt-6.2-sol-high - GPT 6.2 Sol (High)");
 else if (
   tool === "agent" &&
   args[0] === "--print" &&
