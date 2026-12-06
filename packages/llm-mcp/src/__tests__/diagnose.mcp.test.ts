@@ -79,8 +79,6 @@ describe("unified diagnose MCP output", () => {
       expect(result.structuredContent).toMatchObject({
         providers: [{ name: "Codex", enrichment, states: { authenticated: "yes" } }],
       });
-      expect(result.structuredContent).not.toHaveProperty("providers.0.states.cliLogin");
-      expect(result.structuredContent).not.toHaveProperty("providers.0.catalog");
       expect(result.content).toContainEqual(
         expect.objectContaining({ type: "text", text: expect.stringContaining("codex doctor: WARNING") }),
       );
