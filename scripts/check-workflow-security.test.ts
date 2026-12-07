@@ -45,3 +45,12 @@ it("distinguishes live flags from option values and adjacent commands in workflo
 `;
   expect(liveWorkflowViolations(workflow)).toEqual(["doctor --provider 'codex' '--live'"]);
 });
+
+it("rejects a direct live doctor command in backtick substitution", () => {
+  const workflow = `jobs:
+  check:
+    steps:
+      - run: report=\`ask-llm doctor --live\`
+`;
+  expect(liveWorkflowViolations(workflow)).toEqual(["doctor --live"]);
+});

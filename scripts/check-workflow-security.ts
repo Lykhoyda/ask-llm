@@ -9,7 +9,7 @@ const liveOnly =
 function liveEntrypoint(value: string): string | undefined {
   const direct = liveOnly.exec(value);
   const command = /\b(?:harness-smoke\.ts|pre-pr-harness-smoke\.sh|prepr:harness|doctor)\b['"]?/g;
-  const argument = /(?:\\?\s)+(['"]?)([\w-]+(?:=[\w-]+)?)\1(?=$|[\s'";&|()<>])/y;
+  const argument = /(?:\\?\s)+(['"]?)([\w-]+(?:=[\w-]+)?)\1(?=$|[\s'"`;&|()<>])/y;
 
   for (let entry = command.exec(value); entry && (!direct || entry.index < direct.index); entry = command.exec(value)) {
     let acceptsValue = false;
