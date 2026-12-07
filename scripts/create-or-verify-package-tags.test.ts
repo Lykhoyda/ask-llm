@@ -551,10 +551,10 @@ test("publish uses Yarn OIDC with provenance and no token-only preflight or acce
   assert.equal(setupNode.with["registry-url"], undefined);
 });
 
-test("selects only the canonical package and dependent bridge from the real workspace", async () => {
+test("selects only the canonical package for release tags after the bridge freeze (ADR-212)", async () => {
   const { discoverPublicPackages } = await import("./create-or-verify-package-tags.ts");
   assert.deepEqual(
-    discoverPublicPackages(new URL("..", import.meta.url).pathname).map((pkg) => pkg.name),
-    ["@ask-llm/mcp", "@ask-llm/plugin"],
+    discoverPublicPackages(join(import.meta.dirname, "..")).map((pkg) => pkg.name),
+    ["@ask-llm/mcp"],
   );
 });

@@ -10,7 +10,7 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": [],
+  "ignore": ["@ask-llm/plugin"],
   "privatePackages": {
     "version": true,
     "tag": false

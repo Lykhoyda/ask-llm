@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Release allowlist guard (ADR-202): a release may publish only the canonical npm packages and the
-// canonical MCP Registry server. Every retired split package and legacy Registry server stays retired.
+// The release allowlist protects retired names even if a private flag is removed (ADR-202, ADR-212).
 //
 // Run locally: node scripts/release-allowlist.ts [server.json ...]
 // With no arguments it checks the workspace publish set and packages/llm-mcp/server.json.
@@ -8,7 +7,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const ALLOWED_NPM_PACKAGES: readonly string[] = ["@ask-llm/mcp", "@ask-llm/plugin"];
+export const ALLOWED_NPM_PACKAGES: readonly string[] = ["@ask-llm/mcp"];
 export const ALLOWED_REGISTRY_SERVERS: readonly string[] = ["io.github.Lykhoyda/ask-llm"];
 export const DEFAULT_REGISTRY_MANIFESTS: readonly string[] = ["packages/llm-mcp/server.json"];
 

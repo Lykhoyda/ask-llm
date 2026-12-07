@@ -130,14 +130,21 @@ jobs:
           echo "FAIL: dist still imports @ask-llm/shared — build order broken (see ADR-119)"; exit 1
         fi
         echo "OK: shared fully inlined in all dist outputs"
-    - name: Pack all publishable tarballs (npm pack — the real publish shape)
+    - name: Pack the release tarball and private provider boot fixtures
       run: |
         mkdir -p tarballs
-        for p in gemini-mcp codex-mcp claude-mcp grok-mcp ollama-mcp antigravity-mcp llm-mcp claude-plugin; do
+        for p in gemini-mcp codex-mcp claude-mcp grok-mcp ollama-mcp antigravity-mcp llm-mcp; do
           (cd "packages/$p" && npm pack --pack-destination "$GITHUB_WORKSPACE/tarballs")
         done
-        ls -la tarballs
-    - name: Assert every published tarball includes the MIT license
+    - name: Pack the frozen bridge for the isolated Pi registry only
+      run: |
+        bridge=$(mktemp -d)
+        trap 'rm -rf "$bridge"' EXIT
+        cp -R packages/claude-plugin/{package.json,dist,pi,README.md,LICENSE} "$bridge/"
+        cd "$bridge"
+        npm pkg delete private
+        npm pack --pack-destination "$GITHUB_WORKSPACE/tarballs"
+    - name: Assert every packed tarball includes the MIT license
       run: |
         for archive in tarballs/*.tgz; do
           if ! tar -tzf "$archive" | grep -qx 'package/LICENSE'; then
@@ -202,7 +209,7 @@ jobs:
         npx verdaccio@6.10.0 --config .github/verdaccio/config.yaml --listen 4873 &
         npx wait-on@9.1.0 -t 30000 http://localhost:4873
         npm config set //localhost:4873/:_authToken fake
-        for t in /tmp/tarballs/ask-llm-{mcp,plugin}-*.tgz; do npm publish --registry http://localhost:4873 "$t"; done
+        npm publish --registry http://localhost:4873 /tmp/tarballs/ask-llm-mcp-*.tgz
         mkdir -p /tmp/ask-llm-npx
         cd /tmp/ask-llm-npx
         printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"smoke","version":"0.0.0"}}}\n' \
@@ -267,19 +274,11 @@ jobs:
         npx wait-on@9.1.0 -t 30000 http://localhost:4873
         npm config set //localhost:4873/:_authToken fake
         for t in /tmp/tarballs/ask-llm-{mcp,plugin}-*.tgz; do npm publish --registry http://localhost:4873 "$t"; done
-    - name: Clean Pi install, discovery, update, remove, and temporary evaluation
+    - name: Install the pinned Pi host
       env:
-        HOME: /tmp/ask-llm-pi-home-${{ matrix.pi-version }}
-        PI_CODING_AGENT_DIR: /tmp/ask-llm-pi-home-${{ matrix.pi-version }}/.pi/agent
-        PI_PROJECT: /tmp/ask-llm-pi-project-${{ matrix.pi-version }}
         PI_VERSION: ${{ matrix.pi-version }}
-        PI_SKIP_VERSION_CHECK: "1"
-        PI_TELEMETRY: "0"
-        npm_config_registry: http://localhost:4873
+        npm_config_prefix: ${{ runner.temp }}/pi-host
       run: |
-        set -euo pipefail
-        rm -rf "$HOME" "$PI_CODING_AGENT_DIR" "$PI_PROJECT"
-        mkdir -p "$HOME" "$PI_CODING_AGENT_DIR" "$PI_PROJECT"
         npm install -g --ignore-scripts "@earendil-works/pi-coding-agent@$PI_VERSION"
         installed_version=$(node -p "require('$(npm root -g)/@earendil-works/pi-coding-agent/package.json').version")
         if [ "$installed_version" != "$PI_VERSION" ]; then
@@ -287,9 +286,21 @@ jobs:
           exit 1
         fi
         echo "Verified exact Pi host $installed_version"
+        echo "$npm_config_prefix/bin" >> "$GITHUB_PATH"
+    - name: Clean Pi install, discovery, update, remove, and temporary evaluation
+      env:
+        HOME: ${{ runner.temp }}/pi-canonical-home
+        PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-canonical-home/.pi/agent
+        PI_PROJECT: ${{ runner.temp }}/pi-canonical-project
+        PI_SKIP_VERSION_CHECK: "1"
+        PI_TELEMETRY: "0"
+        npm_config_registry: http://localhost:4873
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME" "$PI_CODING_AGENT_DIR" "$PI_PROJECT"
         cd "$PI_PROJECT"
-        pi install npm:@ask-llm/plugin
-        pi list | grep -F 'npm:@ask-llm/plugin'
+        pi install npm:@ask-llm/mcp
+        pi list | grep -F 'npm:@ask-llm/mcp'
         printf '{"type":"get_commands"}\n' | pi --mode rpc --no-session --approve > /tmp/pi-package-only.jsonl
         # Match command names only: Pi's missing-skills notice also mentions /skill:ask-llm-*.
         if grep -q '"name":"skill:ask-llm-' /tmp/pi-package-only.jsonl; then
@@ -297,8 +308,12 @@ jobs:
         fi
         # Skills reach Pi the way setup installs them: the pinned skills CLI, from this checkout,
         # into the shared ~/.agents/skills folder (its universal codex target) that Pi discovers.
-        skills=$(cd "$GITHUB_WORKSPACE/packages/llm-mcp/skills" && ls -d ask-llm-* | grep -vx ask-llm-fable-review)
-        DISABLE_TELEMETRY=1 npx -y skills@1.7.0 add "$GITHUB_WORKSPACE/packages/llm-mcp" --skill $skills -g -a codex -y
+        skills=()
+        for path in "$GITHUB_WORKSPACE"/packages/llm-mcp/skills/ask-llm-*; do
+          name=${path##*/}
+          if [ "$name" != ask-llm-fable-review ]; then skills+=("$name"); fi
+        done
+        DISABLE_TELEMETRY=1 npx -y skills@1.7.0 add "$GITHUB_WORKSPACE/packages/llm-mcp" --skill "${skills[@]}" -g -a codex -y
         printf '{"type":"get_commands"}\n' | pi --mode rpc --no-session --approve > /tmp/pi-commands.jsonl
         for skill in review multi-review compare brainstorm codex-pair; do
           grep -q "skill:ask-llm-$skill" /tmp/pi-commands.jsonl
@@ -313,12 +328,27 @@ jobs:
         # scripted host/provider fixtures. ASK_LLM_PATH is pinned by the harness
         # so a runner's authenticated subscription CLIs can never be selected.
         ASK_LLM_PI_SKILLS_DIR="$HOME/.agents/skills" node "$GITHUB_WORKSPACE/scripts/test-pi-package-e2e.ts"
-        pi update npm:@ask-llm/plugin
-        pi remove npm:@ask-llm/plugin
-        if pi list | grep -F 'npm:@ask-llm/plugin'; then echo 'FAIL: package remains installed'; exit 1; fi
+        pi update npm:@ask-llm/mcp
+        pi remove npm:@ask-llm/mcp
+        if pi list | grep -F 'npm:@ask-llm/mcp'; then echo 'FAIL: package remains installed'; exit 1; fi
         # Temporary -e install must discover without adding a settings entry.
-        printf '{"type":"get_commands"}\n' | pi -e npm:@ask-llm/plugin --mode rpc --no-session --approve > /tmp/pi-temp.jsonl
+        printf '{"type":"get_commands"}\n' | pi -e npm:@ask-llm/mcp --mode rpc --no-session --approve > /tmp/pi-temp.jsonl
         grep -q '"name":"codex-pair"' /tmp/pi-temp.jsonl
-        if pi list | grep -F 'npm:@ask-llm/plugin'; then echo 'FAIL: -e persisted package'; exit 1; fi
-        printf '{"type":"get_commands"}\n' | pi -e npm:@ask-llm/mcp --mode rpc --no-session --approve > /tmp/pi-canonical.jsonl
-        grep -q '"name":"codex-pair"' /tmp/pi-canonical.jsonl
+        if pi list | grep -F 'npm:@ask-llm/mcp'; then echo 'FAIL: -e persisted package'; exit 1; fi
+    - name: Load the frozen bridge against the current package in Pi RPC
+      env:
+        HOME: ${{ runner.temp }}/pi-bridge-home
+        PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-bridge-home/.pi/agent
+        PI_PROJECT: ${{ runner.temp }}/pi-bridge-project
+        PI_SKIP_VERSION_CHECK: "1"
+        PI_TELEMETRY: "0"
+        npm_config_registry: http://localhost:4873
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME" "$PI_CODING_AGENT_DIR" "$PI_PROJECT"
+        cd "$PI_PROJECT"
+        # The registry cannot proxy @ask-llm/*, so the bridge must resolve the packed build above.
+        pi install npm:@ask-llm/plugin
+        pi list | grep -F 'npm:@ask-llm/plugin'
+        printf '{"type":"get_commands"}\n' | pi --mode rpc --no-session --approve > /tmp/pi-bridge.jsonl
+        grep '"name":"codex-pair"' /tmp/pi-bridge.jsonl

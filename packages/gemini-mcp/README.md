@@ -1,7 +1,7 @@
 # Ask Gemini MCP
 
 > [!WARNING]
-> **Retired.** `@ask-llm/gemini-mcp` is no longer released: in November 2026 every version was deprecated on npm (npm refused to unpublish it) and its MCP Registry entry was deleted. This folder is a private workspace whose Gemini provider code is bundled into [`@ask-llm/mcp`](https://www.npmjs.com/package/@ask-llm/mcp). Install that with `npm install -g @ask-llm/mcp`, then run `ask-llm setup`; see the [migration guide](https://lykhoyda.github.io/ask-llm/reference/migration.html). The rest of this README describes the retired standalone server and is kept for reference.
+> **Retired.** `@ask-llm/gemini-mcp` was unpublished from npm on December 4, 2026, and its MCP Registry entry was deleted. This folder is a private workspace whose Gemini provider code is bundled into [`@ask-llm/mcp`](https://www.npmjs.com/package/@ask-llm/mcp). Install that with `npm install -g @ask-llm/mcp`, then run `ask-llm setup`; see the [migration guide](https://lykhoyda.github.io/ask-llm/reference/migration.html). The rest of this README describes the retired standalone server and is kept for reference.
 
 <div align="center">
 
