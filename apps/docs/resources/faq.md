@@ -30,7 +30,7 @@ No. Validate claims against source, tests and requirements. [Compare answers](/w
 
 ## Which hosts work?
 
-See [Hosts](/compatibility/hosts). Claude Desktop is tools only. Pi uses native tools and needs no MCP config. Antigravity has a manual workflow-copy step. In Codex, setup prints the registration command for you to run after checking existing entries; OpenCode registration is verified with fixtures only.
+See [Hosts](/compatibility/hosts). Claude Desktop is tools only. Pi uses native tools and needs no MCP config. Antigravity has a manual workflow-copy step. In Codex, setup prints the registration command for you to run after checking existing entries. In OpenCode, setup registers the server in plain JSON and prints a manual entry for JSONC.
 
 ## Why is Gemini restricted?
 

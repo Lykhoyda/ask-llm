@@ -26,6 +26,10 @@ Made Codex review/analysis paths read-only by default; applied the Antigravity p
 
 ## Delivery history
 
+### 2026-12-07 — Verify OpenCode registration on a real install ([ASK-5](https://linear.app/qaren/issue/ASK-5))
+
+OpenCode 1.19.6 loaded the packed Ask LLM MCP server and listed its tools after automatic registration in plain JSON and after applying the printed entry to JSONC. Setup left commented files unchanged. The check used disposable Linux homes without provider credentials and did not invoke a model.
+
 ### 2026-09-15 — Unified MCP transport in plugin Codex workflows ([issue #266](https://github.com/Lykhoyda/ask-llm/issues/266), ADR-161)
 
 Plugin Codex-facing agents and skills now prefer any exact `ask-codex` leaf, then a fully pinned unified `ask-llm` call (`provider: "codex"` plus model, `reasoningEffort`, `includeDirs`, `preferred`, and `sandbox`), then the disclosed `codex exec` fallback. Unified `ask-llm` accepts those Codex-only fields and rejects them on other providers instead of stripping them. An older unified schema that cannot honor the option set is classified `unsupported-schema` and fails closed. Docs keep `@ask-llm/mcp` as the hero install (`npx` primary, global npm first-class, split packages advanced) while the Claude plugin's bundled Codex server stays truthful. `@ask-llm/mcp` and `@ask-llm/plugin` releases stay coordinated through changesets. Pi remains native tools; `/brainstorm` keeps Bash dispatch.

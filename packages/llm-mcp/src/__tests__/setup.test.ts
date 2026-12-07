@@ -688,12 +688,12 @@ describe("ask-llm setup and remove for file hosts", () => {
     expect(readFileSync(file, "utf8")).toBe(original);
   });
 
-  it("registers OpenCode in an absent config and says it is fixture-verified only", () => {
+  it("registers OpenCode and gives only the restart instruction after real-host verification (ASK-5)", () => {
     install("opencode", "1.14.3");
     const result = ask("setup", "-y", "--host", "opencode");
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("OpenCode 1.14.3: registered");
-    expect(result.stdout).toContain("verified against fixture files only");
+    expect(result.stdout.split("\n")).toContain("      Next: start a new session to load the change");
     expect(JSON.parse(readFileSync(configOf("opencode"), "utf8"))).toEqual({
       mcp: { "ask-llm": { type: "local", command: [installedServer], enabled: true } },
     });

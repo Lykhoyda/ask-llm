@@ -250,7 +250,6 @@ export function hostSpecs(env: NodeJS.ProcessEnv = process.env, platform = proce
       skillsDir: sharedSkills,
       skillsAgent: "opencode",
       restart: "new-session",
-      notice: "OpenCode registration is verified against fixture files only, not yet on a real OpenCode install.",
     },
   ];
 }
