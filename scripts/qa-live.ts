@@ -9,6 +9,12 @@ import { parseArgs } from "node:util";
 import { PROVIDERS } from "../packages/llm-mcp/src/constants.ts";
 import { gitFingerprint, RESULTS, runCommand, SCENARIOS } from "./harness-smoke-lib.ts";
 import {
+  assertCleanReleaseCheckout,
+  assertGitHubReleaseHead,
+  postReleasePassStatus,
+  RELEASE_STATUS,
+} from "./qa-live-release.ts";
+import {
   CALL_CAP,
   callBudget,
   ciMarker,
@@ -61,7 +67,7 @@ const result = (id: Id, status: Status, reason: string, signInMode = NOT_VERIFIE
   reason,
   signInMode,
 });
-const usage = "Usage: yarn qa:live [--core|--full] [--yes] [--force] [--with-antigravity]";
+const usage = "Usage: yarn qa:live [--core|--full] [--yes] [--force] [--with-antigravity] [--post-status]";
 
 function diagnosticSummary(detail: string): string {
   // Child diagnostics can contain prompts, tokens and local paths; only emit fixed descriptions.
@@ -130,6 +136,7 @@ async function main(): Promise<number> {
       yes: { type: "boolean" },
       force: { type: "boolean" },
       "with-antigravity": { type: "boolean" },
+      "post-status": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -137,7 +144,12 @@ async function main(): Promise<number> {
     console.log(usage);
     return values.help ? 0 : 2;
   }
-  const profile = values.full ? "full" : "core";
+  const postStatus = values["post-status"] === true;
+  if (postStatus && values.core) {
+    console.error("Local QA needs the full profile to post a pass mark; remove --core.");
+    return 2;
+  }
+  const profile = values.full || postStatus ? "full" : "core";
   if (!(await stat(doctor).catch(() => undefined))?.isFile()) {
     throw new Error("Local QA needs the built doctor. Run yarn build first.");
   }
@@ -159,6 +171,12 @@ async function main(): Promise<number> {
     if (git.exitCode !== 0 || !top || !/^[a-f0-9]{40}$/.test(head ?? ""))
       throw new Error("Run local QA from a git checkout.");
     const repo = await realpath(top);
+    if (postStatus) {
+      if (repo !== (await realpath(fileURLToPath(root)))) {
+        throw new Error("Local QA needs to run from the same checkout as the release QA script.");
+      }
+      await assertCleanReleaseCheckout(repo, head, child);
+    }
     const temp = await realpath(tmpdir());
     if (!isOutside(repo, temp)) throw new Error("Local QA temporary files must be outside the repository.");
     const state = await stateDirectory(repo, process.env);
@@ -166,6 +184,7 @@ async function main(): Promise<number> {
     const legs = planLegs(models, profile, Boolean(values["with-antigravity"]), repo, temp, child);
     const plannedCalls = callBudget(legs);
     console.log(`Local QA ${profile}: up to ${plannedCalls} subscription attempts (cap ${CALL_CAP}).`);
+    if (postStatus) console.log(`A full pass will post ${RELEASE_STATUS} on GitHub for ${head}.`);
     for (const leg of legs) {
       if (leg.run)
         console.log(`- ${leg.id}: ${leg.model ?? "deterministic host smoke"} (${leg.maxCalls} live attempts)`);
@@ -174,6 +193,12 @@ async function main(): Promise<number> {
       console.log("Local QA cancelled; no model calls ran.");
       return 2;
     }
+    const github: typeof runCommand = (command, args, options) =>
+      child(command, args, {
+        ...options,
+        env: { GH_CONFIG_DIR: process.env.GH_CONFIG_DIR, GH_TOKEN: process.env.GH_TOKEN, GH_PROMPT_DISABLED: "1" },
+      });
+    if (postStatus) await assertGitHubReleaseHead(head, github);
     return await withReservation(state, `${profile}-${head}`, Boolean(values.force), async () => {
       const path = join(state, `run-${randomUUID()}.json`);
       const results: Result[] = [];
@@ -220,7 +245,14 @@ async function main(): Promise<number> {
           .map(([name, count]) => `${name}=${count}`)
           .join(" ")}`,
       );
-      return passed ? 0 : 1;
+      if (!passed) return 1;
+      if (postStatus) {
+        await assertGitHubReleaseHead(head, github);
+        await assertCleanReleaseCheckout(repo, head, child);
+        await postReleasePassStatus(head, github);
+        console.log(`Posted ${RELEASE_STATUS} on GitHub for ${head}.`);
+      }
+      return 0;
     });
   } finally {
     process.off("SIGINT", cancel);
@@ -490,7 +522,9 @@ if (import.meta.main) {
     // Only diagnostics authored here are suitable for display; child and filesystem errors can contain private text.
     const message = error instanceof Error ? error.message : "";
     console.error(
-      /^(?:Local QA (?:refuses|state|needs|ledger|models|already|is already|temporary)|Run local QA)/.test(message)
+      /^(?:Local QA (?:refuses|state|needs|ledger|models|already|is already|temporary|could not confirm the GitHub pass mark)|Run local QA)/.test(
+        message,
+      )
         ? message
         : `Local QA could not start or complete. ${usage}`,
     );
