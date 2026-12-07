@@ -289,9 +289,9 @@ jobs:
         echo "$npm_config_prefix/bin" >> "$GITHUB_PATH"
     - name: Clean Pi install, discovery, update, remove, and temporary evaluation
       env:
-        HOME: ${{ runner.temp }}/pi-canonical-home
-        PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-canonical-home/.pi/agent
-        PI_PROJECT: ${{ runner.temp }}/pi-canonical-project
+        HOME: ${{ runner.temp }}/pi-canonical-${{ matrix.pi-version }}/home
+        PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-canonical-${{ matrix.pi-version }}/home/.pi/agent
+        PI_PROJECT: ${{ runner.temp }}/pi-canonical-${{ matrix.pi-version }}/project
         PI_SKIP_VERSION_CHECK: "1"
         PI_TELEMETRY: "0"
         npm_config_registry: http://localhost:4873
@@ -337,9 +337,9 @@ jobs:
         if pi list | grep -F 'npm:@ask-llm/mcp'; then echo 'FAIL: -e persisted package'; exit 1; fi
     - name: Load the frozen bridge against the current package in Pi RPC
       env:
-        HOME: ${{ runner.temp }}/pi-bridge-home
-        PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-bridge-home/.pi/agent
-        PI_PROJECT: ${{ runner.temp }}/pi-bridge-project
+        HOME: ${{ runner.temp }}/pi-bridge-${{ matrix.pi-version }}/home
+        PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-bridge-${{ matrix.pi-version }}/home/.pi/agent
+        PI_PROJECT: ${{ runner.temp }}/pi-bridge-${{ matrix.pi-version }}/project
         PI_SKIP_VERSION_CHECK: "1"
         PI_TELEMETRY: "0"
         npm_config_registry: http://localhost:4873
