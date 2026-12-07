@@ -96,6 +96,10 @@ beforeEach(async () => {
   instances = [];
   priorConfigDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = join(root, "pi-agent");
+  // A suite started from a Claude Code shell inherits CLAUDECODE=1, which trips the real nested-session
+  // guard before the mocked executeClaudeCLI. Tests that want the guard stub it themselves.
+  vi.stubEnv("CLAUDECODE", undefined);
+  vi.stubEnv("ASK_CLAUDE_ALLOW_NESTED", undefined);
   executeCodexCLI.mockReset();
   executeCodexCLI.mockResolvedValue(CODEX_RESULT);
   executeClaudeCLI.mockReset();
