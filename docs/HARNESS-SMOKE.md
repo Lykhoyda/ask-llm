@@ -30,6 +30,23 @@ After `yarn build`, run `yarn qa:live` (or `yarn qa:live --core`) in a local che
 - A private state directory outside the checkout (`~/.ask-llm/qa-live` by default, or `QA_LIVE_STATE_DIR`) stores `models.json`, a six-hour same-profile/same-commit ledger, and redacted run JSON. Use exact catalog IDs in `models.json`; the first run seeds the shipped Codex, Grok and Antigravity defaults, an exact Claude ID instead of the `opus` alias, and a Cursor catalog ID. `--force` bypasses the six-hour ledger, not the prompt, CI guard, or an active run lock. If a hard kill leaves `.running`, verify no QA process remains before removing that empty directory.
 - CI markers cause exit 2 before discovery; the workflow linter rejects live smoke entry points. Copy only the final `Local QA` and `Legs` summary lines into the PR. The record keeps selected pins, outcomes and safe failure summaries per leg, CI state, stripped key names and sign-in modes. The runner does not retain raw child diagnostics, credential values, prompts, model output or sessions.
 
+### Weekly local core on macOS
+
+The optional user LaunchAgent in `scripts/qa-weekly.plist` runs `scripts/qa-weekly.sh` Mondays at 9:00 AM in the Mac’s system time zone. Set the Mac to Europe/Berlin for Berlin time, including daylight saving changes. The user must be logged in; launchd can run a missed calendar trigger on wake. There is no CI trigger or launch-at-install run.
+
+Use a built `main` checkout and keep its dependencies and build current after updating it (`yarn install --immutable` and `yarn build`). Copy the wrapper into a private directory that will outlive the checkout’s temporary worktrees. Before loading a copy of the plist, fill in these keys with absolute paths:
+
+| Key | Value |
+| --- | --- |
+| `WorkingDirectory` | The persistent main checkout |
+| `ProgramArguments` | An array with `/bin/sh` followed by the copied wrapper’s path |
+| `EnvironmentVariables.PATH` | Node 24 and Yarn 4, the four subscription CLI directories, and the system bins |
+| `StandardOutPath`, `StandardErrorPath` | Log files in the private job directory |
+
+Use only the intended signed-in subscription profiles. The weekly command is `yarn qa:live --core --yes`; it never includes Antigravity, which requires per-run terminal confirmation. The wrapper skips a checkout that is not on `main`. It sends one macOS notification for a completed core `FAIL`, not for `PASS` or a refusal before a result. Startup errors and refusals stay in the logs. macOS notification settings and Focus still apply.
+
+Install the configured plist in `~/Library/LaunchAgents/io.github.ask-llm.qa-weekly.plist` and load it with `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.ask-llm.qa-weekly.plist"`. Check with `launchctl print "gui/$(id -u)/io.github.ask-llm.qa-weekly"` and inspect the logs for the last result. To remove it, run `launchctl bootout "gui/$(id -u)/io.github.ask-llm.qa-weekly"`, then delete the plist and private job directory.
+
 ## Optional live mode and cost boundary
 
 The deterministic `claude:/brainstorm --external-only` leg checks provider-tool and Codex process counts across the marketplace launcher, packed MCP, native Pi, and the direct CLI helper, and checks that the helper refuses an Auto, empty, multiple, or invalid-effort pin and a missing `codex` binary before any dispatch. The fixtures drive actual tools and fake model processes. Participant parsing, stale-schema refusal, and no retry after a disconnect are the host's interpretation of the slash workflow; proving them requires a separately authorized session trace.
