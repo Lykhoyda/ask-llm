@@ -2,8 +2,10 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { CursorProviderName } from "@ask-llm/mcp/cursor";
 
 export const RESULTS = Object.freeze({
@@ -869,8 +871,13 @@ async function runRealAdapterProbe({
     }),
     { mode: 0o600 },
   );
-  const tsxCli = join(root, "node_modules", "tsx", "dist", "cli.mjs");
-  return commandRunner(process.execPath, [tsxCli, join(root, "scripts", "harness-smoke-adapter.ts"), configPath], {
+  // Register tsx as a loader instead of running its CLI: the CLI binds an IPC
+  // socket under TMPDIR, which fails with EINVAL once that path exceeds the
+  // Unix-socket length limit (104 bytes on macOS). The specifier resolves from
+  // the checkout because the probe's cwd is the disposable workspace.
+  const tsxLoader = pathToFileURL(createRequire(join(root, "package.json")).resolve("tsx")).href;
+  const adapter = join(root, "scripts", "harness-smoke-adapter.ts");
+  return commandRunner(process.execPath, ["--import", tsxLoader, adapter, configPath], {
     cwd: workspace,
     env,
     timeoutMs: 30_000,
