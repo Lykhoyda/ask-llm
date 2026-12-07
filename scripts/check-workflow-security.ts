@@ -3,16 +3,37 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { visit, parseDocument, isScalar } from "yaml";
 
-const liveEntrypoint =
-  /\b(?:qa:live|qa-live(?:-cursor)?\.ts|antigravity-smoke\.ts|ASK_LLM_HARNESS_SMOKE_LIVE|SMOKE_TEST|ASK_LLM_LEGACY_LIVE_SMOKE)\b|\b(?:harness-smoke\.ts|pre-pr-harness-smoke\.sh|prepr:harness|doctor)['"]?(?:\s|\\\s)+(?:--[\w-]+(?:[= ][\w-]+)?\s+)*['"]?--live\b/;
+const liveOnly =
+  /\b(?:qa:live|qa-live(?:-cursor)?\.ts|antigravity-smoke\.ts|ASK_LLM_HARNESS_SMOKE_LIVE|SMOKE_TEST|ASK_LLM_LEGACY_LIVE_SMOKE)\b/;
+
+function liveEntrypoint(value: string): string | undefined {
+  const direct = liveOnly.exec(value);
+  const command = /\b(?:harness-smoke\.ts|pre-pr-harness-smoke\.sh|prepr:harness|doctor)\b['"]?/g;
+  const argument = /(?:\\?\s)+(['"]?)([\w-]+(?:=[\w-]+)?)\1(?=$|[\s'";&|()<>])/y;
+
+  for (let entry = command.exec(value); entry && (!direct || entry.index < direct.index); entry = command.exec(value)) {
+    let acceptsValue = false;
+    argument.lastIndex = command.lastIndex;
+    for (let token = argument.exec(value); token; token = argument.exec(value)) {
+      const [, , word] = token;
+      if (word === "--live" || word.startsWith("--live=")) return value.slice(entry.index, argument.lastIndex);
+      if (word.startsWith("--")) acceptsValue = !word.includes("=");
+      else if (acceptsValue) acceptsValue = false;
+      else break;
+      // Do not reconsider consumed arguments as command names after a failed match.
+      command.lastIndex = argument.lastIndex;
+    }
+  }
+  return direct?.[0];
+}
 
 export function liveWorkflowViolations(source: string): string[] {
   const violations = new Set<string>();
   visit(parseDocument(source), {
     Scalar(_key, node) {
       if (isScalar(node) && typeof node.value === "string") {
-        const match = node.value.match(liveEntrypoint);
-        if (match) violations.add(match[0].replaceAll(/\s+/g, " "));
+        const match = liveEntrypoint(node.value);
+        if (match) violations.add(match.replaceAll(/\s+/g, " "));
       }
     },
   });

@@ -27,10 +27,21 @@ it("rejects local live commands and authorization switches in workflow scalars",
     "qa:live",
     "qa-live.ts",
     "qa-live-cursor.ts",
-    "harness-smoke.ts' '--live",
+    "harness-smoke.ts' '--live'",
     "prepr:harness --live",
     "doctor --json --live",
     "antigravity-smoke.ts",
   ]);
   expect(liveWorkflowViolations("run: yarn prepr:harness && node scripts/harness-smoke.ts --dry-run\n")).toEqual([]);
+});
+
+it("distinguishes live flags from option values and adjacent commands in workflow run steps", () => {
+  const workflow = `jobs:
+  check:
+    steps:
+      - run: ask-llm doctor --provider 'codex' '--live'
+      - run: ask-llm doctor --json && echo --live
+      - run: yarn prepr:harness --dry-run
+`;
+  expect(liveWorkflowViolations(workflow)).toEqual(["doctor --provider 'codex' '--live'"]);
 });

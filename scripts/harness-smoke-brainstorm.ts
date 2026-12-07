@@ -438,17 +438,15 @@ async function verifyPanelRegressions({
   const scenarioDir = join(work, "coordinator");
   await mkdir(scenarioDir);
   await writeFile(join(scenarioDir, "prompt.md"), "Review a sample queue");
+  const script = join(scenarioDir, "coordinator.sh");
   const runLegacy = async (strict: boolean, overrides: Record<string, string>, expected: string[]) => {
     const before = (await invocations()).length;
     const program = strict ? codexJob.replace("codex_no_fallback=0", "codex_no_fallback=1") : codexJob;
-    const result = await runCommand(
-      "/bin/bash",
-      ["-c", `workdir=$1\n${program}\nwait "$pid_codex"`, "fixture", scenarioDir],
-      {
-        cwd: work,
-        env: { ...env, ASK_CODEX_REASONING_EFFORT: "invalid", CLAUDE_PLUGIN_ROOT: marketplace, ...overrides },
-      },
-    );
+    await writeFile(script, `workdir=$1\n${program}\nwait "$pid_codex"\n`, { mode: 0o600 });
+    const result = await runCommand("/bin/bash", ["--", script, scenarioDir], {
+      cwd: work,
+      env: { ...env, ASK_CODEX_REASONING_EFFORT: "invalid", CLAUDE_PLUGIN_ROOT: marketplace, ...overrides },
+    });
     const execs = (await invocations()).slice(before).filter(({ args }) => args[0] === "exec");
     check(
       execs.map(({ args }) => args[args.indexOf("-m") + 1]).join(",") === expected.join(","),
