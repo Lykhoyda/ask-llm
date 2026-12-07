@@ -1,5 +1,13 @@
 # @ask-llm/plugin
 
+## 0.20.16
+
+### Patch Changes
+
+- [#487](https://github.com/Lykhoyda/ask-llm/pull/487) [`190a029`](https://github.com/Lykhoyda/ask-llm/commit/190a029b5c1224bdc286c346b82b7d970fef7252) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Require a user-owned Codex grant for Claude Code codex-pair file reviews and skip common secret filenames even in granted projects.
+- Updated dependencies [[`ac9c199`](https://github.com/Lykhoyda/ask-llm/commit/ac9c199ac5e5b616a541b569ad1c02fd611c884f), [`ca5e8e7`](https://github.com/Lykhoyda/ask-llm/commit/ca5e8e7dd61c0f1bd557be9af5ffd3b7a1d2d034), [`0f1ea99`](https://github.com/Lykhoyda/ask-llm/commit/0f1ea99c98e25352c8e16be03e01d0ef37ae4f5c), [`190a029`](https://github.com/Lykhoyda/ask-llm/commit/190a029b5c1224bdc286c346b82b7d970fef7252)]:
+  - @ask-llm/mcp@1.11.0
+
 ## 0.20.15
 
 ### Patch Changes
