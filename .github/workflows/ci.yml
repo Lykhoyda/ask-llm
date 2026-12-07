@@ -324,10 +324,9 @@ jobs:
         for command in codex-pair codex-pair-ack codex-pair-pause codex-pair-resume; do
           grep -q "\\\"name\\\":\\\"$command\\\"" /tmp/pi-commands.jsonl
         done
-        # Real Pi RPC + installed package + real executor code, backed only by
-        # scripted host/provider fixtures. ASK_LLM_PATH is pinned by the harness
-        # so a runner's authenticated subscription CLIs can never be selected.
-        ASK_LLM_PI_SKILLS_DIR="$HOME/.agents/skills" node "$GITHUB_WORKSPACE/scripts/test-pi-package-e2e.ts"
+        # Pass the pinned Pi path explicitly: the RPC harness replaces PATH to exclude installed providers.
+        PI_BIN="$(command -v pi)" ASK_LLM_PI_SKILLS_DIR="$HOME/.agents/skills" \
+          node "$GITHUB_WORKSPACE/scripts/test-pi-package-e2e.ts"
         pi update npm:@ask-llm/mcp
         pi remove npm:@ask-llm/mcp
         if pi list | grep -F 'npm:@ask-llm/mcp'; then echo 'FAIL: package remains installed'; exit 1; fi
