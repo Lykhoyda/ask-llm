@@ -1,4 +1,4 @@
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -152,6 +152,30 @@ describe("real deterministic adapter probes", () => {
         detail: expect.stringContaining("invocations"),
       }),
     ]);
+  }, 30_000);
+
+  // A checkout whose TMPDIR is deeper than the Unix-socket path limit (104 bytes
+  // on macOS, 108 on Linux) must still launch the adapter.
+  it("launches the real adapter when the child's TMPDIR exceeds the Unix-socket path limit", async () => {
+    invariant(directCodex, "direct Codex scenario missing");
+    const parent = await mkdtemp(join(tmpdir(), "ask-llm-long-tmpdir-"));
+    const longTmp = join(parent, "d".repeat(150));
+    try {
+      await mkdir(longTmp);
+      expect(longTmp.length).toBeGreaterThan(150);
+      const report = await runIsolatedSuite({
+        mode: "dry-run",
+        scenarios: [directCodex],
+        env: { ...process.env, TMPDIR: longTmp },
+      });
+      expect(report.results[0], report.results[0]?.detail).toMatchObject({
+        id: directCodex.id,
+        status: RESULTS.PASS,
+        detail: expect.stringContaining("invocations"),
+      });
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
   }, 30_000);
 
   it("fails if the adapter never reaches a fake transport", async () => {
