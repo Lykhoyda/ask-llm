@@ -23,7 +23,9 @@ Every Ask LLM stdio server accepts both the existing 2025 MCP protocol and [revi
 
 ## Setup limits
 
-Claude Desktop is tools only. Antigravity needs the workflow-copy step printed by setup. Codex registration is a manual step: setup installs the workflows and prints the `codex mcp add` command without running it; inspect user and project configuration, including filters, before you run it. OpenCode registration is tested with fixtures only. See [Migration](/reference/migration) when setup leaves an earlier entry unchanged.
+Claude Desktop is tools only. Antigravity needs the workflow-copy step printed by setup. Codex registration is a manual step: setup installs the workflows and prints the `codex mcp add` command without running it; inspect user and project configuration, including filters, before you run it. See [Migration](/reference/migration) when setup leaves an earlier entry unchanged.
+
+OpenCode 1.19.6 was verified to load the Ask LLM MCP server and list its tools. Setup writes the entry to a plain `opencode.json`. If the config contains comments or an `opencode.jsonc` exists, setup leaves the config untouched and prints the `mcp.ask-llm` entry to add manually. You can check the connection with `opencode mcp list`. This check does not exercise a model or provider call.
 
 ## Codex
 

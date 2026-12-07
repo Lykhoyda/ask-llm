@@ -56,7 +56,7 @@ A host is the assistant you work in; a provider is the model you consult.
 | Antigravity | Tools; setup prints a manual step for workflows |
 | Pi 0.83.0+ | Native tools and portable workflows; opt-in per-edit pairing |
 | Claude Desktop | Tools only |
-| OpenCode | Tools and portable workflows; setup verified with fixtures only |
+| OpenCode | Tools and portable workflows; MCP registration and tool discovery verified on OpenCode 1.19.6 |
 
 See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts) for the complete matrix and manual setup limits, including the Codex registration step.
 

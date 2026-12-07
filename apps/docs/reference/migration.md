@@ -65,7 +65,7 @@ Setup works at user scope. In the examples, `<prefix>` is the output of `npm pre
 | OpenCode | `"mcp": { "ask-llm": { "type": "local", "command": ["npx", "-y", "@ask-llm/mcp"] } }` in `~/.config/opencode/opencode.json` | `"command": ["<prefix>/bin/ask-llm-mcp"]` |
 | Pi | `pi install npm:@ask-llm/plugin` or `pi install npm:@ask-llm/mcp` | Guidance only; preserve filters and settings, manually register `<prefix>/lib/node_modules/@ask-llm/mcp` and verify the extension before removing the bridge |
 
-Claude Code, Grok Build and Gemini CLI are changed through their own `mcp` commands. Setup edits the JSON file for Cursor, Claude Desktop and OpenCode, which have no such command, and for Antigravity, whose `agy mcp add` rewrites the whole file and can drop other servers' settings; only the Ask LLM entries change. Start a new session (or restart Cursor and Claude Desktop) to load the change.
+Claude Code, Grok Build and Gemini CLI are changed through their own `mcp` commands. Setup edits the plain JSON file directly for Cursor, Claude Desktop, OpenCode, and Antigravity. It changes only the Ask LLM entries and does not use `agy mcp add`, which can drop other servers' settings. For OpenCode JSONC, setup prints the entry to add manually. Start a new session (or restart Cursor and Claude Desktop) to load the change.
 
 ## Removing old entries by hand
 
