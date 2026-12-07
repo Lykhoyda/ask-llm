@@ -1,10 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { contentHash, pendingPath } from "../../scripts/lib/debounce-state.mjs";
+import { inflightLockPath } from "../../scripts/lib/state.mjs";
 import { readFileScope } from "../../scripts/lib/pair-file-scope.mjs";
 import { parseFrontmatter } from "../../scripts/lib/frontmatter.mts";
 import { clearSession, readRegisteredMarkers } from "../../scripts/lib/session-registry.mjs";
@@ -660,6 +660,15 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
     fs.writeFileSync(path.join(dir, ".codex-pair/context.md"), content);
     grantedProjects.add(dir);
     writePairGrantFixture(`${tempDir}-pi`, ...grantedProjects);
+  }
+
+  // Name the lock through the hook's own helper: it hashes the canonical path, and
+  // macOS spells os.tmpdir() through the /var -> /private/var symlink.
+  function holdInflightLock(filePath: string, pid = "999999") {
+    const lockPath = inflightLockPath(tempDir, filePath);
+    fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+    fs.writeFileSync(lockPath, pid);
+    return lockPath;
   }
 
   it("exits 0 on malformed JSON (must not throw)", () => {
@@ -1580,15 +1589,14 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
     // silently dropped like the pre-fix skip paths.
     setupMarker(tempDir, "---\ndebounceMs: 0\n---\n# ctx");
     const stateDir = path.join(tempDir, ".codex-pair/state");
-    fs.mkdirSync(path.join(stateDir, "inflight"), { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
     fs.writeFileSync(
       path.join(stateDir, "paused"),
       JSON.stringify({ v: 1, kind: "failures", reason: "r", at: "2026-06-14T13:23:04.000Z" }),
     );
     const filePath = path.join(tempDir, "src.ts");
     fs.writeFileSync(filePath, "export const x = 1;");
-    const lockName = createHash("sha256").update(filePath).digest("hex").slice(0, 16);
-    fs.writeFileSync(path.join(stateDir, "inflight", lockName), "99999");
+    const lockPath = holdInflightLock(filePath, "99999");
     const payload = JSON.stringify({
       tool_name: "Edit",
       tool_input: { file_path: filePath },
@@ -1606,6 +1614,7 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
     const hookOutput = JSON.parse(stdoutLines[0]);
     expect(hookOutput.systemMessage).toMatch(/auto-resumed/);
     expect(hookOutput.hookSpecificOutput?.additionalContext).toMatch(/auto-resumed/);
+    expect(fs.readFileSync(lockPath, "utf-8")).toBe("99999");
   });
 
   it("fresh failures auto-pause still skips (no premature resume)", () => {
@@ -2460,14 +2469,8 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
     setupMarker(tempDir);
     const filePath = path.join(tempDir, "src.ts");
     fs.writeFileSync(filePath, "export const x = 1;");
-    // Pre-create the inflight lock with a fresh mtime so the hook sees it as
-    // in-flight. The hash slice matches the helper: sha256(filePath).slice(0,16).
-    const crypto = require("node:crypto") as typeof import("node:crypto");
-    const lockHash = crypto.createHash("sha256").update(filePath).digest("hex").slice(0, 16);
-    const inflightDir = path.join(tempDir, ".codex-pair/state", "inflight");
-    fs.mkdirSync(inflightDir, { recursive: true });
-    const lockPath = path.join(inflightDir, lockHash);
-    fs.writeFileSync(lockPath, "999999"); // fake PID
+    // A fresh mtime makes the hook see the lock as in-flight.
+    const lockPath = holdInflightLock(filePath);
     const payload = JSON.stringify({
       tool_name: "Edit",
       tool_input: { file_path: filePath },
@@ -2486,20 +2489,9 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
     const coalesced = lines.find((l) => l.verdict === "skipped" && /coalesced/.test(l.reason ?? ""));
     expect(coalesced).toBeTruthy();
     expect(coalesced.reason).toMatch(/in-flight/);
-    // Lock still exists — the coalesced hook MUST NOT release another hook's lock.
-    expect(fs.existsSync(lockPath)).toBe(true);
+    // The coalesced hook must not release or reclaim another hook's lock.
+    expect(fs.readFileSync(lockPath, "utf-8")).toBe("999999");
   });
-
-  function holdInflightLock(filePath: string) {
-    const lockPath = path.join(
-      tempDir,
-      ".codex-pair/state/inflight",
-      createHash("sha256").update(filePath).digest("hex").slice(0, 16),
-    );
-    fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-    fs.writeFileSync(lockPath, "999999");
-    return lockPath;
-  }
 
   const readLog = () =>
     fs
@@ -2554,12 +2546,7 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
     fs.writeFileSync(filePath, "export const x = 1;");
     // Pre-create an inflight lock with mtime far in the past so it counts
     // as stale regardless of which TTL the hook chose.
-    const crypto = require("node:crypto") as typeof import("node:crypto");
-    const lockHash = crypto.createHash("sha256").update(filePath).digest("hex").slice(0, 16);
-    const inflightDir = path.join(tempDir, ".codex-pair/state", "inflight");
-    fs.mkdirSync(inflightDir, { recursive: true });
-    const lockPath = path.join(inflightDir, lockHash);
-    fs.writeFileSync(lockPath, "999998");
+    const lockPath = holdInflightLock(filePath, "999998");
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
     fs.utimesSync(lockPath, twoHoursAgo, twoHoursAgo);
     const payload = JSON.stringify({
