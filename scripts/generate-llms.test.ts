@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
@@ -14,6 +23,8 @@ beforeEach(() => {
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(join("apps/docs", path), target);
   }
+  // Invoked through a symlink, as under macOS's default /var temp dir, so Linux CI covers it too.
+  symlinkSync(fixture, join(fixture, "linked"));
 });
 
 afterEach(() => rmSync(fixture, { recursive: true, force: true }));
@@ -42,7 +53,7 @@ it.each([
   ],
 ])("generates readable text for %s", (input, expected) => {
   writeFileSync(join(fixture, "apps/docs/start/install.md"), `# Fixture\n\n${input}\n`);
-  const result = spawnSync(process.execPath, [join(fixture, "scripts/generate-llms.ts")], { encoding: "utf8" });
+  const result = spawnSync(process.execPath, [join(fixture, "linked/scripts/generate-llms.ts")], { encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
   const output = readFileSync(join(fixture, "apps/docs/public/llms-full.txt"), "utf8");
   const page = output

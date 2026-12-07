@@ -3,7 +3,7 @@
 //
 // Run locally: node scripts/release-allowlist.ts [server.json ...]
 // With no arguments it checks the workspace publish set and packages/llm-mcp/server.json.
-import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -116,4 +116,6 @@ function main(): void {
   console.log("[release-allowlist] OK");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+// Node resolves symlinks in the entry point's import.meta.url but leaves argv[1] as typed, so a
+// path through a symlink (macOS /var -> /private/var) must be resolved too or main never runs.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

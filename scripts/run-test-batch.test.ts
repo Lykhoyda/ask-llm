@@ -1,4 +1,8 @@
-import type { SpawnSyncOptionsWithStringEncoding } from "node:child_process";
+import { type SpawnSyncOptionsWithStringEncoding, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { assignTestFiles, parseBatch, run, vitestCommand } from "./run-test-batch.ts";
 
@@ -57,5 +61,22 @@ describe("test batch assignment", () => {
     expect(() => parseBatch("0/5")).toThrow("between 1 and count");
     expect(() => parseBatch("6/5")).toThrow("between 1 and count");
     expect(() => parseBatch("2 of 5")).toThrow("format");
+  });
+});
+
+describe("test batch command line", () => {
+  it("runs when started through a symlinked path", () => {
+    // Started through a symlink, as under macOS's default /var temp dir, so Linux CI covers it too.
+    const directory = mkdtempSync(join(tmpdir(), "ask-llm-test-batch-link-"));
+    try {
+      symlinkSync(fileURLToPath(new URL("..", import.meta.url)), join(directory, "repo"));
+      const result = spawnSync(process.execPath, [join(directory, "repo/scripts/run-test-batch.ts"), "2 of 5"], {
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("batch must use the format <index>/<count>");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

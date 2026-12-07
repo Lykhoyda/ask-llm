@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -103,7 +103,9 @@ export function llmsFiles(): Record<string, string> {
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node resolves symlinks in the entry point's import.meta.url but leaves argv[1] as typed, so a
+// path through a symlink (macOS /var -> /private/var) must be resolved too or main never runs.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   for (const [path, contents] of Object.entries(llmsFiles())) writeFileSync(join(root, path), contents);
   console.log("Regenerated llms.txt and llms-full.txt from canonical documentation.");
 }
