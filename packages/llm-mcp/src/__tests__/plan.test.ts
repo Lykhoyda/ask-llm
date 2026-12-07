@@ -6,6 +6,7 @@ import type { DetectedHost } from "../hosts/detect.js";
 import { type HostId, hostSpecs } from "../hosts/registry.js";
 import { CODEX_TOOL_TIMEOUT_SEC } from "../hosts/registrars/codex.js";
 import { buildPlan, genericSnippet, type PlanEntry, resolveServerPath } from "../plan.js";
+import { shellWords } from "./_helpers.js";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "ask-llm-plan-")));
 const bin = join(root, "bin");
@@ -72,11 +73,10 @@ describe("buildPlan", () => {
     ["gemini", ["gemini", "mcp", "add", "--scope", "user", "ask-llm", SERVER]],
     ["pi", ["pi", "install", PACKAGE_ROOT]],
   ] as const)("registers %s through its own command with the exact argv", (id, argv) => {
-    expect(entry(detected(id))).toMatchObject({
-      id,
-      action: "register",
-      registration: { kind: "command", argv, command: argv.join(" ") },
-    });
+    const plan = entry(detected(id));
+    expect(plan).toMatchObject({ id, action: "register", registration: { kind: "command", argv } });
+    if (plan.registration.kind !== "command") throw new Error(`${id} has no command registration`);
+    expect(shellWords(plan.registration.command)).toEqual(argv);
   });
 
   it.each([
