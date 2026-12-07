@@ -1,0 +1,41 @@
+name: Release local QA
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  statuses: read
+
+jobs:
+  release-local-qa:
+    name: Verify local QA pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the release head's commit status
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { base, head } = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            // Changesets owns this same-repository branch; the PR title is editable.
+            if (base.ref !== 'main' || head.repo?.full_name !== base.repo.full_name || head.ref !== 'changeset-release/main') {
+              core.info('Not a Version Packages pull request; no local QA status needed.');
+              return;
+            }
+            // GitHub returns statuses newest first. Other contexts cannot attest to this run.
+            const pages = github.paginate.iterator(github.rest.repos.listCommitStatusesForRef, {
+              owner, repo, ref: head.sha, per_page: 100,
+            });
+            for await (const { data } of pages) {
+              const status = data.find(({ context }) => context.toLowerCase() === 'ask-llm/local-qa');
+              if (!status) continue;
+              if (status.state === 'success') {
+                core.info(`Full local QA passed on ${head.sha}.`);
+                return;
+              }
+              break;
+            }
+            core.setFailed(`No successful ask-llm/local-qa mark on ${head.sha}. Run full release QA locally, post its pass mark, and rerun this job.`);

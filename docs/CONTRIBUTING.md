@@ -60,7 +60,7 @@ Harness-facing changes use one explicit, local-only pre-PR gate:
 yarn prepr:harness
 ```
 
-It runs the immutable install, build, lint, full test suite, and deterministic real-adapter/fake-transport multi-harness matrix. The Husky `pre-push` hook runs only the fast deterministic matrix; it never spends quota. Optional live calls require explicit per-surface and exact-model authorization and are never required by CI. Results distinguish `PASS`, `FAIL`, `SKIP_UNAVAILABLE`, and `SKIP_NOT_AUTHORIZED`; missing optional tools never look green. See [Local harness smoke gate](HARNESS-SMOKE.md) for prerequisites, cost boundaries, cleanup, troubleshooting, and the PR evidence format.
+It runs the immutable install, build, lint, full test suite, and deterministic real-adapter/fake-transport multi-harness matrix. The Husky `pre-push` hook runs only the fast deterministic matrix; it never spends quota. Optional live calls require explicit per-surface and exact-model authorization. CI never makes live calls. Results distinguish `PASS`, `FAIL`, `SKIP_UNAVAILABLE`, and `SKIP_NOT_AUTHORIZED`; missing optional tools never look green. See [Local harness smoke gate](HARNESS-SMOKE.md) for prerequisites, cost boundaries, cleanup, troubleshooting, and the PR evidence format.
 
 ## Adding a new tool
 
@@ -110,7 +110,8 @@ Driven by [changesets/action](https://github.com/changesets/action) (ADR-076). T
 
 Before merging a Version Packages PR:
 
-- On the exact PR commit, build and run `yarn qa:live --full` locally with the intended subscriptions. It combines bounded live core calls and the deterministic host matrix. Keep the redacted summary with the PR and resolve any required failure or skip before release. See [Local QA stage](HARNESS-SMOKE.md#local-qa-stage).
+- On the exact PR commit, build and run `yarn qa:live --full --post-status` locally with the intended subscriptions. It combines bounded live core calls and the deterministic host matrix. Resolve any required failure or skip before release. See [Posting a release pass mark](HARNESS-SMOKE.md#posting-a-release-pass-mark).
+- Wait for `Verify local QA pass` to succeed. Approve the Actions run if GitHub requires approval for the bot PR, and rerun the job if it checked the head before the local mark arrived. The job never calls a model and requires no pass mark on other PRs.
 - Confirm both `@ask-llm/mcp` and `@ask-llm/plugin` already exist on npm; trusted publishing does not bootstrap a new package.
 - Confirm both packages have a trusted publisher for repository `Lykhoyda/ask-llm`, workflow `release.yml`, no environment, with direct `npm publish` allowed. Configuring only one can leave a partial release.
 

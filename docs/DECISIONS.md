@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-211: Require a local full QA pass on the Version Packages PR head
+
+**Status:** Accepted (2026-12-07).
+
+**Context:** A pasted QA summary does not stop a release PR from merging without a full pass. CI must never spend model tokens or access provider credentials.
+
+**Decision:** `yarn qa:live --post-status` selects the full profile and accepts only a clean checkout of the current same-repository Changesets release head. After a pass it uses the GitHub CLI to post the `ask-llm/local-qa` success status on that commit. The `Verify local QA pass` Actions job passes automatically for other PRs. For the Changesets branch it uses a read-only token and the latest status in that context for the PR head, not the merge commit. It never checks out code. Require the job from GitHub Actions on `main` after it has landed.
+
+**Consequences:** A new release head requires a new local full pass, and after posting a pass the maintainer reruns the verification job if it already ran. GitHub may also require approval to start Actions on a bot-opened PR. The status is an attestation from a maintainer with commit-status write access, not an uploaded transcript. The publishing workflow and provider funding controls do not change.
+
 ## ADR-210: Run subscription smoke locally, outside CI
 
 **Status:** Accepted (2026-12-06).
@@ -10,7 +20,7 @@
 
 Cursor CLI 2026.12.04 has no supported switch to skip plugin and MCP loading while using a signed-in catalog model. One observed startup took 40 seconds, and three attempts did not open a session within the former 95-second timeout. Match the shipped 600-second Cursor executor deadline in local QA, bound catalog discovery to 10 seconds, and place the MCP and process deadlines 7 and 25 seconds past the executor deadline. Keep other model attempts at 120 seconds. Cursor requires the existing scratch folder or a parent to be trusted; QA never grants trust (ADR-146).
 
-**Consequences:** No live models run in the pre-push hook or CI. Full demonstrates real subscription availability and deterministic host routing, not live model interpretation of host workflows. Non-Codex sign-in mode and billing remain unverified where the CLI does not establish them. The runner does not post a release status or install a schedule.
+**Consequences:** No live models run in the pre-push hook or CI. Full demonstrates real subscription availability and deterministic host routing, not live model interpretation of host workflows. Non-Codex sign-in mode and billing remain unverified where the CLI does not establish them. The original runner did not post a release status (added in ADR-211) or install a schedule.
 
 ## ADR-209: Discover the Codex account mode and catalog in an isolated doctor session
 

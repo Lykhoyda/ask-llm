@@ -6,7 +6,7 @@ Harness-facing changes must pass the local-only pre-PR gate:
 yarn prepr:harness
 ```
 
-This is the canonical command. It owns the immutable install, dependency-ordered build, lint, complete test suite, deterministic harness smoke, cleanup, and evidence format. Deterministic mode runs the real brainstorm, Cursor, Codex, Grok, and Pi adapters against private fake CLI transports; deleting a skill route or losing a real adapter option fails instead of accepting a manufactured marker. It never reads credentials, starts provider sessions, or calls a model. CI keeps its existing build/lint/test checks; live smoke is additive, local-only, and never required by CI.
+This is the canonical command. It owns the immutable install, dependency-ordered build, lint, complete test suite, deterministic harness smoke, cleanup, and evidence format. Deterministic mode runs the real brainstorm, Cursor, Codex, Grok, and Pi adapters against private fake CLI transports; deleting a skill route or losing a real adapter option fails instead of accepting a manufactured marker. It never reads credentials, starts provider sessions, or calls a model. CI keeps its existing build/lint/test checks and never runs live smoke. The release check only reads the pass mark from a local run.
 
 ## Result vocabulary
 
@@ -28,7 +28,15 @@ After `yarn build`, run `yarn qa:live` (or `yarn qa:live --core`) in a local che
 - Cursor needs the QA scratch folder or one of its parents to be already trusted in Cursor. The runner reports a workspace-trust failure if Cursor refuses the folder; it never passes `--trust` or changes the trust configuration.
 - `--with-antigravity` adds one separate included-quota attempt. It requires fresh terminal confirmation even with `--yes`. Follow the funding checks [below](#optional-antigravity-included-quota-smoke); the flags do not verify billing or guarantee read-only behavior. Gemini, xAI API and Ollama are not authorized by either profile.
 - A private state directory outside the checkout (`~/.ask-llm/qa-live` by default, or `QA_LIVE_STATE_DIR`) stores `models.json`, a six-hour same-profile/same-commit ledger, and redacted run JSON. Use exact catalog IDs in `models.json`; the first run seeds the shipped Codex, Grok and Antigravity defaults, an exact Claude ID instead of the `opus` alias, and a Cursor catalog ID. `--force` bypasses the six-hour ledger, not the prompt, CI guard, or an active run lock. If a hard kill leaves `.running`, verify no QA process remains before removing that empty directory.
-- CI markers cause exit 2 before discovery; the workflow linter rejects live smoke entry points. Copy only the final `Local QA` and `Legs` summary lines into the PR. The record keeps selected pins, outcomes and safe failure summaries per leg, CI state, stripped key names and sign-in modes. The runner does not retain raw child diagnostics, credential values, prompts, model output or sessions.
+- CI markers cause exit 2 before discovery; the workflow linter rejects live smoke entry points. Share only the final `Local QA` and `Legs` summary lines. The record keeps selected pins, outcomes and safe failure summaries per leg, CI state, stripped key names and sign-in modes. The runner does not retain raw child diagnostics, credential values, prompts, model output or sessions.
+
+### Posting a release pass mark
+
+1. Check out the current Version Packages PR head in a clean checkout, then run `yarn install --immutable` and `yarn build` there. Use the GitHub CLI with access to write commit statuses on this repository. GitHub authentication is separate from the provider sign-ins and is not passed to them.
+2. Run `yarn qa:live --full --post-status` locally (`--post-status` also selects full by itself). Add `--with-antigravity` only after verifying the funding controls below and confirming the fresh terminal prompt. The command checks the release branch head before model calls and again before posting. It writes `ask-llm/local-qa: success` only after a fresh full pass, and never uploads the local evidence. A failed, cancelled, or interrupted run does not post a pass or revoke an earlier pass on the same commit.
+3. On the Version Packages PR, approve the Actions run if GitHub requires it for a bot-opened PR. If `Verify local QA pass` ran before the mark was posted, rerun that job. It reads only the PR head's newest `ask-llm/local-qa` status. Any new head needs a new full pass; a result on an earlier commit does not count.
+
+If posting reports an unconfirmed outcome, inspect the statuses on that exact head before deciding whether to rerun QA. The runner does not retry the write.
 
 ### Weekly local core on macOS
 
