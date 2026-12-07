@@ -4,7 +4,7 @@
 // MCP definition that does not start the pinned server directly, and a skill corpus that disagrees
 // with its manifests.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -174,7 +174,9 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node resolves symlinks in the entry point's import.meta.url but leaves argv[1] as typed, so a
+// path through a symlink (macOS /var -> /private/var) must be resolved too or main never runs.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((err) => {
     console.error(`sync-plugin-manifests: ${err.message}`);
     process.exit(1);

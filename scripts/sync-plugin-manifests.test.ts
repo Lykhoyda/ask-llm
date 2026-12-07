@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -162,7 +162,9 @@ describe("plugin MCP definition pins", () => {
     ]) {
       cpSync(join(ROOT, path), join(root, path), { recursive: true });
     }
-    const script = join(root, "scripts/sync-plugin-manifests.ts");
+    // Invoked through a symlink, as under macOS's default /var temp dir, so Linux CI covers it too.
+    symlinkSync(root, join(root, "linked"));
+    const script = join(root, "linked/scripts/sync-plugin-manifests.ts");
     const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
     edit(root, "packages/llm-mcp/package.json", (text) =>
       text.replace(`"version": "${version}"`, '"version": "99.0.0"'),
