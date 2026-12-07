@@ -22,10 +22,14 @@ interface GrokCliEnvelope {
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
+    /** Grok Build's documented cache-hit count; `input_tokens` excludes it. */
+    cache_read_input_tokens?: number;
     cached_tokens?: number;
     reasoning_tokens?: number;
     total_tokens?: number;
   };
+  /** Grok Build names the models it used only as these keys; the result has no top-level model. */
+  modelUsage?: Record<string, unknown>;
 }
 
 export interface GrokCliExecutorOptions {
@@ -101,6 +105,21 @@ function responseText(envelope: GrokCliEnvelope): string {
   const nested = typeof envelope.message === "object" ? envelope.message.content : undefined;
   const value = envelope.text ?? envelope.response ?? envelope.result ?? envelope.content ?? nested ?? envelope.message;
   return typeof value === "string" ? value.trimEnd() : "";
+}
+
+// Several keys mean more than one model answered (Grok Build also keys finished subagents here). The requested
+// model then wins when Grok Build used it under that exact name; otherwise naming one key would be a guess.
+function reportedModelOf(envelope: GrokCliEnvelope, requested: string): string | undefined {
+  const usage = envelope.modelUsage;
+  const models =
+    usage && typeof usage === "object" && !Array.isArray(usage)
+      ? Object.keys(usage)
+          .map((key) => key.trim())
+          .filter(Boolean)
+      : [];
+  if (models.length === 1) return models[0];
+  if (models.includes(requested)) return requested;
+  return envelope.model?.trim() || undefined;
 }
 
 function classifyCliError(error: unknown, model: string, promptFile = false): Error {
@@ -274,14 +293,14 @@ export async function executeGrokCLI(options: GrokCliExecutorOptions): Promise<G
   const content = responseText(envelope);
   if (!content) throw new Error("Grok CLI returned no final response. No fallback was attempted.");
   options.onProgress?.(content.slice(-150));
-  const reportedModel = envelope.model?.trim() || undefined;
+  const reportedModel = reportedModelOf(envelope, model);
   const actualModel = reportedModel ?? model;
   const usage: UsageStats = {
     provider: "grok",
     model: actualModel,
     inputTokens: envelope.usage?.input_tokens,
     outputTokens: envelope.usage?.output_tokens,
-    cachedTokens: envelope.usage?.cached_tokens,
+    cachedTokens: envelope.usage?.cache_read_input_tokens ?? envelope.usage?.cached_tokens,
     thinkingTokens: envelope.usage?.reasoning_tokens,
     durationMs: Date.now() - startedAt,
     fellBack: false,

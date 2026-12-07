@@ -22,7 +22,8 @@ const HELP_WITHOUT_PROMPT_FILE =
 const HELP_WITH_PROMPT_FILE = `${HELP_WITHOUT_PROMPT_FILE} --prompt-file <PATH>  Read the prompt from a file`;
 
 // Grok Build 1.0.70's headless docs (`--output-format json`): one object carrying the answer under `text`,
-// with no top-level model field. A {response} fixture hid that this executor never read `text`.
+// with no top-level model field; the model used is a `modelUsage` key and cache hits are
+// `usage.cache_read_input_tokens`. A {response} fixture hid that this executor never read `text`.
 const GROK_BUILD_JSON_RESULT = {
   text: "CLI review",
   stopReason: "end_turn",
@@ -82,20 +83,60 @@ describe("Grok CLI harness", () => {
   });
 
   // A completed Grok Build answer was reported as "no final response" because `text` went unread.
-  it("returns the answer and usage from Grok Build's documented json result", async () => {
+  // The model Grok Build used and its cache hits were read from fields the documented result never has
+  // (top-level `model`, `usage.cached_tokens`), so the requested alias was reported and cache hits were dropped.
+  it("returns the answer, the model used, and usage from Grok Build's documented json result", async () => {
     executeCommandMock.mockResolvedValueOnce(JSON.stringify({ ...GROK_BUILD_JSON_RESULT, text: "OK" }));
     const result = await executeGrokCLI({ prompt: "Reply with exactly: OK", model: "grok-build" });
     expect(result.response.startsWith("OK")).toBe(true);
+    expect(result.response).toContain("41,000 cached");
     expect(result).toMatchObject({
-      model: "grok-build",
-      reportedModel: undefined,
+      model: "grok-4.6",
+      reportedModel: "grok-4.6",
       harness: "grok-cli",
-      usage: { provider: "grok", inputTokens: 7210, outputTokens: 1893, thinkingTokens: 412, fellBack: false },
+      usage: {
+        provider: "grok",
+        model: "grok-4.6",
+        inputTokens: 7210,
+        outputTokens: 1893,
+        cachedTokens: 41000,
+        thinkingTokens: 412,
+        fellBack: false,
+      },
     });
   });
 
+  it("reports the requested model when Grok Build used it beside another model", async () => {
+    executeCommandMock.mockResolvedValueOnce(
+      JSON.stringify({
+        ...GROK_BUILD_JSON_RESULT,
+        modelUsage: {
+          "grok-4.7-build-fast": { inputTokens: 900, outputTokens: 40, cacheReadInputTokens: 0, modelCalls: 1 },
+          "grok-4.7": { inputTokens: 6310, outputTokens: 1853, cacheReadInputTokens: 41000, modelCalls: 1 },
+        },
+      }),
+    );
+    const result = await executeGrokCLI({ prompt: "review", model: "grok-4.7" });
+    expect(result).toMatchObject({ model: "grok-4.7", reportedModel: "grok-4.7" });
+  });
+
+  it("names no reported model when several models answered and none is the requested one", async () => {
+    executeCommandMock.mockResolvedValueOnce(
+      JSON.stringify({
+        ...GROK_BUILD_JSON_RESULT,
+        modelUsage: {
+          "grok-4.7-build-fast": { inputTokens: 900, outputTokens: 40, cacheReadInputTokens: 0, modelCalls: 1 },
+          "grok-4.7": { inputTokens: 6310, outputTokens: 1853, cacheReadInputTokens: 41000, modelCalls: 1 },
+        },
+      }),
+    );
+    const result = await executeGrokCLI({ prompt: "review", model: "grok-4.6" });
+    expect(result).toMatchObject({ model: "grok-4.6", reportedModel: undefined, usage: { model: "grok-4.6" } });
+  });
+
   it("returns the CLI-reported model when the result names one", async () => {
-    executeCommandMock.mockResolvedValueOnce(JSON.stringify({ ...GROK_BUILD_JSON_RESULT, model: "grok-4.7" }));
+    const { modelUsage: _omitted, ...withoutModelUsage } = GROK_BUILD_JSON_RESULT;
+    executeCommandMock.mockResolvedValueOnce(JSON.stringify({ ...withoutModelUsage, model: "grok-4.7" }));
     const result = await executeGrokCLI({ prompt: "review", model: "grok-build" });
     expect(result).toMatchObject({ model: "grok-4.7", reportedModel: "grok-4.7", usage: { model: "grok-4.7" } });
     expect(result.response).toContain("CLI review");
