@@ -258,11 +258,41 @@ describe("host discovery commands", () => {
     });
   });
 
+  // The preview's command lines are for pasting into a POSIX shell, and the server path is this checkout's, which
+  // may contain spaces. A real shell, not the quoting code under test, decides which words a line runs.
+  function shellWords(stdout: string, prefix: string): string[] {
+    const line = stdout
+      .split("\n")
+      .map((text) => text.trim())
+      .find((text) => text.startsWith(prefix));
+    expect(line, `no preview line starts with ${prefix}`).toBeDefined();
+    const words = spawnSync("/bin/sh", ["-c", `printf '%s\\n' ${line}`], { encoding: "utf8" });
+    expect(words.status).toBe(0);
+    return words.stdout.split("\n").slice(0, -1);
+  }
+
   it("prints the exact commands in the text preview", () => {
     const result = ask("setup", "--dry-run");
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain(`gemini mcp add --scope user ask-llm ${server}`);
-    expect(result.stdout).toContain(`claude mcp add --scope user ask-llm -- ${server}`);
+    expect(shellWords(result.stdout, "gemini mcp add ")).toEqual([
+      "gemini",
+      "mcp",
+      "add",
+      "--scope",
+      "user",
+      "ask-llm",
+      server,
+    ]);
+    expect(shellWords(result.stdout, "claude mcp add ")).toEqual([
+      "claude",
+      "mcp",
+      "add",
+      "--scope",
+      "user",
+      "ask-llm",
+      "--",
+      server,
+    ]);
     expect(result.stdout).toContain(
       `replace mcpServers.ask-llm in ${join(home, ".cursor/mcp.json")} with ${JSON.stringify({ command: server, args: [] })}`,
     );
