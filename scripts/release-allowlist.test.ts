@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -113,7 +113,11 @@ describe("release allowlist", () => {
 
 describe("release allowlist call sites", () => {
   function run(script: string, ...args: string[]) {
-    return spawnSync(process.execPath, [join(ROOT, "scripts", script), ...args], {
+    // Invoked through a symlink, as under macOS's default /var temp dir, so Linux CI covers it too.
+    const linked = join(mkdtempSync(join(tmpdir(), "ask-llm-release-allowlist-link-")), "repo");
+    scratch.push(dirname(linked));
+    symlinkSync(ROOT, linked);
+    return spawnSync(process.execPath, [join(linked, "scripts", script), ...args], {
       cwd: ROOT,
       encoding: "utf8",
       env: { ...process.env, MCP_PUBLISHER_PATH: "/nonexistent/mcp-publisher" },

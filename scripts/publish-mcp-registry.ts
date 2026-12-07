@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -529,7 +530,9 @@ async function main(): Promise<void> {
   if (result.failures.length > 0) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node resolves symlinks in the entry point's import.meta.url but leaves argv[1] as typed, so a
+// path through a symlink (macOS /var -> /private/var) must be resolved too or main never runs.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((error) => {
     console.error(`MCP Registry publication failed before planning: ${error.stack ?? error.message}`);
     process.exitCode = 1;

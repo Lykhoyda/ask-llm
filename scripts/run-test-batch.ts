@@ -1,4 +1,5 @@
 import { type SpawnSyncOptionsWithStringEncoding, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,6 +98,8 @@ export function main(argv: string[] = process.argv.slice(2)): void {
   run(vitestCommand(files));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node resolves symlinks in the entry point's import.meta.url but leaves argv[1] as typed, so a
+// path through a symlink (macOS /var -> /private/var) must be resolved too or main never runs.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main();
 }

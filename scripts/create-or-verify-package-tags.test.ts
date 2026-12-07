@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "vitest";
@@ -557,4 +557,18 @@ test("selects only the canonical package for release tags after the bridge freez
     discoverPublicPackages(join(import.meta.dirname, "..")).map((pkg) => pkg.name),
     ["@ask-llm/mcp"],
   );
+});
+
+test("the command line runs when started through a symlinked path", () => {
+  // Started through a symlink, as under macOS's default /var temp dir, so Linux CI covers it too.
+  const directory = mkdtempSync(join(tmpdir(), "ask-llm-package-tags-link-"));
+  scratchDirectories.push(directory);
+  symlinkSync(join(import.meta.dirname, ".."), join(directory, "repo"));
+  const result = spawnSync(
+    process.execPath,
+    [join(directory, "repo/scripts/create-or-verify-package-tags.ts"), "--not-an-option"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, "Unknown argument: --not-an-option\n");
 });

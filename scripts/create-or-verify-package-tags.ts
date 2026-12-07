@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -371,7 +371,9 @@ export function parseArguments(argv: string[]): ParsedArguments {
   return options;
 }
 
-const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null;
+// Node resolves symlinks in the entry point's import.meta.url but leaves argv[1] as typed, so a
+// path through a symlink (macOS /var -> /private/var) must be resolved too or main never runs.
+const invokedPath = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : null;
 if (invokedPath === import.meta.url) {
   try {
     createOrVerifyPackageTags(parseArguments(process.argv.slice(2)));
