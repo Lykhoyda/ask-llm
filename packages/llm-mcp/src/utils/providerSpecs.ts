@@ -10,7 +10,9 @@ interface VersionSupportResult {
   remediation?: string;
 }
 
-export async function buildProviderSpecs({ includeCodexLoginMode = false } = {}): Promise<ProviderSpec[]> {
+export async function buildProviderSpecs({ includeCodexLoginMode = false, subscriptionOnly = false } = {}): Promise<
+  ProviderSpec[]
+> {
   const specs: ProviderSpec[] = [];
   for (const [key, config] of Object.entries(PROVIDERS)) {
     if (!isProviderEligible(config)) continue;
@@ -90,8 +92,9 @@ export async function buildProviderSpecs({ includeCodexLoginMode = false } = {})
       assessVersion,
       enrich,
       localStates: async (ctx) => {
-        const local = await localProviderStates(key, { ...ctx, includeCodexLoginMode });
-        if (!config.appServerProbeFn || !ctx.cliPath || !local.cliLogin) return local;
+        const local = await localProviderStates(key, { ...ctx, includeCodexLoginMode, subscriptionOnly });
+        // Scoped QA uses the direct login-status result and never starts the optional catalog session.
+        if (subscriptionOnly || !config.appServerProbeFn || !ctx.cliPath || !local.cliLogin) return local;
         try {
           const mod = (await loadProviderModule(config.executorModule)) as Record<string, unknown>;
           const probe = mod[config.appServerProbeFn] as typeof probeCodexAppServer | undefined;

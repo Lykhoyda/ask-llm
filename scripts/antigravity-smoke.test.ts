@@ -106,7 +106,10 @@ if (argv[0] === "--version") {
   }
 
   it("calls the pinned model once through MCP with a sandbox despite ASK_ANTIGRAVITY_SANDBOX=0 and cleans up", async () => {
-    const { report, exitCode, records } = await smoke();
+    const { report, exitCode, records } = await smoke({
+      FAKE_STDOUT: JSON.stringify({ ...SUCCESS, usage: { input_tokens: 429, output_tokens: 1 } }),
+      FAKE_STDERR: "rate limit telemetry unavailable\n",
+    });
     expect(exitCode).toBe(0);
     expect(report).toMatchObject({ status: "PASS", model: "gemini-4-neon", effort: "medium", agyVersion: "1.5.9" });
     expect(report.reason).toContain("Funding user-attested. Served model identity unverified.");

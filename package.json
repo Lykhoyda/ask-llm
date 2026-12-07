@@ -14,6 +14,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "smoke:harness": "node scripts/harness-smoke.ts --dry-run",
+    "qa:live": "node scripts/qa-live.ts",
     "prepr:harness": "bash scripts/pre-pr-harness-smoke.sh",
     "docs:dev": "yarn workspace docs run dev",
     "docs:build": "yarn workspace docs run build",

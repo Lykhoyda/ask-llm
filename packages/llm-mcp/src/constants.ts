@@ -1,3 +1,5 @@
+export const LOCAL_QA_PROMPT = "Do not use any tools. Reply with exactly: OK";
+
 export interface ProviderConfig {
   name: string;
   command: string;

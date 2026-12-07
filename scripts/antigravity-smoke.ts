@@ -14,6 +14,7 @@ import {
 import { createScopedAskLlmServer } from "../packages/llm-mcp/dist/index.js";
 import { askResponseSchema, executeCommand, resolveSpawnCommand } from "../packages/shared/dist/index.js";
 import { hasFallbackDisclosure, runCommand } from "./harness-smoke-lib.ts";
+import { isQuotaFailure } from "./qa-live-state.ts";
 
 const AUTHORIZATION = "mcp:antigravity-included";
 const PROMPT = "Reply with exactly OK. Do not use tools.";
@@ -211,7 +212,7 @@ async function callAntigravity(
         onStderr?.(chunk);
       },
       undefined,
-      Math.min(timeout ?? MODEL_TIMEOUT_MS, MODEL_TIMEOUT_MS),
+      Math.min(timeout ?? MODEL_TIMEOUT_MS, process.env.ASK_LLM_QA_ANTIGRAVITY === "1" ? 120_000 : MODEL_TIMEOUT_MS),
       logging,
       AbortSignal.any(signals),
       { cwd: scratch, env: process.env, killProcessGroup: true },
@@ -270,10 +271,14 @@ async function callAntigravity(
     if (unexpectedInvocation) return result("FAIL", "Unexpected agy command or arguments");
     if (conflictingRoute) return result("SKIP_NOT_AUTHORIZED", "Conflicting route or overage signal");
     if (probed && !supported) return result("SKIP_UNAVAILABLE", "agy version unavailable or unsupported");
-    if (!observation?.stdout) return result("FAIL", "agy model attempt failed or produced no output");
-    if (!isCompleteAnswer(observation)) return result("FAIL", "agy did not report a complete, clean OK response");
+    const failed = (reason: string) => {
+      const diagnostics = `${observation?.stderr ?? ""}\n${reply.isError ? JSON.stringify(reply.content) : ""}`;
+      return result("FAIL", isQuotaFailure(diagnostics) ? "quota" : reason);
+    };
+    if (!observation?.stdout) return failed("agy model attempt failed or produced no output");
+    if (!isCompleteAnswer(observation)) return failed("agy did not report a complete, clean OK response");
     const response = askResponseSchema.safeParse(reply.structuredContent);
-    if (reply.isError || !response.success) return result("FAIL", "Unified MCP result failed");
+    if (reply.isError || !response.success) return failed("Unified MCP result failed");
     if (
       response.data.response !== "OK" ||
       response.data.provider !== "antigravity" ||
