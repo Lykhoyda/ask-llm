@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-212: Freeze the plugin bridge
+
+**Status:** Accepted (2026-12-07).
+
+**Context:** `@ask-llm/mcp` owns the host assets and `ask-llm setup` handles migration or gives manual guidance (ADR-179, ADR-185). The separately published `@ask-llm/plugin` only forwards to canonical exports. Updating it with each canonical release creates a second publish and tag without delivering a separate implementation.
+
+**Decision:** Make the bridge private, remove its publish configuration, and exclude it from Changesets versioning so the workspace remains a fixture for the last npm release. Only `@ask-llm/mcp` stays on the npm release allowlist and in package-tag discovery; the MCP Registry entry is unchanged. The canonical package carries the `pi-package` gallery keyword. Pi CI installs the packed canonical package first and tests the frozen bridge separately against the same packed build. Canonical export checks use the bridge's imports as the source of the required entry points.
+
+**Consequences:** Existing bridge installs stay available and can load newer canonical 1.x versions within the published dependency range. A future major version outside that range requires manual migration. Setup still leaves all Pi npm registrations unchanged. After the freeze merges and a canonical-only release has run, the bridge can be marked deprecated on npm using the unchanged ADR-179 command in the contributor checklist. That manual step is not part of the freeze. No package is unpublished by this decision and no publisher settings change.
+
 ## ADR-211: Require a local full QA pass on the Version Packages PR head
 
 **Status:** Accepted (2026-12-07).
@@ -101,11 +111,13 @@ Cursor CLI 2026.12.04 has no supported switch to skip plugin and MCP loading whi
 
 **Status:** Accepted (2026-11-24). Records the outcome of ADR-179's deprecation step (S8) for the split packages and replaces its plan for them. `@ask-llm/plugin` keeps ADR-179's pending deprecation.
 
-**Context:** On 2026-11-23 and 2026-11-24 the maintainer retired the published split names. They unpublished `@ask-llm/codex-mcp`, `@ask-llm/claude-mcp`, `@ask-llm/grok-mcp`, `@ask-llm/ollama-mcp` and `@ask-llm/antigravity-mcp`, plus the earlier names `ask-llm-mcp`, `ask-gemini-mcp`, `ask-codex-mcp`, `ask-ollama-mcp`, `ask-antigravity-mcp` and `@anton-lykhoyda/ask-claude-mcp`, from npm. npm refused to unpublish `@ask-llm/gemini-mcp`, so every version of it is deprecated with "Replaced by @ask-llm/mcp ... Migration guide: https://lykhoyda.github.io/ask-llm/reference/migration.html". Every version of the MCP Registry servers `io.github.Lykhoyda/ask-gemini`, `ask-codex`, `ask-claude`, `ask-grok`, `ask-antigravity` and `ask-ollama` has status `deleted`. `@ask-llm/mcp` 1.8.0, `@ask-llm/plugin` 0.20.10 and `io.github.Lykhoyda/ask-llm` remain. `@ask-llm/mcp` 0.12 and earlier, and `@ask-llm/plugin` 0.19 and earlier, depended on the removed packages and no longer install. The split workspaces were already private (ADR-179's S2). They still carried `publishConfig` and Registry `server.json` files with stale versions, so one edit could have published a retired name again.
+**Context:** On 2026-11-23 and 2026-11-24 the maintainer retired the published split names. They unpublished `@ask-llm/codex-mcp`, `@ask-llm/claude-mcp`, `@ask-llm/grok-mcp`, `@ask-llm/ollama-mcp` and `@ask-llm/antigravity-mcp`, plus the earlier names `ask-llm-mcp`, `ask-gemini-mcp`, `ask-codex-mcp`, `ask-ollama-mcp`, `ask-antigravity-mcp` and `@anton-lykhoyda/ask-claude-mcp`, from npm. `@ask-llm/gemini-mcp` was initially deprecated because npm refused to unpublish it; npm no longer serves it after its December 4, 2026 unpublish. Every version of the MCP Registry servers `io.github.Lykhoyda/ask-gemini`, `ask-codex`, `ask-claude`, `ask-grok`, `ask-antigravity` and `ask-ollama` has status `deleted`. `@ask-llm/mcp` 1.8.0, `@ask-llm/plugin` 0.20.10 and `io.github.Lykhoyda/ask-llm` remain. `@ask-llm/mcp` 0.12 and earlier, and `@ask-llm/plugin` 0.19 and earlier, depended on the removed packages and no longer install. The split workspaces were already private (ADR-179's S2). They still carried `publishConfig` and Registry `server.json` files with stale versions, so one edit could have published a retired name again.
 
 **Decision:** A release publishes only the npm packages `@ask-llm/mcp` and `@ask-llm/plugin`, and only the Registry server `io.github.Lykhoyda/ask-llm`. `scripts/release-allowlist.ts` holds both lists and pure checks. It fails when a non-private workspace, which is what `changeset publish` publishes, has a name outside the npm list. It also fails when a Registry manifest names another server or another npm package. Three call sites run the guard: a `release.yml` step before `changesets/action`, `yarn changeset:publish` before `changeset publish`, and `scripts/publish-mcp-registry.ts` before it validates or publishes. The six split workspaces stay as private build inputs bundled into `@ask-llm/mcp` (ADR-119). They keep `private: true`, so npm refuses to publish them. They lose `publishConfig` and their `server.json` files. Their READMEs say they are retired.
 
 **Consequences:** Re-publishing a retired name now needs a reviewed change to the allowlist, not just a dropped `private` flag or an extra manifest path. `scripts/release-allowlist.test.ts` covers each retired npm name and Registry server, including a failing CLI run on `io.github.Lykhoyda/ask-gemini`. Users install only `@ask-llm/mcp`; the docs, skills and agents no longer suggest a split package. A host entry that still runs `npx -y` with a removed package fails to start, and `ask-llm setup` replaces it (ADR-185). The deprecation commands in ADR-179 remain as a historical record. The release checklist keeps only the pending `@ask-llm/plugin` command.
+
+**Follow-up (ADR-212):** The npm allowlist now excludes the frozen `@ask-llm/plugin` bridge; the Registry allowlist is unchanged.
 
 ## ADR-201: Point Cursor at the plugin folder with a root marketplace manifest
 
@@ -371,7 +383,9 @@ npm deprecate @ask-llm/plugin "Now part of @ask-llm/mcp. Install it with npm ins
 
 Afterwards `npm view <package> deprecated` prints the message for each of the seven, and `npm view @ask-llm/mcp deprecated` prints nothing. Retiring the split packages' MCP Registry records stays separately approved publication work.
 
-**Follow-up (2026-11-24, ADR-202):** These commands are now a historical record for the six split packages. Five of them, and the earlier package names, were unpublished from npm instead. Only `@ask-llm/gemini-mcp` was deprecated, because npm refused to unpublish it. Its notice also points to the migration page. Every version of their MCP Registry records is deleted. The split workspaces stay private, and a release allowlist stops them being published again. The `@ask-llm/plugin` command is still pending, and the release checklist now carries only that command.
+**Follow-up (2026-11-24, ADR-202):** These commands are now a historical record for the six split packages. Five of them, and the earlier package names, were unpublished from npm instead. At that point `@ask-llm/gemini-mcp` was deprecated with a notice pointing to the migration page. Every version of their MCP Registry records is deleted. The split workspaces stay private, and a release allowlist stops them being published again. The `@ask-llm/plugin` command is still pending, and the release checklist now carries only that command.
+
+**Follow-up (ADR-212):** `@ask-llm/gemini-mcp` was also unpublished on December 4, 2026. The bridge is frozen at its last npm release. Run the unchanged deprecation command only after the freeze merges and a canonical-only release has run.
 
 ## ADR-178: Antigravity adopts live agy 1.2.12 evidence (fallback model, AGY_ERROR, quota)
 

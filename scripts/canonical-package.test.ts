@@ -11,7 +11,7 @@ interface PackedArchive {
   files: { path: string }[];
 }
 
-it("packs the server, command entrypoints, and complete host resources into the canonical tarball", () => {
+it("packs the server, command entrypoints, host resources, and Pi discovery metadata in the canonical tarball", () => {
   const temp = mkdtempSync(join(tmpdir(), "ask-llm-canonical-pack-"));
   try {
     const pack = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", temp], {
@@ -54,6 +54,9 @@ it("packs the server, command entrypoints, and complete host resources into the 
     const pkg = JSON.parse(manifest.stdout);
     expect(pkg.bin).toMatchObject({ "ask-llm": "dist/ask-llm.js", "ask-llm-mcp": "dist/cli.js", mcp: "dist/cli.js" });
     expect(Object.keys(pkg.dependencies).filter((name) => name.startsWith("@ask-llm/"))).toEqual([]);
+    expect(pkg.keywords, "Pi gallery discovery (ADR-212)").toEqual(
+      expect.arrayContaining(["pi-package", "pi-coding-agent"]),
+    );
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

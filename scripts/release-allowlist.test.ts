@@ -6,8 +6,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
-  ALLOWED_NPM_PACKAGES,
-  ALLOWED_REGISTRY_SERVERS,
   npmPublishViolations,
   publishableWorkspaces,
   registryManifestViolations,
@@ -41,16 +39,15 @@ function serverJson(root: string, name: string, identifier: string): string {
   return path;
 }
 
-const canonical = {
-  "packages/llm-mcp": { name: "@ask-llm/mcp" },
-  "packages/claude-plugin": { name: "@ask-llm/plugin" },
-};
+function workspaceManifest(dir: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(ROOT, dir, "package.json"), "utf8"));
+}
+
+const canonical = { "packages/llm-mcp": workspaceManifest("packages/llm-mcp") };
 
 describe("release allowlist", () => {
-  it("allows exactly @ask-llm/mcp, @ask-llm/plugin and io.github.Lykhoyda/ask-llm", () => {
-    expect([...ALLOWED_NPM_PACKAGES].sort()).toEqual(["@ask-llm/mcp", "@ask-llm/plugin"]);
-    expect(ALLOWED_REGISTRY_SERVERS).toEqual(["io.github.Lykhoyda/ask-llm"]);
-    expect(npmPublishViolations(["@ask-llm/mcp", "@ask-llm/plugin"])).toEqual([]);
+  it("allows the canonical npm package and Registry server (ADR-202, ADR-212)", () => {
+    expect(npmPublishViolations(["@ask-llm/mcp"])).toEqual([]);
     expect(registryManifestViolations({ name: "io.github.Lykhoyda/ask-llm", packages: [] })).toEqual([]);
   });
 
@@ -84,36 +81,32 @@ describe("release allowlist", () => {
   it("treats only non-private workspaces as the npm publish set", () => {
     const root = fixture({
       ...canonical,
-      "packages/gemini-mcp": { name: "@ask-llm/gemini-mcp", private: true },
-      "packages/shared": { name: "@ask-llm/shared", private: true },
+      "packages/gemini-mcp": workspaceManifest("packages/gemini-mcp"),
+      "packages/shared": workspaceManifest("packages/shared"),
     });
-    expect(publishableWorkspaces(root)).toEqual([
-      { dir: "packages/claude-plugin", name: "@ask-llm/plugin" },
-      { dir: "packages/llm-mcp", name: "@ask-llm/mcp" },
-    ]);
+    expect(publishableWorkspaces(root)).toEqual([{ dir: "packages/llm-mcp", name: "@ask-llm/mcp" }]);
     expect(releaseAllowlistViolations(root, [serverJson(root, "io.github.Lykhoyda/ask-llm", "@ask-llm/mcp")])).toEqual(
       [],
     );
   });
 
-  it("fails when a retired split package loses private: true", () => {
-    const root = fixture({ ...canonical, "packages/gemini-mcp": { name: "@ask-llm/gemini-mcp" } });
+  it.each([
+    ["packages/gemini-mcp", "@ask-llm/gemini-mcp"],
+    ["packages/claude-plugin", "@ask-llm/plugin"],
+  ])("rejects %s if made public again (ADR-202, ADR-212)", (dir, name) => {
+    const root = fixture({ ...canonical, [dir]: { ...workspaceManifest(dir), private: false } });
     expect(releaseAllowlistViolations(root, [])).toEqual([
-      'packages/gemini-mcp: npm package "@ask-llm/gemini-mcp" is not in the release allowlist',
+      `${dir}: npm package "${name}" is not in the release allowlist`,
     ]);
   });
 
-  it("holds for this repository: only the canonical packages are publishable and every split workspace is private", () => {
-    expect(
-      publishableWorkspaces(ROOT)
-        .map(({ name }) => name)
-        .sort(),
-    ).toEqual(["@ask-llm/mcp", "@ask-llm/plugin"]);
+  it("keeps the retired workspaces private and without publishConfig (ADR-202, ADR-212)", () => {
+    expect(publishableWorkspaces(ROOT).map(({ name }) => name)).toEqual(["@ask-llm/mcp"]);
     expect(releaseAllowlistViolations(ROOT, ["packages/llm-mcp/server.json"])).toEqual([]);
-    for (const provider of SPLIT_PACKAGES) {
-      const manifest = JSON.parse(readFileSync(join(ROOT, `packages/${provider}-mcp/package.json`), "utf8"));
-      expect(manifest.private, provider).toBe(true);
-      expect(manifest.publishConfig, provider).toBeUndefined();
+    for (const dir of [...SPLIT_PACKAGES.map((provider) => `packages/${provider}-mcp`), "packages/claude-plugin"]) {
+      const manifest = workspaceManifest(dir);
+      expect(manifest.private, dir).toBe(true);
+      expect(manifest.publishConfig, dir).toBeUndefined();
     }
   });
 });

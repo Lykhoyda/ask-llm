@@ -31,8 +31,12 @@ interface WorkflowJob {
 describe("Pi host support workflow contract", () => {
   const piJob = parsedWorkflow.jobs["pi-package-smoke"];
   const lifecycleStep = piJob.steps?.find(
-    (step: { name?: string }) => step.name === "Clean Pi install, discovery, update, remove, and temporary evaluation",
+    (step) => step.name === "Clean Pi install, discovery, update, remove, and temporary evaluation",
   );
+  const bridgeStep = piJob.steps?.find(
+    (step) => step.name === "Load the frozen bridge against the current package in Pi RPC",
+  );
+  const installStep = piJob.steps?.find((step) => step.name === "Install the pinned Pi host");
 
   it("keeps the published floor and current compile SDK as exact non-fail-fast smoke cells", () => {
     expect(piJob.strategy).toEqual({
@@ -43,11 +47,15 @@ describe("Pi host support workflow contract", () => {
     expect(pluginManifest.devDependencies["@earendil-works/pi-coding-agent"]).toBe("^0.84.2");
   });
 
-  it("isolates every Pi package smoke cell", () => {
-    expect(lifecycleStep?.env?.HOME).toContain(piVersion);
-    expect(lifecycleStep?.env?.PI_CODING_AGENT_DIR).toContain(piVersion);
-    expect(lifecycleStep?.env?.PI_PROJECT).toContain(piVersion);
-    expect(lifecycleStep?.env?.PI_VERSION).toBe(piVersion);
+  it("isolates the canonical and frozen bridge installs in every Pi smoke cell (ADR-212)", () => {
+    expect(installStep?.env?.PI_VERSION).toBe(piVersion);
+    for (const key of ["HOME", "PI_CODING_AGENT_DIR", "PI_PROJECT"]) {
+      const canonical = lifecycleStep?.env?.[key];
+      const bridge = bridgeStep?.env?.[key];
+      expect(canonical, `canonical ${key}`).toContain(piVersion);
+      expect(bridge, `bridge ${key}`).toContain(piVersion);
+      expect(bridge, key).not.toBe(canonical);
+    }
   });
 });
 
