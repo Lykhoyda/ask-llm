@@ -3,13 +3,14 @@ import { cursorModelFamily, listCursorModels } from "@ask-llm/mcp/cursor";
 import { createAskLlmServer } from "../packages/llm-mcp/dist/index.js";
 import { LOCAL_QA_PROMPT } from "../packages/llm-mcp/src/constants.ts";
 import { askResponseSchema, EXECUTION, formatUsageStats, resolveSpawnCommand } from "../packages/shared/dist/index.js";
-import { isQuotaFailure } from "./qa-live-state.ts";
+import { CURSOR_QA_DEADLINES, isQuotaFailure } from "./qa-live-state.ts";
 
-// Leave time after catalog and MCP for startup, executor cancellation and close before the parent's 120 s kill.
-const cursorDeadlines = { catalogMs: 10_000, executorMs: 95_000, callMs: 102_000 };
 const cursorTimeout = (detail: string) => /\bCommand timed out after\b/i.test(detail);
 
-export async function smokeCursor(model: string, deadlines = cursorDeadlines): Promise<string> {
+export async function smokeCursor(
+  model: string,
+  deadlines: Pick<typeof CURSOR_QA_DEADLINES, "catalogMs" | "executorMs" | "callMs"> = CURSOR_QA_DEADLINES,
+): Promise<string> {
   const provider = cursorModelFamily(model);
   if (!provider) return "model-not-authorized";
   if (!resolveSpawnCommand("agent", process.env)) return "unavailable";

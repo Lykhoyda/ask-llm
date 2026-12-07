@@ -12,6 +12,7 @@ import {
   CALL_CAP,
   callBudget,
   ciMarker,
+  CURSOR_QA_DEADLINES,
   isOutside,
   isQuotaFailure,
   localChildEnvironment,
@@ -369,7 +370,7 @@ async function runDoctor(
   });
 }
 
-async function runCursor(model: string, temp: string, child: typeof runCommand): Promise<Result> {
+export async function runCursor(model: string, temp: string, child: typeof runCommand): Promise<Result> {
   return scratch(temp, async (cwd) => {
     const call = await child(
       process.execPath,
@@ -380,9 +381,14 @@ async function runCursor(model: string, temp: string, child: typeof runCommand):
         new URL("qa-live-cursor.ts", import.meta.url).href,
         model,
       ],
-      { cwd, timeoutMs: TIMEOUT_MS },
+      { cwd, timeoutMs: CURSOR_QA_DEADLINES.processMs },
     );
-    if (call.timedOut) return result("cursor", RESULTS.FAIL, "Cursor smoke exceeded the 120-second process limit");
+    if (call.timedOut)
+      return result(
+        "cursor",
+        RESULTS.FAIL,
+        `Cursor smoke exceeded the ${CURSOR_QA_DEADLINES.processMs / 1000}-second process limit`,
+      );
     if (call.exitCode === 0 && (await readdir(cwd)).length === 0) {
       switch (call.stdout.trim()) {
         case "ok":

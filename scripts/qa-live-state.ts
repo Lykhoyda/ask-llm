@@ -2,9 +2,19 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { EXECUTION } from "../packages/shared/src/constants.ts";
 
 export const CALL_CAP = 40;
 export const COOLDOWN_MS = 6 * 60 * 60 * 1000;
+
+const cursorExecutorMs = EXECUTION.DEFAULT_CURSOR_TIMEOUT_MS;
+// Leave room for catalog discovery and cancellation before the process-group kill.
+export const CURSOR_QA_DEADLINES = {
+  catalogMs: 10_000,
+  executorMs: cursorExecutorMs,
+  callMs: cursorExecutorMs + 7_000,
+  processMs: cursorExecutorMs + 25_000,
+};
 
 const CI_MARKERS = [
   "CI",

@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PROVIDERS } from "../packages/llm-mcp/src/constants.ts";
+import { EXECUTION } from "../packages/shared/src/constants.ts";
 import { runCommand } from "./harness-smoke-lib.ts";
 import { callBudget, KEY_VARIABLES, withReservation } from "./qa-live-state.ts";
+import { runCursor } from "./qa-live.ts";
 
 const entry = fileURLToPath(new URL("qa-live.ts", import.meta.url));
 const fixture = new URL("fixtures/qa-live-provider.ts", import.meta.url);
@@ -17,6 +19,7 @@ interface Invocation {
   tool: string;
   args: string[];
   envNames: string[];
+  cursorTimeoutMs?: string;
 }
 interface Evidence {
   ci: boolean;
@@ -51,6 +54,8 @@ describe("local QA entry point", () => {
       ),
     );
     await writeFile(join(temp, "dispatch.jsonl"), "");
+    // Login-shell PATH discovery must not escape to a host provider instead of the disposable executable.
+    await writeFile(join(temp, ".zshrc"), 'export PATH="$HOME/bin:/usr/bin:/bin"\n');
   });
 
   afterEach(async () => rm(temp, { recursive: true, force: true }));
@@ -128,6 +133,9 @@ describe("local QA entry point", () => {
       expect(output.stdout).toContain("- Local QA (core) — PASS");
       const calls = await invocations();
       expect(modelCalls(calls).map(({ tool }) => tool)).toEqual(["codex", "claude", "grok", "agent"]);
+      expect(modelCalls(calls).find(({ tool }) => tool === "agent")?.cursorTimeoutMs).toBe(
+        String(EXECUTION.DEFAULT_CURSOR_TIMEOUT_MS),
+      );
       expect(output.stdout).toContain("PASS cursor: ask-cursor-agent verified OK");
       expect(calls.filter(({ tool }) => excluded.includes(tool))).toEqual([]);
       for (const call of calls) {
@@ -189,6 +197,21 @@ describe("local QA entry point", () => {
     expect(output.stdout + output.stderr).not.toContain("docker.sock");
     expect(output.stdout + output.stderr).not.toContain("I could not complete the request.");
     expect(modelCalls(await invocations()).map(({ tool }) => tool)).toEqual(["codex", "claude", "grok", "agent"]);
+  });
+
+  // ADR-210: the outer deadline leaves room for catalog discovery and teardown.
+  it("sets the Cursor process deadline beyond the other QA legs", async () => {
+    const processMs = EXECUTION.DEFAULT_CURSOR_TIMEOUT_MS + 25_000;
+    const requested: (number | undefined)[] = [];
+    const result = await runCursor("gpt-6.2-sol-high", temp, async (_command, _args, options) => {
+      requested.push(options?.timeoutMs);
+      return { stdout: "", stderr: "", exitCode: -1, timedOut: true };
+    });
+    expect(requested).toEqual([processMs]);
+    expect(result).toMatchObject({
+      status: "FAIL",
+      reason: `Cursor smoke exceeded the ${processMs / 1000}-second process limit`,
+    });
   });
 
   it("reports a Cursor workspace trust failure without trusting the folder", { timeout: 20_000 }, async () => {

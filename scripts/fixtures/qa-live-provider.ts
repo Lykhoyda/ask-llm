@@ -6,7 +6,10 @@ const args = process.argv.slice(2);
 const home = process.env.HOME ?? "";
 const model = args[args.indexOf("--model") + 1];
 const exactReply = args.some((arg) => arg.includes("Reply with exactly: OK.")) ? "OK." : "OK";
-appendFileSync(join(home, "dispatch.jsonl"), `${JSON.stringify({ tool, args, envNames: Object.keys(process.env) })}\n`);
+appendFileSync(
+  join(home, "dispatch.jsonl"),
+  `${JSON.stringify({ tool, args, envNames: Object.keys(process.env), cursorTimeoutMs: process.env.ASK_CURSOR_TIMEOUT_MS })}\n`,
+);
 if (args[0] === "--version") console.log(`${tool} 1.5.18`);
 else if (tool === "codex" && args.join(" ") === "login status") {
   console.log(existsSync(join(home, "use-api-key")) ? "API key configured - ***" : "Logged in using ChatGPT");
@@ -37,7 +40,7 @@ else if (tool === "grok" && args.includes("-p")) {
   if (existsSync(join(home, "grok-sandbox-error"))) {
     console.error(`sandbox failed: cannot connect to Docker socket ${join(home, "docker.sock")}`);
     process.exitCode = 1;
-  } else console.log(JSON.stringify({ response: exactReply, model }));
+  } else console.log(JSON.stringify({ text: exactReply, stopReason: "end_turn" }));
 } else if (tool === "agent" && args[0] === "--list-models") {
   if (existsSync(join(home, "cursor-catalog-hang"))) setInterval(() => {}, 1_000);
   else console.log("gpt-6.2-sol-high - GPT 6.2 Sol (High)");

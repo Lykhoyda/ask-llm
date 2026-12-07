@@ -8,6 +8,8 @@
 
 **Decision:** Add `yarn qa:live`. Core scopes the existing live doctor to one Codex, Claude or Grok leg at a time and adds one ask-mode attempt through the shipped `ask-cursor-agent` tool. Full adds only the deterministic host matrix. Keep Antigravity separately confirmed per run and keep Gemini, xAI API and Ollama unauthorized. Reject CI before discovery and forbid live entry points in workflow lint. Use a reduced child environment, force Grok Build and require Codex's ChatGPT login signal. Ask before spending unless explicitly acknowledged, cap the plan, and reserve each profile/commit for six hours. Write redacted evidence in a private local directory.
 
+Cursor CLI 2026.12.04 has no supported switch to skip plugin and MCP loading while using a signed-in catalog model. One observed startup took 40 seconds, and three attempts did not open a session within the former 95-second timeout. Match the shipped 600-second Cursor executor deadline in local QA, bound catalog discovery to 10 seconds, and place the MCP and process deadlines 7 and 25 seconds past the executor deadline. Keep other model attempts at 120 seconds. Cursor requires the existing scratch folder or a parent to be trusted; QA never grants trust (ADR-146).
+
 **Consequences:** No live models run in the pre-push hook or CI. Full demonstrates real subscription availability and deterministic host routing, not live model interpretation of host workflows. Non-Codex sign-in mode and billing remain unverified where the CLI does not establish them. The runner does not post a release status or install a schedule.
 
 ## ADR-209: Discover the Codex account mode and catalog in an isolated doctor session
