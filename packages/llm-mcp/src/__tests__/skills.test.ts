@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DetectedHost } from "../hosts/detect.js";
 import { type HostId, hostSpecs } from "../hosts/registry.js";
 import { installSkills, planSkills, portableSkills, SKILLS_CLI_VERSION } from "../skills.js";
+import { shellWords } from "./_helpers.js";
 import { installFakeNpx } from "./_hostFakes.js";
 
 const PACKAGE_ROOT = join(__dirname, "..", "..");
@@ -148,7 +149,11 @@ describe("installSkills through the pinned skills CLI", () => {
     expect(results.map(({ status }) => status)).toEqual(["failed", "failed"]);
     expect(results[0].detail).toContain("network error (exit 1)");
     expect(results[0].manual).toBe(plan.command);
-    expect(plan.command?.startsWith(`DISABLE_TELEMETRY=1 npx -y skills@1.7.0 add ${PACKAGE_ROOT} --skill `)).toBe(true);
+    expect(shellWords(plan.command ?? "")).toEqual(
+      ["DISABLE_TELEMETRY=1", "npx", "-y", "skills@1.7.0", "add", PACKAGE_ROOT, "--skill", ...NAMES, "-g", "-a"].concat(
+        ["codex", "grok", "-y"],
+      ),
+    );
   });
 
   it("fails with the manual command when the CLI rejects an agent id", async () => {

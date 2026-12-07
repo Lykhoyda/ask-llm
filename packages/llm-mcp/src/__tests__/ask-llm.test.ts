@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { PARITY_ROWS, parityRowsFor } from "../hosts/parity.js";
 import { parseDoctorToon } from "../toonDoctor.js";
+import { shellWords } from "./_helpers.js";
 
 const command = fileURLToPath(new URL("../../dist/ask-llm.js", import.meta.url));
 const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
@@ -258,23 +259,19 @@ describe("host discovery commands", () => {
     });
   });
 
-  // The preview's command lines are for pasting into a POSIX shell, and the server path is this checkout's, which
-  // may contain spaces. A real shell, not the quoting code under test, decides which words a line runs.
-  function shellWords(stdout: string, prefix: string): string[] {
+  function previewWords(stdout: string, prefix: string): string[] {
     const line = stdout
       .split("\n")
       .map((text) => text.trim())
       .find((text) => text.startsWith(prefix));
-    expect(line, `no preview line starts with ${prefix}`).toBeDefined();
-    const words = spawnSync("/bin/sh", ["-c", `printf '%s\\n' ${line}`], { encoding: "utf8" });
-    expect(words.status).toBe(0);
-    return words.stdout.split("\n").slice(0, -1);
+    if (line === undefined) throw new Error(`no preview line starts with ${prefix}`);
+    return shellWords(line);
   }
 
   it("prints the exact commands in the text preview", () => {
     const result = ask("setup", "--dry-run");
     expect(result.status).toBe(0);
-    expect(shellWords(result.stdout, "gemini mcp add ")).toEqual([
+    expect(previewWords(result.stdout, "gemini mcp add ")).toEqual([
       "gemini",
       "mcp",
       "add",
@@ -283,7 +280,7 @@ describe("host discovery commands", () => {
       "ask-llm",
       server,
     ]);
-    expect(shellWords(result.stdout, "claude mcp add ")).toEqual([
+    expect(previewWords(result.stdout, "claude mcp add ")).toEqual([
       "claude",
       "mcp",
       "add",

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,6 +6,14 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_ROOT = path.resolve(here, "..", "..");
 export const REPO_ROOT = path.resolve(PLUGIN_ROOT, "..", "..");
+
+// Printed commands are for pasting into a POSIX shell, and their paths are this checkout's, which may contain spaces.
+// A real shell, not the quoting code under test, decides which words a printed command line runs.
+export function shellWords(line: string): string[] {
+  const words = spawnSync("/bin/sh", ["-c", `printf '%s\\n' ${line}`], { encoding: "utf8" });
+  if (words.status !== 0) throw new Error(`/bin/sh could not split ${line}: ${words.stderr}`);
+  return words.stdout.split("\n").slice(0, -1);
+}
 
 export function writePairGrantFixture(config: string, ...projects: string[]): { PI_CODING_AGENT_DIR: string } {
   const dir = path.join(config, "ask-llm");
