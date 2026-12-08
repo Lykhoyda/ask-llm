@@ -81,6 +81,12 @@ Calls consume your existing provider plan's quota or follow that account's billi
 
 Agreement between models is not proof of correctness. Validate findings against the code, tests, and your requirements. See [data flow](https://lykhoyda.github.io/ask-llm/operation/data-flow) and [costs and fallbacks](https://lykhoyda.github.io/ask-llm/operation/costs).
 
+## Try it on Glama
+
+[![Lykhoyda/ask-llm MCP server](https://glama.ai/mcp/servers/Lykhoyda/ask-llm/badges/score.svg)](https://glama.ai/mcp/servers/Lykhoyda/ask-llm)
+
+Browse the server's tools and check its quality score on Glama.
+
 ## Migrating from @ask-llm/*
 
 Follow the [migration guide](https://lykhoyda.github.io/ask-llm/reference/migration.html) before retiring earlier registrations.
