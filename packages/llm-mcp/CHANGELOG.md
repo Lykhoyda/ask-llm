@@ -1,5 +1,15 @@
 # @ask-llm/mcp
 
+## 1.11.1
+
+### Patch Changes
+
+- [#496](https://github.com/Lykhoyda/ask-llm/pull/496) [`00b5d74`](https://github.com/Lykhoyda/ask-llm/commit/00b5d74f7bca427bc0247d1ad47c4d71c86c87af) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Restore Pi package gallery discovery for `@ask-llm/mcp`. Freeze new releases of the legacy `@ask-llm/plugin` bridge while preserving its compatibility with `@ask-llm/mcp` 1.x.
+
+- [#504](https://github.com/Lykhoyda/ask-llm/pull/504) [`598f341`](https://github.com/Lykhoyda/ask-llm/commit/598f3415e056b3dac918e2261d5b7019a007eacc) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Remove the fixture-only OpenCode setup notice after verifying MCP registration and tool discovery with OpenCode 1.19.6. Setup still prints a manual entry for JSONC.
+
+- [#502](https://github.com/Lykhoyda/ask-llm/pull/502) [`8e171e8`](https://github.com/Lykhoyda/ask-llm/commit/8e171e87ab2a5c4af93801b4fdd65cc43e228238) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Grok answers through the grok-cli harness now report the model Grok Build actually used (the key of its `modelUsage` breakdown) and its cache-hit tokens (`usage.cache_read_input_tokens`), instead of echoing the requested model and dropping cached tokens.
+
 ## 1.11.0
 
 ### Minor Changes
