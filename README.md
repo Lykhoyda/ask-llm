@@ -85,7 +85,7 @@ Agreement between models is not proof of correctness. Validate findings against 
 
 [![Lykhoyda/ask-llm MCP server](https://glama.ai/mcp/servers/Lykhoyda/ask-llm/badges/score.svg)](https://glama.ai/mcp/servers/Lykhoyda/ask-llm)
 
-Browse the server's tools and check its quality score on Glama.
+View the server's listing and quality score on Glama.
 
 ## Migrating from @ask-llm/*
 
