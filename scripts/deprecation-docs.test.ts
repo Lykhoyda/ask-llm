@@ -25,20 +25,14 @@ function section(text: string, start: string, end: RegExp): string {
   return stop === -1 ? rest : rest.slice(0, stop);
 }
 
-function deprecateCommands(text: string): Array<{ line: string; pkg: string; message: string }> {
-  return [...text.matchAll(/^npm deprecate (\S+) "([^"]+)"$/gm)].map(([line, pkg, message]) => ({
-    line,
-    pkg,
-    message,
-  }));
+function deprecateCommands(text: string): Array<{ pkg: string; message: string }> {
+  return [...text.matchAll(/^npm deprecate (\S+) "([^"]+)"$/gm)].map(([, pkg, message]) => ({ pkg, message }));
 }
 
 const adr = deprecateCommands(
   section(read("docs/DECISIONS.md"), "## ADR-179:", /^## ADR-/m).split("**Deprecation messages and commands")[1] ?? "",
 );
-const checklist = deprecateCommands(
-  section(read("docs/CONTRIBUTING.md"), "### Deprecating the plugin bridge", /^##+ /m),
-);
+const pluginRecord = section(read("docs/CONTRIBUTING.md"), "### Deprecating the plugin bridge", /^##+ /m);
 const retiredRecord = section(read("docs/CONTRIBUTING.md"), "### Retired split packages (historical)", /^##+ /m);
 
 function slug(heading: string): string {
@@ -68,10 +62,8 @@ describe("1.0 deprecation record", () => {
     expect(adr.map(({ pkg }) => pkg).sort()).toEqual(DEPRECATED);
   });
 
-  it("leaves only the pending plugin bridge command in the checklist, identical to the ADR", () => {
-    expect(checklist.map(({ line }) => line)).toEqual(
-      adr.filter(({ pkg }) => pkg === "@ask-llm/plugin").map(({ line }) => line),
-    );
+  it("leaves no rerunnable deprecate command in the historical plugin bridge record", () => {
+    expect(pluginRecord).not.toMatch(/\bnpm\s+deprecate\s+\S/);
   });
 
   it("leaves no rerunnable deprecate commands in the retired split package record", () => {
@@ -79,7 +71,7 @@ describe("1.0 deprecation record", () => {
   });
 
   it("never deprecates the canonical package", () => {
-    expect([...adr, ...checklist].map(({ pkg }) => pkg)).not.toContain("@ask-llm/mcp");
+    expect(adr.map(({ pkg }) => pkg)).not.toContain("@ask-llm/mcp");
   });
 
   it("points every deprecation message at a docs page that exists", () => {

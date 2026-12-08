@@ -133,18 +133,9 @@ The split workspaces stay in the repository as private build inputs bundled into
 
 ### Deprecating the plugin bridge
 
-This runs once, by hand, and never from `release.yml` (ADR-179, ADR-185, ADR-212). Nothing is unpublished, and `@ask-llm/mcp` is never deprecated or shimmed.
+**Historical record (December 8, 2026).** The maintainer deprecated `@ask-llm/plugin` on npm by hand, outside `release.yml`. The notice points to the [migration guide](https://lykhoyda.github.io/ask-llm/reference/migration.html) and matches the text recorded in [ADR-179](DECISIONS.md#adr-179-one-package-with-an-ask-llm-command-sets-itself-up-in-every-host).
 
-1. Confirm the migration page is live: `https://lykhoyda.github.io/ask-llm/reference/migration.html` must load.
-2. Confirm the `@ask-llm/mcp` release whose `ask-llm setup` migrates earlier installations is on npm (`npm view @ask-llm/mcp version`).
-3. Confirm the bridge freeze has merged and a release has run that publishes only `@ask-llm/mcp`.
-4. Run the command, adding `--otp=<code>` when npm asks for two-factor authentication:
-
-```bash
-npm deprecate @ask-llm/plugin "Now part of @ask-llm/mcp. Install it with npm install -g @ask-llm/mcp, then run ask-llm setup. Existing Pi npm installations remain unchanged with manual migration guidance. Migration guide: https://lykhoyda.github.io/ask-llm/reference/migration.html"
-```
-
-5. Verify: `npm view @ask-llm/plugin deprecated` prints the message, and `npm view @ask-llm/mcp deprecated` prints nothing.
+The bridge was not unpublished. Its frozen release remains available for existing Pi installations; `@ask-llm/mcp` stays maintained and is not deprecated. See [ADR-212](DECISIONS.md#adr-212-freeze-the-plugin-bridge) for the bridge freeze.
 
 ## Questions
 
