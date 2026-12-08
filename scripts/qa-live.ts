@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -402,8 +402,27 @@ async function runDoctor(
   });
 }
 
+const cursorWorkspacePolicy = JSON.stringify({ enabledPlugins: { "remember@claude-plugins-official": false } });
+
+async function cursorWorkspaceUnchanged(cwd: string): Promise<boolean> {
+  const entries = await readdir(cwd, { withFileTypes: true });
+  if (entries.length !== 1 || entries[0].name !== ".claude" || !entries[0].isDirectory()) return false;
+  const config = join(cwd, ".claude");
+  const files = await readdir(config, { withFileTypes: true });
+  return (
+    files.length === 1 &&
+    files[0].name === "settings.local.json" &&
+    files[0].isFile() &&
+    (await readFile(join(config, files[0].name), "utf8")) === cursorWorkspacePolicy
+  );
+}
+
 export async function runCursor(model: string, temp: string, child: typeof runCommand): Promise<Result> {
   return scratch(temp, async (cwd) => {
+    // Cursor imports Claude plugins; Remember can write session state even in ask mode.
+    const config = join(cwd, ".claude");
+    await mkdir(config, { mode: 0o700 });
+    await writeFile(join(config, "settings.local.json"), cursorWorkspacePolicy, { flag: "wx", mode: 0o600 });
     const call = await child(
       process.execPath,
       [
@@ -421,7 +440,8 @@ export async function runCursor(model: string, temp: string, child: typeof runCo
         RESULTS.FAIL,
         `Cursor smoke exceeded the ${CURSOR_QA_DEADLINES.processMs / 1000}-second process limit`,
       );
-    if (call.exitCode === 0 && (await readdir(cwd)).length === 0) {
+    if (call.exitCode === 0) {
+      if (!(await cursorWorkspaceUnchanged(cwd))) return result("cursor", RESULTS.FAIL, "Cursor QA workspace changed");
       switch (call.stdout.trim()) {
         case "ok":
           return result("cursor", RESULTS.PASS, "ask-cursor-agent verified OK");
