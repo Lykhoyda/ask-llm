@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-213: Build Glama releases from the published npm package
+
+**Status:** Accepted (2026-12-08).
+
+**Context:** A Glama release is separate from the npm, MCP Registry, and GitHub releases. Glama builds and tests the server using a build spec on its Dockerfile admin page.
+
+**Decision:** Use `node:24-slim` in the Glama build spec. Run `npm install --global --omit=dev "@ask-llm/mcp@<version>"`, substituting the exact version already published on npm. Start `ask-llm-mcp` over stdio with no arguments. Declare `XAI_API_KEY` as an optional secret and `OLLAMA_HOST` as optional; no build placeholders are needed. Keep maintainer metadata in the root `glama.json`, not the build spec.
+
+**Consequences:** After each `@ask-llm/mcp` npm release, update the version pin and choose **Build** in Glama. Only after the build test passes, choose **Make Release** and enter the same version as npm. The new Glama release replaces the previous one. This remains a manual step; no repository Dockerfile or CI job runs it. See [Glama’s release guide](https://glama.ai/blog/2026-03-15-how-to-make-a-release).
+
 ## ADR-212: Freeze the plugin bridge
 
 **Status:** Accepted (2026-12-07).
