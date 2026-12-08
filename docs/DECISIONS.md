@@ -18,7 +18,9 @@
 
 **Decision:** Make the bridge private, remove its publish configuration, and exclude it from Changesets versioning so the workspace remains a fixture for the last npm release. Only `@ask-llm/mcp` stays on the npm release allowlist and in package-tag discovery; the MCP Registry entry is unchanged. The canonical package carries the `pi-package` gallery keyword. Pi CI installs the packed canonical package first and tests the frozen bridge separately against the same packed build. Canonical export checks use the bridge's imports as the source of the required entry points.
 
-**Consequences:** Existing bridge installs stay available and can load newer canonical 1.x versions within the published dependency range. A future major version outside that range requires manual migration. Setup still leaves all Pi npm registrations unchanged. After the freeze merges and a canonical-only release has run, the bridge can be marked deprecated on npm using the unchanged ADR-179 command in the contributor checklist. That manual step is not part of the freeze. No package is unpublished by this decision and no publisher settings change.
+**Consequences:** Existing bridge installs stay available and can load newer canonical 1.x versions within the published dependency range. A future major version outside that range requires manual migration. Setup still leaves all Pi npm registrations unchanged. The freeze planned a separate manual npm deprecation using the ADR-179 notice after a canonical-only release. No package is unpublished by this decision and no publisher settings change.
+
+**Follow-up (2026-12-08):** The bridge was deprecated on npm with the ADR-179 migration notice. Its frozen release remains available, and `@ask-llm/mcp` is not deprecated.
 
 ## ADR-211: Require a local full QA pass on the Version Packages PR head
 
@@ -379,7 +381,7 @@ Manual steps and conflicts make setup exit 1. Entries that name no Ask LLM packa
 
 **Deprecation timing:** S2 publishes `@ask-llm/mcp` and the thin `@ask-llm/plugin` bridge without deprecating packages or retiring existing provider MCP Registry records. After the migration page is live, S8 may deprecate the six split provider packages and `@ask-llm/plugin` and retire their Registry records as separately approved publication work. `@ask-llm/mcp` remains canonical and is never deprecated.
 
-**Deprecation messages and commands (S8):** Every message points to the migration page, `apps/docs/reference/migration.md`, published at `https://lykhoyda.github.io/ask-llm/reference/migration.html`. The release owner runs these seven commands by hand, and only after that page is live and the `@ask-llm/mcp` release whose setup migrates earlier installations (ADR-185) is published. They are never automated in `release.yml`. Each one deprecates every published version of the package; nothing is unpublished, and `@ask-llm/mcp` is never deprecated or shimmed. The same commands are in the release checklist in `docs/CONTRIBUTING.md`; `scripts/deprecation-docs.test.ts` keeps the two copies identical and checks that each message URL resolves to a docs page.
+**Deprecation messages and commands (S8, historical):** Every message points to the migration page, `apps/docs/reference/migration.md`, published at `https://lykhoyda.github.io/ask-llm/reference/migration.html`. The plan called for the release owner to run these seven commands by hand after that page was live and the `@ask-llm/mcp` release whose setup migrates earlier installations (ADR-185) was published. It called for deprecating all versions of those seven packages without unpublishing anything, deprecating `@ask-llm/mcp`, or automating the commands in `release.yml`. Do not rerun these commands; see the follow-ups for what happened.
 
 ```bash
 npm deprecate @ask-llm/antigravity-mcp "Replaced by @ask-llm/mcp, which includes every provider. Install it with npm install -g @ask-llm/mcp, then run ask-llm setup. Migration guide: https://lykhoyda.github.io/ask-llm/reference/migration.html"
@@ -391,11 +393,13 @@ npm deprecate @ask-llm/ollama-mcp "Replaced by @ask-llm/mcp, which includes ever
 npm deprecate @ask-llm/plugin "Now part of @ask-llm/mcp. Install it with npm install -g @ask-llm/mcp, then run ask-llm setup. Existing Pi npm installations remain unchanged with manual migration guidance. Migration guide: https://lykhoyda.github.io/ask-llm/reference/migration.html"
 ```
 
-Afterwards `npm view <package> deprecated` prints the message for each of the seven, and `npm view @ask-llm/mcp deprecated` prints nothing. Retiring the split packages' MCP Registry records stays separately approved publication work.
+The planned verification was to read the notice for each deprecated package and confirm that `@ask-llm/mcp` had no notice. Retiring the split packages' MCP Registry records was a separate publication step.
 
-**Follow-up (2026-11-24, ADR-202):** These commands are now a historical record for the six split packages. Five of them, and the earlier package names, were unpublished from npm instead. At that point `@ask-llm/gemini-mcp` was deprecated with a notice pointing to the migration page. Every version of their MCP Registry records is deleted. The split workspaces stay private, and a release allowlist stops them being published again. The `@ask-llm/plugin` command is still pending, and the release checklist now carries only that command.
+**Follow-up (2026-11-24, ADR-202):** These commands are now a historical record for the six split packages. Five of them, and the earlier package names, were unpublished from npm instead. At that point `@ask-llm/gemini-mcp` was deprecated with a notice pointing to the migration page. Every version of their MCP Registry records is deleted. The split workspaces stay private, and a release allowlist stops them being published again. At that point the `@ask-llm/plugin` command was still pending and was the only command left in the release checklist.
 
-**Follow-up (ADR-212):** `@ask-llm/gemini-mcp` was also unpublished on December 4, 2026. The bridge is frozen at its last npm release. Run the unchanged deprecation command only after the freeze merges and a canonical-only release has run.
+**Follow-up (ADR-212):** `@ask-llm/gemini-mcp` was also unpublished on December 4, 2026. The bridge was frozen at its last npm release, with deprecation planned after a canonical-only release.
+
+**Follow-up (2026-12-08):** npm showed the ADR-179 notice for `@ask-llm/plugin` before `@ask-llm/mcp` 1.11.1 shipped. The bridge was not unpublished, and `@ask-llm/mcp` remains the only maintained npm package and is not deprecated.
 
 ## ADR-178: Antigravity adopts live agy 1.2.12 evidence (fallback model, AGY_ERROR, quota)
 
