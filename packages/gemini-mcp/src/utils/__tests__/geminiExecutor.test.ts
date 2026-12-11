@@ -10,7 +10,7 @@ const originalModelEnvironment = vi.hoisted(() => {
   return environment;
 });
 
-import { CLI, ERROR_MESSAGES, FACTORY_DEFAULT_MODEL, MODELS } from "../../constants.js";
+import { CLI, ERROR_MESSAGES, MODELS } from "../../constants.js";
 
 vi.mock("@ask-llm/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@ask-llm/shared")>();
@@ -270,10 +270,12 @@ describe("executeGeminiCLI quota fallback", () => {
     expect(ERROR_MESSAGES.QUOTA_EXCEEDED_SHORT).toContain(MODELS.FLASH);
   });
 
-  // #312 — 3.8 Flash is a quota fallback, not a Pro replacement; Gemini 4 Argon is the Pro default.
-  it("keeps the gemini-4-argon Pro factory default independent of the 3.8 Flash fallback", () => {
-    expect(FACTORY_DEFAULT_MODEL).toBe("gemini-4-argon");
-    expect(MODELS.PRO).toBe(FACTORY_DEFAULT_MODEL);
+  // Google's Argon retirement replaces the primary model, not the quota fallback.
+  it("submits Gemini 4 Carbon when the caller does not select a model", async () => {
+    await executeGeminiCLI({ prompt: "Explain why a stable sort preserves ties." });
+
+    const [, args] = mockExecuteCommand.mock.calls[0];
+    expect(args[args.indexOf(CLI.FLAGS.MODEL) + 1]).toBe("gemini-4-carbon");
   });
 
   it("honors Gemini model environment overrides in the primary call and quota retry", async () => {

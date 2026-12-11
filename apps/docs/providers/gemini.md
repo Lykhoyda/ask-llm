@@ -52,7 +52,7 @@ npm install -g @google/gemini-cli
 
 <FallbackChain provider="gemini" />
 
-- **Default:** `gemini-4-argon` (Gemini 4 Argon)
+- **Default:** `gemini-4-carbon` (Gemini 4 Carbon)
 - **Quota fallback:** `gemini-3.8-flash`, automatic on `RESOURCE_EXHAUSTED`
 - **Overrides:** `ASK_GEMINI_MODEL`, `ASK_GEMINI_FALLBACK_MODEL`, or the per-call `model` parameter
 
@@ -74,7 +74,7 @@ ASK_GEMINI_MODEL=gemini-3.5-flash-lite
 ASK_GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 ```
 
-Restart your host after changing the server environment. With neither override, the default remains `gemini-4-argon` and the quota fallback remains `gemini-3.8-flash`.
+Restart your host after changing the server environment. With neither override, the default remains `gemini-4-carbon` and the quota fallback remains `gemini-3.8-flash`.
 
 ## Key Features
 
