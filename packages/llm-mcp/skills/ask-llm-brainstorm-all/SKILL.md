@@ -13,11 +13,11 @@ Apply the brainstorm contract with all five external providers: Gemini, Codex, G
 
 ### Pi adapter
 
-Follow `/skill:ask-llm-brainstorm` semantics with `ask-multi` providers `gemini,codex,grok,ollama,antigravity`, after the current Pi host model has committed its independent view.
+Use the Pi adapter in [the brainstorm skill](../ask-llm-brainstorm/SKILL.md) with providers `gemini,codex,grok,ollama,antigravity`, including its `ask-multi` model option for Gemini.
 
 ### Other hosts adapter
 
-Codex, Cursor Agent, Antigravity, Grok Build, Gemini CLI and OpenCode get this skill from their skills folder, not from a plugin. Follow the ask-llm-brainstorm skill with the requested panel `gemini,codex,grok,ollama,antigravity`, after the current host model has committed its independent view. Apply the availability filtering, dispatch, and reporting steps in `../ask-llm-review/transport.md`.
+Codex, Cursor Agent, Antigravity, Grok Build, Gemini CLI and OpenCode get this skill from their skills folder, not from a plugin. Use the other-hosts adapter in [the brainstorm skill](../ask-llm-brainstorm/SKILL.md) with providers `gemini,codex,grok,ollama,antigravity`, including its separate pinned Gemini dispatch.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->
 ### Claude Code adapter

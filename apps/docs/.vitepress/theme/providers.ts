@@ -98,7 +98,7 @@ export const PROVIDER_DOCS: Record<ProviderId, ProviderDoc> = {
     pkg: "@ask-llm/mcp",
     serverName: "gemini",
     cliInstall: "npm install -g @google/gemini-cli",
-    defaultModel: "gemini-4-argon",
+    defaultModel: "gemini-4-neon",
     fallbackModel: "gemini-3.8-flash",
     status: "enterprise",
     tier: "supporting",

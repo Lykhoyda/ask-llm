@@ -27,7 +27,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     command: "gemini",
     executorModule: "@ask-llm/gemini-mcp/executor",
     executorFn: "executeGeminiCLI",
-    defaultModel: "gemini-4-argon",
+    defaultModel: "gemini-4-neon",
   },
   codex: {
     name: "Codex",
