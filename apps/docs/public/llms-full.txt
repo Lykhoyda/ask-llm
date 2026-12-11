@@ -220,6 +220,8 @@ Send a topic to an explicit multi-model panel, ground it with independent Claude
 
 **Default external providers:** `antigravity,codex` (avoids unnecessary Ollama calls). Antigravity follows the [execution gate](https://lykhoyda.github.io/ask-llm/providers/antigravity). Compatible bare provider lists remain supported. For predictable routing use `provider@harness:exact-model-id`; the preferred Grok path is Cursor Agent. A list is either all bare names or all routed specs—mixing them (for example `grok@cursor-agent:grok-4.7-high,antigravity`) is refused before any provider is called, with no rerouting or substitution; generalized mixed panels are deferred to a future ADR. Exact IDs come from the selected harness catalog (`agent --list-models`, `grok models`, or xAI `/v1/models`) and are never translated between catalogs.
 
+If you include `gemini`, the brainstorm workflow requests `gemini-4-carbon` rather than the general Gemini default. This also applies to `/brainstorm-all`.
+
 The Cursor `gpt-6.2-sol-high` example follows the `<codex-slug>-high` naming but is unverified; confirm the exact ID with `agent --list-models` before use.
 
 The architect panel invokes only the two listed Cursor participants: `provider: "grok"` with `model: "grok-4.7-high"`, and `provider: "codex"` with `model: "gpt-6.2-sol-high"`. It never calls Gemini or Cursor `Auto`. If registration, authentication, model availability, or route support fails for either participant, the result is **partial** and surviving insights are attributed only to the model that answered—never called two-model consensus. Claude's evidence can verify claims but cannot supply the missing vote.
@@ -760,7 +762,7 @@ Hosted CLI providers (Gemini, Codex, Claude, Antigravity) auto-select a sensible
 
 | Provider | Default | Fallback | Trigger |
 |---|---|---|---|
-| Gemini | `gemini-4-carbon` | `gemini-3.8-flash` | `RESOURCE_EXHAUSTED` quota error or "exhausted your capacity" pattern |
+| Gemini | `gemini-4-neon` | `gemini-3.8-flash` | `RESOURCE_EXHAUSTED` quota error or "exhausted your capacity" pattern |
 | Codex | `gpt-6.2-sol` | `gpt-6.1-terra` | Quota errors (`rate_limit_exceeded`, `429`, `insufficient_quota`) |
 | Claude | `opus` (Opus 5.5, `claude-opus-5-5`) | `sonnet` | Claude Code native fallback when Opus is overloaded or unavailable |
 | Grok | `grok-4.7` (`reasoning.effort=high`) | none | Every error is terminal; requested ID is sent unchanged |
@@ -1525,9 +1527,9 @@ curl http://localhost:11434/api/tags    # Ollama
 
 Provider quota exhausted
 
-**The executor handles this automatically**: Gemini falls back from `gemini-4-carbon` to `gemini-3.8-flash`, and Codex falls back from `gpt-6.2-sol` to `gpt-6.1-terra`. You'll see `usage.fellBack: true` in the structured response.
+**The executor handles this automatically**: Gemini falls back from `gemini-4-neon` to `gemini-3.8-flash`, and Codex falls back from `gpt-6.2-sol` to `gpt-6.1-terra`. You'll see `usage.fellBack: true` in the structured response.
 
-If both Pro and Flash (or both GPT-6.2 Sol and Terra) hit quota, the call fails with both errors surfaced. Wait for the quota window to reset, or:
+If both the default model and its fallback hit quota, the call fails with both errors surfaced. Wait for the quota window to reset, or:
 
 - Switch to a different provider for the meantime: `Use ask-llm with provider codex ...` instead of Gemini
 - Use Ollama locally: `Use ask-llm with provider ollama ...`

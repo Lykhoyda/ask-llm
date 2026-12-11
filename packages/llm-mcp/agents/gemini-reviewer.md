@@ -15,14 +15,14 @@ tools:
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Review only the supplied changes and context. Ask Gemini for concrete correctness, security, and regression concerns; validate every candidate against source; require file/line evidence and reproduction for behavior claims; omit style-only or speculative findings; report provider failures explicitly. Preserve the canonical `gemini-4-carbon` → `gemini-3.8-flash` quota fallback and disclose when fallback occurs.
+Review only the supplied changes and context. Ask Gemini for concrete correctness, security, and regression concerns; validate every candidate against source; require file/line evidence and reproduction for behavior claims; omit style-only or speculative findings; report provider failures explicitly. Pass `model: "gemini-4-neon"` unless the user names an exact model for this review. Preserve the canonical `gemini-3.8-flash` quota fallback and disclose when fallback occurs.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Transport
 
-Call `mcp__gemini__ask-gemini` when it is exposed. Otherwise call `mcp__ask-llm__ask-llm` (the server `ask-llm setup` registers) with `provider: "gemini"` and the same prompt; pass `model` only when the user named an exact model, and when the first tool's input schema has no `model` field, use `mcp__ask-llm__ask-llm` for that call instead of dropping the model. If neither tool is exposed, stop and tell the user to run `ask-llm setup`. Report which tool answered.
+Call the first tool whose input schema supports `model`: `mcp__gemini__ask-gemini` with `prompt` and `model`, then `mcp__ask-llm__ask-llm` with the same fields and `provider: "gemini"`. If neither supports the pin, report the review as unavailable and tell the user to update Ask LLM and run `ask-llm setup`. Report which tool answered.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->
 ## Claude Code adapter

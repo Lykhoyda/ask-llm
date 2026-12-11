@@ -6,7 +6,7 @@ description: Get a second opinion from Gemini on your current code changes. Anal
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Gather the relevant staged, unstaged, and untracked code changes; build a bounded context brief; request a Gemini review; verify each reported finding against source; and return only prioritized, source-supported findings. Preserve the canonical `gemini-4-carbon` → `gemini-3.8-flash` quota fallback, timeout, and explicit failure disclosure.
+Gather the relevant staged, unstaged, and untracked code changes; build a bounded context brief; request a Gemini review; verify each reported finding against source; and return only prioritized, source-supported findings. Pass `model: "gemini-4-neon"` unless the user names an exact model for this review. Keep the canonical `gemini-3.8-flash` quota fallback, timeout, and explicit failure disclosure.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
@@ -15,7 +15,7 @@ Never apply review fixes without asking the user first. If a provider or reviewe
 
 ### Pi adapter
 
-Call the native `ask-gemini` tool and apply the portable contract above.
+Call native `ask-gemini` with `prompt` and `model`. If it lacks `model`, use native `ask-llm` with `provider: "gemini"` and the same fields. If neither accepts the pin, report the review as unavailable rather than sending an unpinned request.
 
 ### Other hosts adapter
 
@@ -41,6 +41,6 @@ Review current code changes by delegating to the `gemini-reviewer` agent.
 
 2. If the diff is empty, inform the user there are no changes to review.
 
-3. Launch the `gemini-reviewer` agent with the diff content. The agent handles the Gemini prompt structure and output formatting.
+3. Launch the `gemini-reviewer` agent with the diff and the exact model if the user named one. Otherwise, the reviewer uses its Neon default.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:END -->

@@ -109,7 +109,7 @@ agent --plugin-dir ./packages/llm-mcp
 
 See [Pi host notes](https://lykhoyda.github.io/ask-llm/compatibility/pi) for installation, native tools, supported workflows, project trust and user-owned pairing consent.
 
-The plugin's `ask-gemini-run`, Gemini reviewer agent/skill, and Pi `ask-gemini` tool all delegate to the canonical Gemini executor: `gemini-4-carbon` remains primary and quota errors fall back to `gemini-3.8-flash` unless `ASK_GEMINI_FALLBACK_MODEL` overrides it.
+The `ask-gemini-run` CLI and the Pi `ask-gemini` tool use the canonical executor's `gemini-4-neon` default. The Gemini reviewer agent and skill request `gemini-4-neon` unless you name a different model. The canonical executor falls back to `gemini-3.8-flash` on quota errors unless `ASK_GEMINI_FALLBACK_MODEL` overrides it.
 
 ## Skills
 

@@ -60,7 +60,7 @@ Provider review skills follow the same pattern:
 
 ### `/gemini-review`
 
-Get a second opinion from Google Gemini on your current code changes.
+Get a second opinion on your current code changes from Gemini 4 Neon. Name an exact model to override it for one review.
 
 ```text
 /gemini-review

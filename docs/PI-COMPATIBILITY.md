@@ -9,7 +9,7 @@ Classifications: **host-neutral**, **thin host adapter**, **lifecycle integratio
 | Skill | Classification | Pi disposition |
 |---|---|---|
 | `ask-llm-antigravity-review` | Thin host adapter | Portable review contract runs inline through native `ask-antigravity`. |
-| `ask-llm-brainstorm` | Thin host adapter | `--frontier` lists Fable as unavailable and consults only Astra and Carbon through native `ask-llm`, so the panel is partial. Standard mode commits the current Pi host's independent view before deterministic `ask-multi`. Exact Grok + GPT-6 Sol mode instead calls `ask-cursor-agent` for only the two explicit provider/model pairs, treats the host view as non-voting evidence, excludes Gemini, and never upgrades a partial failure to consensus. |
+| `ask-llm-brainstorm` | Thin host adapter | `--frontier` lists Fable as unavailable and consults only Astra and Carbon through native `ask-llm`, so the panel is partial. Standard mode commits the current Pi host's independent view before deterministic `ask-multi`, with a `gemini-4-carbon` model pin when Gemini is selected. Exact Grok + GPT-6 Sol mode instead calls `ask-cursor-agent` for only the two explicit provider/model pairs, treats the host view as non-voting evidence, excludes Gemini, and never upgrades a partial failure to consensus. |
 | `ask-llm-brainstorm-all` | Thin host adapter | Same as `brainstorm`, with all five external providers. |
 | `ask-llm-codex-image` | Thin host adapter | Native `ask-codex-write` with explicit `sandbox: "workspace-write"`, followed by filesystem verification. |
 | `ask-llm-codex-pair` | Lifecycle integration + thin adapter | Pi commands manage reviewer consent. Successful `tool_result` edit/write events schedule an advisory Codex or Claude review. |
@@ -20,7 +20,7 @@ Classifications: **host-neutral**, **thin host adapter**, **lifecycle integratio
 | `ask-llm-codex-verify` | Thin host adapter | Portable claim-verification contract runs inline with focused `ask-codex` calls. |
 | `ask-llm-compare` | Thin host adapter | One `ask-multi` call guarantees bounded concurrent dispatch and stable result order. |
 | `ask-llm-fable-review` | Claude-only | Retained for Claude Code's independent Fable agent, but excluded from Pi discovery and advertising. No nested Pi session or Fable provider bridge is added. |
-| `ask-llm-gemini-review` | Thin host adapter | Portable review contract runs inline through native `ask-gemini`. |
+| `ask-llm-gemini-review` | Thin host adapter | Portable review contract requests `gemini-4-neon` through native `ask-gemini` by default, with an exact-model override. |
 | `ask-llm-grok-pair` | Claude/Cursor host adapter; refuses on Pi | Claude selects explicit Cursor/xAI/CLI Grok routes; Cursor avoids recursive Cursor invocation. The shared skills folder also exposes it to Pi, where it refuses until a dedicated consent/lifecycle adapter exists. |
 | `ask-llm-grok-review` | Thin host adapter | Portable review contract runs inline through native `ask-grok`; the explicit `xai-api`/`grok-cli` harness and exact model are disclosed, with no fallback. |
 | `ask-llm-multi-review` | Thin host adapter | One `ask-multi` dispatch followed by host-side source verification. |

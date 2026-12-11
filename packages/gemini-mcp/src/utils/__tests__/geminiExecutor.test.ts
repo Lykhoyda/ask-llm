@@ -271,11 +271,11 @@ describe("executeGeminiCLI quota fallback", () => {
   });
 
   // Google's Argon retirement replaces the primary model, not the quota fallback.
-  it("submits Gemini 4 Carbon when the caller does not select a model", async () => {
+  it("submits Gemini 4 Neon when the caller does not select a model", async () => {
     await executeGeminiCLI({ prompt: "Explain why a stable sort preserves ties." });
 
     const [, args] = mockExecuteCommand.mock.calls[0];
-    expect(args[args.indexOf(CLI.FLAGS.MODEL) + 1]).toBe("gemini-4-carbon");
+    expect(args[args.indexOf(CLI.FLAGS.MODEL) + 1]).toBe("gemini-4-neon");
   });
 
   it("honors Gemini model environment overrides in the primary call and quota retry", async () => {
