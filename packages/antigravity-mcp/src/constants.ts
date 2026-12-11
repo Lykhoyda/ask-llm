@@ -99,8 +99,8 @@ export const ANTIGRAVITY = {
   QUOTA_COMMAND_MIN_VERSION: MINIMUM_AGY_VERSION,
   // agy >=1.2.6 prints this stderr line on a failed headless turn and exits 3.
   STRUCTURED_ERROR_PREFIX: "AGY_ERROR:",
-  // Lowercased substrings; isRateLimitError() lowercases the message first.
-  RATE_LIMIT_SIGNALS: ["rate limit", "rate_limit", "resource_exhausted", "quota", "429", "too many requests"],
+  // Lowercased substrings; numeric HTTP status is matched separately so IDs cannot trigger quota recovery.
+  RATE_LIMIT_SIGNALS: ["rate limit", "rate_limit", "resource_exhausted", "quota", "too many requests"],
   // Keep model-selection signals disjoint from quota; "Available models:" is too generic.
   MODEL_UNAVAILABLE_SIGNALS: ["invalid model selection", "is not recognized as a known model"],
 } as const;

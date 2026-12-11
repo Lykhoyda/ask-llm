@@ -78,7 +78,8 @@ describe("fake agy", { timeout: 30_000 }, () => {
       `if [ "$1" = "--version" ]; then cat '${join(dir, "version.txt")}'; exit 0; fi`,
       `d='${join(dir, "primary")}'`,
       `for a; do case "$a" in ${MODELS.FALLBACK}) d='${join(dir, "fallback")}';; /quota) d='${join(dir, "quota")}';; esac; done`,
-      'printf "%s\\n" "$@" > "$d/argv.txt"',
+      `for a; do if [ "$a" = "--conversation" ]; then d='${join(dir, "resume")}'; fi; done`,
+      'printf "%s\\n" "$@" >> "$d/argv.txt"',
       'cat "$d/stderr.txt" >&2',
       'sleep "$(cat "$d/sleep.txt")"',
       'cat "$d/stdout.txt"',
@@ -86,12 +87,45 @@ describe("fake agy", { timeout: 30_000 }, () => {
     ].join("\n");
     writeFileSync(join(dir, "agy"), `${script}\n`);
     chmodSync(join(dir, "agy"), 0o755);
-    vi.stubEnv("ASK_LLM_PATH", `${dir}:${process.env.PATH ?? ""}`);
+    vi.stubEnv("ASK_LLM_PATH", `${dir}:/usr/bin:/bin`);
   });
 
   afterAll(() => {
     vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("retries an agy 1.5.20 unknown conversation once without the ID (ASK-79)", async () => {
+    const missingId = "a321429b-4be8-48ad-b9e7-d45e0281b647";
+    installFakeAgy({ stdout: envelope("fresh answer", PONG_USAGE), stderr: "" }, undefined, undefined, "1.5.20");
+    writeScenario("resume", {
+      stdout: "",
+      stderr: `${STARTUP_WARNINGS}\nconversation "${missingId}" not found\n`,
+      exit: 1,
+    });
+
+    const result = await executeAntigravityCLI({
+      prompt: "follow up",
+      sessionId: missingId,
+      model: "gemini-4-neon",
+      modelFromCall: true,
+      reasoningEffort: "medium",
+      includeDirs: ["pkg/a"],
+      readOnly: true,
+    });
+
+    expect(result).toMatchObject({
+      model: "gemini-4-neon",
+      sessionId: "f8e88b1f-6678-46ab-84df-c0beff2e1347",
+      response: "fresh answer\n\n[agy could not find the requested conversation and started a fresh conversation.]",
+      usage: { fellBack: false },
+    });
+    const resumed = argvOf("resume");
+    expect(resumed.splice(resumed.indexOf("--conversation"), 2)).toEqual(["--conversation", missingId]);
+    expect(argvOf("primary")).toEqual(resumed);
+    expectOverlay(resumed);
+    expect(existsSync(join(dir, "fallback", "argv.txt"))).toBe(false);
+    expect(existsSync(join(dir, "quota", "argv.txt"))).toBe(false);
   });
 
   describe("print-timeout expiry (#325)", () => {
