@@ -52,7 +52,7 @@ Follow-ups pass `--conversation <sessionId>` with the same settings overlay, rea
 
 Fresh calls and follow-ups report an error if agy's JSON `finished_reason` indicates a print timeout, interruption, or failure, even when agy exits successfully. The executor also recognizes legacy timeout warnings on stderr. If a turn hits the print timeout, increase `ASK_ANTIGRAVITY_TIMEOUT_MS` or shorten the prompt.
 
-If agy cannot find the ID (for example, a conversation it no longer retains), agy 1.5.10 warns and starts fresh. Ask LLM discloses that reset in the answer and returns the new conversation's ID; prior context is lost. Other conversation-load errors propagate without a fresh-call retry. An envelope without a usable top-level ID still returns its answer, but offers no resumable `sessionId`.
+If agy cannot find the ID (for example, a conversation it no longer retains), agy 1.5.10 warns and starts fresh. Starting with agy 1.5.20, it exits before running a turn. Ask LLM then retries once with the same arguments except for the missing conversation ID. A successful answer discloses the reset and returns the new ID; prior context is lost. With `noFallback: true`, Ask LLM reports the missing conversation without retrying. Other conversation-load errors also propagate. An envelope without a usable top-level ID still returns its answer, but offers no resumable `sessionId`.
 
 ## Quota diagnostics
 

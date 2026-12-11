@@ -281,7 +281,20 @@ function isTerminalOwnError(message: string): boolean {
 function isRateLimitError(message: string): boolean {
   if (isTerminalOwnError(message)) return false;
   const lower = message.toLowerCase();
-  return ANTIGRAVITY.RATE_LIMIT_SIGNALS.some((s) => lower.includes(s));
+  return (
+    ANTIGRAVITY.RATE_LIMIT_SIGNALS.some((s) => lower.includes(s)) ||
+    /^\s*429\s*$/m.test(lower) ||
+    /\bhttp(?:\/\d(?:\.\d)?)?\s+429\b/.test(lower) ||
+    /^AGY_ERROR: \{[^\r\n]*"http_status":429[,}]/m.test(message)
+  );
+}
+
+class MissingConversationError extends Error {}
+
+const SESSION_RESET_NOTICE = "agy could not find the requested conversation and started a fresh conversation.";
+
+function hasDiagnostic(output: string, diagnostic: string): boolean {
+  return output.split("\n").some((line) => line.trim() === diagnostic);
 }
 
 // ADR-117 makes JSON error envelopes visible here without changing recovery matching.
@@ -425,7 +438,10 @@ export async function executeAntigravityCLI(
     );
   };
 
-  const runWithModel = async (model: string | undefined, fellBack: boolean): Promise<AntigravityExecutorResult> => {
+  let sessionId = options.sessionId?.trim();
+  let resetSession = false;
+  const rejectsMissingConversation = isVersionAtLeast(agyVersion, "1.5.20");
+  const runAttempt = async (model: string | undefined, fellBack: boolean): Promise<AntigravityExecutorResult> => {
     const args = buildArgs(
       fullPrompt,
       options.includeDirs,
@@ -435,7 +451,7 @@ export async function executeAntigravityCLI(
       options.readOnly,
       effortFor(model),
       disableSlashCommands,
-      options.sessionId,
+      sessionId,
     );
     const startedAt = Date.now();
     const stderrChunks: string[] = [];
@@ -456,7 +472,16 @@ export async function executeAntigravityCLI(
       if (!(error instanceof Error) || options.signal?.aborted || error.message.startsWith("Command timed out")) {
         throw error;
       }
-      const agyError = findAgyErrorLine(stderrChunks.join(""));
+      const stderr = stderrChunks.join("");
+      if (rejectsMissingConversation && sessionId) {
+        const diagnostic = `conversation "${sessionId}" not found`;
+        if (hasDiagnostic(stderr, diagnostic) || hasDiagnostic(error.message, diagnostic)) {
+          throw new MissingConversationError(
+            "agy could not find the requested conversation. Omit sessionId to start a fresh conversation.",
+          );
+        }
+      }
+      const agyError = findAgyErrorLine(stderr);
       if (agyError) {
         // Drop the raw line the sanitizer may have kept so only the compacted fields are classified.
         const rest = error.message
@@ -490,13 +515,13 @@ export async function executeAntigravityCLI(
     if (parsed.kind === "answer") {
       Logger.debug("antigravity: response from stdout-json");
       // agy 1.5.10 warns and starts fresh when --conversation cannot be found.
-      const resetNotice =
-        options.sessionId?.trim() && /^warning: conversation ".+" not found$/m.test(stderr)
-          ? "agy could not find the requested conversation and started a fresh conversation."
-          : undefined;
-      if (resetNotice) Logger.warn(`antigravity: ${resetNotice}`);
+      const legacyReset = sessionId && hasDiagnostic(stderr, `warning: conversation "${sessionId}" not found`);
+      if (legacyReset) Logger.warn(`antigravity: ${SESSION_RESET_NOTICE}`);
       return {
-        response: appendDeniedNotice(appendDeniedNotice(parsed.response, parsed.deniedNotice), resetNotice),
+        response: appendDeniedNotice(
+          appendDeniedNotice(parsed.response, parsed.deniedNotice),
+          resetSession || legacyReset ? SESSION_RESET_NOTICE : undefined,
+        ),
         model: reportedModel,
         sessionId: parsed.sessionId,
         usage: buildUsageStats(parsed.usage, reportedModel, durationMs, fellBack),
@@ -506,7 +531,12 @@ export async function executeAntigravityCLI(
       const plain = fromStdoutPlain(raw);
       if (plain) {
         Logger.debug("antigravity: response from stdout-plain");
-        return { response: plain, model: reportedModel, sessionId: undefined, usage: undefined };
+        return {
+          response: appendDeniedNotice(plain, resetSession ? SESSION_RESET_NOTICE : undefined),
+          model: reportedModel,
+          sessionId: undefined,
+          usage: undefined,
+        };
       }
     }
     if (parsed.kind === "envelope-without-answer" && parsed.deniedNotice) {
@@ -514,6 +544,19 @@ export async function executeAntigravityCLI(
     }
     // agy exited cleanly but produced no readable answer anywhere.
     throw new Error(ERROR_MESSAGES.NO_OUTPUT);
+  };
+
+  const runWithModel = async (model: string | undefined, fellBack: boolean): Promise<AntigravityExecutorResult> => {
+    try {
+      return await runAttempt(model, fellBack);
+    } catch (error) {
+      if (!(error instanceof MissingConversationError) || options.singleAttempt || options.signal?.aborted) throw error;
+      // agy rejects the ID before starting a turn. Later model recovery must not reuse it.
+      sessionId = undefined;
+      resetSession = true;
+      Logger.warn("antigravity: agy rejected the requested conversation; retrying once without it.");
+      return await runAttempt(model, fellBack);
+    }
   };
 
   // Recovery is bounded to one model-less attempt.

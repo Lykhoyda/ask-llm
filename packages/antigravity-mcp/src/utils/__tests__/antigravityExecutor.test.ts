@@ -1338,13 +1338,39 @@ describe("Antigravity conversation resume", () => {
     expect(mockExec).toHaveBeenCalledOnce();
   });
 
-  it("propagates a conversation-load failure without model recovery or a fresh-call retry", async () => {
-    mockExec.mockRejectedValue(new Error('could not load conversation "expired-id": conversation not found'));
-    await expect(executeAntigravityCLI({ prompt: "q", sessionId: "expired-id" })).rejects.toThrow(
-      'could not load conversation "expired-id": conversation not found',
+  it.each([
+    ['could not load conversation "a321429b-4be8-48ad-b9e7-d45e0281b647": conversation not found'],
+    ['conversation "b731429c-9e53-4caa-87f0-ecf940cf6fd3" not found'],
+  ])("fails without retry on an unrelated conversation error (ASK-79): %s", async (diagnostic) => {
+    const sessionId = "a321429b-4be8-48ad-b9e7-d45e0281b647";
+    mockAssertSupportedAgyVersion.mockResolvedValue("1.5.20");
+    mockExec.mockRejectedValue(new Error(diagnostic));
+    await expect(executeAntigravityCLI({ prompt: "q", sessionId })).rejects.toThrow(diagnostic);
+    expect(mockExec).toHaveBeenCalledOnce();
+  });
+
+  it("keeps noFallback to one attempt on an unknown conversation (ASK-79)", async () => {
+    const sessionId = "a321429b-4be8-48ad-b9e7-d45e0281b647";
+    mockAssertSupportedAgyVersion.mockResolvedValue("1.5.20");
+    mockExec.mockRejectedValue(new Error(`conversation "${sessionId}" not found`));
+    await expect(executeAntigravityCLI({ prompt: "q", sessionId, singleAttempt: true })).rejects.toThrow(
+      "Omit sessionId to start a fresh conversation.",
     );
     expect(mockExec).toHaveBeenCalledOnce();
-    expect(mockExec.mock.calls[0][1]).toContain("expired-id");
+  });
+
+  it("does not put the missing ID back on a later quota fallback (ASK-79)", async () => {
+    const sessionId = "a321429b-4be8-48ad-b9e7-d45e0281b647";
+    mockAssertSupportedAgyVersion.mockResolvedValue("1.5.20");
+    mockExec
+      .mockRejectedValueOnce(new Error(`conversation "${sessionId}" not found`))
+      .mockRejectedValueOnce(new Error('AGY_ERROR: {"http_status":429}'))
+      .mockResolvedValueOnce(jsonStdout("fresh answer"));
+    const result = await executeAntigravityCLI({ prompt: "q", sessionId });
+    expect(result.model).toBe(MODELS.FALLBACK);
+    expect(result.response).toContain("started a fresh conversation");
+    expect(mockExec).toHaveBeenCalledTimes(3);
+    expect(mockExec.mock.calls.slice(1).map(([, args]) => args.includes("--conversation"))).toEqual([false, false]);
   });
 
   it("still refuses a resumed call before probing agy without the opt-in", async () => {
