@@ -1,5 +1,13 @@
 # @ask-llm/mcp
 
+## 1.11.2
+
+### Patch Changes
+
+- [#509](https://github.com/Lykhoyda/ask-llm/pull/509) [`62a03b4`](https://github.com/Lykhoyda/ask-llm/commit/62a03b4a710594524386248904b68e0dd87bafbf) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Replace deprecated `gemini-4-argon` with `gemini-4-neon` for general Gemini calls and Gemini code review. When you select Gemini for brainstorming, the workflow requests `gemini-4-carbon`. Keep explicit model overrides for general calls and reviews, and keep the canonical `gemini-3.8-flash` quota fallback.
+
+- [#510](https://github.com/Lykhoyda/ask-llm/pull/510) [`3f5eb36`](https://github.com/Lykhoyda/ask-llm/commit/3f5eb369fc0b0642f166405a7c8139e47e730e43) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Recover from missing Antigravity conversations on agy 1.5.20 and later. Ask LLM retries once without the missing ID, keeps the selected model and settings, and reports the reset and new session ID. `noFallback` still makes only one attempt. A conversation ID containing `429` no longer looks like a rate limit.
+
 ## 1.11.1
 
 ### Patch Changes
