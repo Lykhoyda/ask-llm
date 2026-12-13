@@ -1,12 +1,12 @@
 ---
 name: ask-llm-compare
-description: This skill should be used when the user asks to "compare LLMs", "see how each provider answers", "side-by-side response", "what do Gemini, Codex, Grok, Ollama, and Antigravity think", or wants raw responses from multiple providers without synthesis. Unlike /brainstorm (which synthesizes findings) or /multi-review (which validates code reviews), /compare just shows each provider's answer side-by-side.
+description: This skill should be used when the user asks to "compare LLMs", "see how each provider answers", "side-by-side response", "what do Codex, Grok, Ollama, and Antigravity think", or wants raw responses from multiple providers without synthesis. Unlike /brainstorm (which synthesizes findings) or /multi-review (which validates code reviews), /compare just shows each provider's answer side-by-side.
 ---
 
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Send the exact same bounded prompt to two to five selected providers concurrently. Preserve input order in the result, show each response verbatim without synthesis or adjudication, and show every provider failure instead of silently dropping it. Never invoke raw provider CLIs when a canonical Ask LLM bridge is available.
+Send the exact same bounded prompt to two to five selected providers concurrently. Leave out the deprecated Gemini CLI provider unless the user names `gemini`; when they do, tell them it will be removed in the next major release and that Antigravity serves Google models. Preserve input order in the result, show each response verbatim without synthesis or adjudication, and show every provider failure instead of silently dropping it. Never invoke raw provider CLIs when a canonical Ask LLM bridge is available.
 <!-- PORTABLE-CONTRACT:END -->
 
 ## Host adapters
@@ -45,7 +45,7 @@ If you're reviewing a code diff → use `/multi-review` instead.
 
 Extract from the user's message:
 1. **The question/prompt** to send to all providers (the meaningful payload)
-2. **Optional provider filter** — if the user says "compare gemini and codex", only those two; otherwise default to all five (gemini, codex, grok, ollama, antigravity)
+2. **Optional provider filter** — if the user says "compare codex and antigravity", only those two; otherwise default to codex, grok, ollama and antigravity. Gemini CLI is deprecated: include `gemini` only when the user names it
 3. **Optional context files** — if the user references files (`@path/to/file`), Read each referenced file and inline its contents into the shared provider prompt under a clearly labeled `<context_file path="...">` block. `@file` expansion is Gemini-only; passing the literal path to Codex, Ollama, Grok, or Antigravity silently drops the context. For a file too large to inline safely, include the relevant excerpts and state what was omitted.
 
 If the question is missing or ambiguous, ask the user to clarify before dispatching.
@@ -100,7 +100,7 @@ dump_provider antigravity "$antigravity_rc"
 
 Set the Bash tool's `timeout` parameter to **600000ms** (10 minutes, the max). Default 2-minute Bash timeouts will SIGKILL the providers mid-response — this is the same bug class that ADR-050 fixed for the brainstorm-coordinator.
 
-If the user asked for a subset of providers (e.g., "compare gemini and codex"), drop the dispatch lines for excluded providers and their corresponding wait and `dump_provider` lines.
+Unless the user named Gemini, drop the Gemini dispatch, wait and `dump_provider` lines. If the user asked for a subset of providers (e.g., "compare codex and antigravity"), drop the dispatch lines for excluded providers and their corresponding wait and `dump_provider` lines.
 
 ### Phase 3: Read the captured output
 

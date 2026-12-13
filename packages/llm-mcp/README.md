@@ -109,7 +109,7 @@ agent --plugin-dir ./packages/llm-mcp
 
 See [Pi host notes](https://lykhoyda.github.io/ask-llm/compatibility/pi) for installation, native tools, supported workflows, project trust and user-owned pairing consent.
 
-The `ask-gemini-run` CLI and the Pi `ask-gemini` tool use the canonical executor's `gemini-4-neon` default. The Gemini reviewer agent and skill request `gemini-4-neon` unless you name a different model. The canonical executor falls back to `gemini-3.8-flash` on quota errors unless `ASK_GEMINI_FALLBACK_MODEL` overrides it.
+The Gemini CLI provider is deprecated and will be removed in the next major release; use `provider: "antigravity"`, `/antigravity-review` or `/carbon-review` for Google models. Until then, Gemini answers start with a deprecation notice (`ask-gemini-run` writes it to stderr), `multi-llm` without a provider list leaves Gemini out, and `ask-llm doctor` warns when the `gemini` CLI is installed. The `ask-gemini-run` CLI and the Pi `ask-gemini` tool use the canonical executor's `gemini-4-neon` default. The Gemini reviewer agent and skill request `gemini-4-neon` unless you name a different model. The canonical executor falls back to `gemini-3.8-flash` on quota errors unless `ASK_GEMINI_FALLBACK_MODEL` overrides it.
 
 ## Skills
 

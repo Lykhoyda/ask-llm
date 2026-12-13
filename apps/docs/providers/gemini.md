@@ -1,10 +1,16 @@
 ---
-description: Consult Gemini CLI through Ask LLM with an existing eligible Gemini Code Assist Standard or Enterprise seat.
+description: The deprecated Gemini CLI provider, which will be removed in the next major release of Ask LLM. Use Antigravity for Google models.
 ---
 
 # Gemini
 
 <ProviderStatus provider="gemini" />
+
+::: danger Deprecated
+The Gemini CLI provider is deprecated and will be removed in the next major release of Ask LLM. Use [Antigravity](/providers/antigravity) for Google models: `ask-llm` with `provider: "antigravity"`, `/antigravity-review`, or `/carbon-review` for Gemini 4 Carbon.
+
+Until then, calls that name `gemini` keep working and each answer starts with a deprecation notice. `multi-llm` without a provider list, `/brainstorm-all` and `/compare` leave Gemini out unless you name it, and `ask-llm doctor` warns when the `gemini` CLI is installed. Gemini CLI as a host is unaffected: `ask-llm setup` still registers Ask LLM and installs the skills there.
+:::
 
 Use the unified `ask-llm` tool with `provider: "gemini"` to consult Gemini CLI with an existing, eligible Gemini Code Assist Standard or Enterprise seat.
 

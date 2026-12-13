@@ -1,4 +1,4 @@
-import { Logger, PROVIDERS, type UsageStats } from "@ask-llm/shared";
+import { Logger, PROVIDER_DEPRECATIONS, PROVIDERS, type ProviderName, type UsageStats } from "@ask-llm/shared";
 import { z } from "zod";
 import type { ExecutorFn } from "./index.js";
 
@@ -114,14 +114,18 @@ export async function dispatchMultiLlm(opts: DispatchOptions): Promise<MultiLlmR
   return { dispatchedAt, totalDurationMs, successCount, failureCount, results };
 }
 
-// The multi-llm request path shared by the MCP server and Pi; omitted providers mean every available one.
+function deprecationOf(provider: string): string | undefined {
+  return PROVIDER_DEPRECATIONS[provider as ProviderName];
+}
+
+// The multi-llm request path shared by the MCP server and Pi; omitted providers mean every available one except deprecated ones.
 export async function runMultiLlm(
   schema: z.ZodObject<z.ZodRawShape>,
   args: Record<string, unknown>,
   { available, ...dispatch }: Omit<DispatchOptions, "prompt" | "providers"> & { available: string[] },
 ): Promise<MultiLlmReport> {
   const { prompt, providers: requested } = schema.parse(args) as { prompt: string; providers?: string[] };
-  const providers = requested && requested.length > 0 ? requested : available;
+  const providers = requested && requested.length > 0 ? requested : available.filter((name) => !deprecationOf(name));
   Logger.toolInvocation("multi-llm", { prompt: prompt.slice(0, 80), providers });
   return dispatchMultiLlm({ ...dispatch, prompt, providers });
 }
@@ -133,8 +137,10 @@ export function formatMultiLlmReport(report: MultiLlmReport): string {
     const durationTag = `${(r.durationMs / 1000).toFixed(1)}s`;
     const modelTag = r.model ? ` · ${r.provider === "codex" ? "selected " : ""}${r.model}` : "";
     const effortTag = r.reasoningEffort ? ` · reasoning effort configured ${r.reasoningEffort}` : "";
+    const deprecation = deprecationOf(r.provider);
+    const notice = deprecation ? `${deprecation}\n\n` : "";
     if (r.ok) {
-      return `\n### ${r.provider} ${status} (${durationTag}${modelTag}${effortTag})\n\n${r.response ?? "(empty response)"}`;
+      return `\n### ${r.provider} ${status} (${durationTag}${modelTag}${effortTag})\n\n${notice}${r.response ?? "(empty response)"}`;
     }
     return `\n### ${r.provider} ${status} (${durationTag})\n\n**Failed:** ${r.error ?? "unknown error"}`;
   });
@@ -155,7 +161,7 @@ export function buildMultiLlmInputSchema(
       .min(1)
       .optional()
       .describe(
-        `Which providers to dispatch to. Available: ${providerEnum.join(", ")}. Defaults to all available providers.`,
+        `Which providers to dispatch to. Available: ${providerEnum.join(", ")}. Defaults to all available providers except deprecated ones (${Object.keys(PROVIDER_DEPRECATIONS).join(", ")}), which run only when named.`,
       ),
   });
 }

@@ -4,6 +4,8 @@ The six providers deliberately do NOT behave identically — each difference bel
 
 Factory defaults are literals (`FACTORY_DEFAULT_MODEL` in each package's `constants.ts`); the live default may differ via `ASK_<PROVIDER>_MODEL`.
 
+The Gemini column describes a deprecated provider that will be removed in the next major release (ADR-215); use Antigravity for Google models.
+
 | Dimension | Gemini | Codex | Claude | Grok | Ollama | Antigravity |
 |---|---|---|---|---|---|---|
 | Transport | `gemini` CLI spawn | `codex exec --json` spawn | `claude -p --output-format json` spawn; prompt over stdin | Explicit harness (ADR-146): native `fetch` to xAI `POST /v1/responses` (`store:false`, fixed origin; default) or Grok Build headless `grok -p --output-format json`; prompts above `EXECUTION.STDIN_THRESHOLD_BYTES` go to the CLI through a private `--prompt-file` that is removed after the run, only after `grok --help` advertises the flag (official Grok Build 1.0.5 help/embedded docs); a non-advertising CLI fails before spawn with no argv retry; no harness fallback | HTTP `POST /api/chat` (native fetch) | `agy -p --output-format json` spawn after an `agy --version` gate (see [supported versions](../apps/docs/providers/antigravity.md#prerequisites)); unified discovery excludes detected unsupported or unverifiable versions from dispatch; invocation controls are described in the [provider guide](../apps/docs/providers/antigravity.md#how-it-works) |

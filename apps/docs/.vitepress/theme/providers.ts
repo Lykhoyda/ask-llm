@@ -102,7 +102,7 @@ export const PROVIDER_DOCS: Record<ProviderId, ProviderDoc> = {
     fallbackModel: "gemini-3.8-flash",
     status: "enterprise",
     tier: "supporting",
-    tagline: "Gemini CLI for existing, eligible Gemini Code Assist Standard or Enterprise seats.",
+    tagline: "Deprecated: removed in the next major release. Use Antigravity for Google models.",
     tools: ["ask-gemini", "ask-gemini-edit", "fetch-chunk", "get-usage-stats", "ping"],
     docPath: "/providers/gemini",
   },

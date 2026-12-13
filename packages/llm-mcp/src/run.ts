@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { executeGeminiCLI } from "@ask-llm/gemini-mcp/executor";
+import { PROVIDER_DEPRECATIONS } from "@ask-llm/shared";
 
 const args = process.argv.slice(2);
 const prompt = args.join(" ");
@@ -23,6 +24,8 @@ async function main(): Promise<void> {
   }
 
   const fullPrompt = [prompt, stdin].filter(Boolean).join("\n\n");
+  // stderr keeps stdout the bare answer that callers capture.
+  console.error(PROVIDER_DEPRECATIONS.gemini);
 
   try {
     const result = await executeGeminiCLI({ prompt: fullPrompt });

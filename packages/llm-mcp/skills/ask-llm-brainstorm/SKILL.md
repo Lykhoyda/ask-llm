@@ -97,7 +97,7 @@ Consult an explicitly selected panel on a topic, then synthesize the responses a
 ### Phase 1: Parse arguments and freeze participant identity
 
 - After the leading options, the first argument may be a comma-separated participant list.
-- Compatible bare provider names remain supported: `gemini`, `codex`, `grok`, `ollama`, `antigravity`. If omitted, default to `antigravity,codex`.
+- Compatible bare provider names remain supported: `gemini`, `codex`, `grok`, `ollama`, `antigravity`. If omitted, default to `antigravity,codex`. `gemini` is the deprecated Gemini CLI provider, which will be removed in the next major release of Ask LLM; when it is requested, tell the user so and that `antigravity` serves Google models.
 - Bare `grok` retains the existing direct canonical runner and its explicit `ASK_GROK_HARNESS` selection (`xai-api` default or `grok-cli`) for compatibility. That direct route never falls back.
 - Preferred explicit syntax is `provider@harness:exact-model-id`. Supported routed participants are:
   - `grok@cursor-agent:<exact ID from agent --list-models>` (preferred Grok route)

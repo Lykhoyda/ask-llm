@@ -66,7 +66,7 @@ Get a second opinion on your current code changes from Gemini 4 Neon. Name an ex
 /gemini-review
 ```
 
-Requires an existing, eligible Gemini Code Assist Standard or Enterprise seat ([Gemini route](/providers/gemini)); on other plans use `/codex-review` or `/antigravity-review`.
+Deprecated with the Gemini CLI provider, which will be removed in the next major release; use `/antigravity-review` or `/carbon-review` instead. Until then it requires an existing, eligible Gemini Code Assist Standard or Enterprise seat ([Gemini route](/providers/gemini)).
 
 ### `/codex-review`
 
@@ -130,7 +130,7 @@ Send a topic to an explicit multi-model panel, ground it with independent Claude
 /brainstorm Should we use a monorepo or polyrepo for this project?
 
 # Custom external providers
-/brainstorm gemini,codex,ollama Review this authentication approach
+/brainstorm antigravity,codex,ollama Review this authentication approach
 ```
 
 **Default external providers:** `antigravity,codex` (avoids unnecessary Ollama calls). Antigravity follows the [execution gate](/providers/antigravity). Compatible bare provider lists remain supported. For predictable routing use `provider@harness:exact-model-id`; the preferred Grok path is Cursor Agent. A list is either all bare names or all routed specs—mixing them (for example `grok@cursor-agent:grok-4.7-high,antigravity`) is refused before any provider is called, with no rerouting or substitution; generalized mixed panels are deferred to a future ADR. Exact IDs come from the selected harness catalog (`agent --list-models`, `grok models`, or xAI `/v1/models`) and are never translated between catalogs.
@@ -139,7 +139,7 @@ See [Brainstorm](/workflows/brainstorm) for the exact Grok + Sol panel, catalog 
 
 ### `/brainstorm-all`
 
-Shortcut for `/brainstorm gemini,codex,grok,ollama,antigravity <topic>`. Requests all five external providers plus the always-on Claude Opus research phase; Antigravity may be skipped by its [execution gate](/providers/antigravity).
+Shortcut for `/brainstorm codex,grok,ollama,antigravity <topic>`. Requests all four external providers plus the always-on Claude Opus research phase; Antigravity may be skipped by its [execution gate](/providers/antigravity).
 
 ```text
 /brainstorm-all What's the best caching strategy for our API?
@@ -151,7 +151,7 @@ Requires Ollama running locally since it includes the local provider.
 
 ### `/multi-review`
 
-Run independent code reviews from Antigravity and Codex in parallel, **verify** each finding against the source, then present combined consensus / unique / rejected findings. (Gemini via `/gemini-review` or the `gemini-reviewer` agent.)
+Run independent code reviews from Antigravity and Codex in parallel, **verify** each finding against the source, then present combined consensus / unique / rejected findings. (The deprecated `/gemini-review` and `gemini-reviewer` agent still add Gemini CLI; `/carbon-review` reaches a Gemini model through Antigravity.)
 
 ```text
 /multi-review
@@ -173,7 +173,7 @@ Side-by-side raw responses from multiple providers. **No synthesis**, no consens
 
 ```text
 /compare what's the difference between Server-Sent Events and WebSockets?
-/compare gemini and codex review @src/auth.ts
+/compare codex and antigravity review @src/auth.ts
 ```
 
 Use when:

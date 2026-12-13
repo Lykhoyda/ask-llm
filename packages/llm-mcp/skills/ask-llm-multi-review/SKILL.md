@@ -30,7 +30,7 @@ The existing detailed workflow below is the Claude Code adapter. Its Agent, MCP,
 
 # Multi-Provider Code Review
 
-Run independent code reviews from Antigravity and Codex in parallel, **verify** each finding against the source, then present combined consensus / unique / rejected sections so the user sees what really matters and what was a false positive. (Gemini is one command away via the `gemini-reviewer` agent or `/gemini-review` if you want it in the mix.)
+Run independent code reviews from Antigravity and Codex in parallel, **verify** each finding against the source, then present combined consensus / unique / rejected sections so the user sees what really matters and what was a false positive. (The `gemini-reviewer` agent and `/gemini-review` still add Gemini CLI, which is deprecated and will be removed in the next major release of Ask LLM; `/carbon-review` reaches a Gemini model through Antigravity.)
 
 ## Why verification matters
 

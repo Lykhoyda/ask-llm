@@ -1,10 +1,12 @@
 ---
 name: ask-llm-gemini-review
-description: Get a second opinion from Gemini on your current code changes. Analyzes staged/unstaged diffs and returns prioritized findings. Use when user asks to "review with Gemini", "Gemini code review", or "ask Gemini to check my code".
+description: Deprecated (the Gemini CLI provider will be removed in the next major release; prefer ask-llm-antigravity-review or ask-llm-carbon-review). Get a second opinion from Gemini CLI on your current code changes. Analyzes staged/unstaged diffs and returns prioritized findings. Use when user asks to "review with Gemini", "Gemini code review", or "ask Gemini to check my code".
 ---
 
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
+
+The Gemini CLI provider is deprecated and will be removed in the next major release of Ask LLM. Tell the user so once, and that `/antigravity-review` and `/carbon-review` review with Gemini models through Antigravity, then continue with this review.
 
 Gather the relevant staged, unstaged, and untracked code changes; build a bounded context brief; request a Gemini review; verify each reported finding against source; and return only prioritized, source-supported findings. Pass `model: "gemini-4-neon"` unless the user names an exact model for this review. Keep the canonical `gemini-3.8-flash` quota fallback, timeout, and explicit failure disclosure.
 

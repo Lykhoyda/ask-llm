@@ -301,7 +301,7 @@ export async function registerProviderTools(pi: ExtensionAPI): Promise<void> {
     name: "ask-gemini",
     label: "Ask Gemini",
     description:
-      "Deprecated alias for `ask-llm` with provider gemini. Consult Gemini through Ask LLM's canonical executor (`gemini-4-neon` → `gemini-3.8-flash` on quota), including validation, sessions, and structured response. Displayed text is bounded to Pi's 50KB/2000-line limits.",
+      "Deprecated alias for `ask-llm` with provider gemini; the Gemini CLI provider itself is deprecated, so use `ask-llm` with provider antigravity for Google models. Consult Gemini through Ask LLM's canonical executor (`gemini-4-neon` → `gemini-3.8-flash` on quota), including validation, sessions, and structured response. Displayed text is bounded to Pi's 50KB/2000-line limits.",
     parameters: geminiSchema,
     provider: "gemini",
   });

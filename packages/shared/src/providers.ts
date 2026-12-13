@@ -9,6 +9,12 @@ export const PROVIDERS = ["gemini", "codex", "claude", "grok", "ollama", "antigr
 
 export type ProviderName = (typeof PROVIDERS)[number];
 
+// A deprecated provider still answers when named, but leaves every default panel until its removal (ADR-215).
+export const PROVIDER_DEPRECATIONS: Partial<Record<ProviderName, string>> = {
+  gemini:
+    'Deprecated: the Gemini CLI provider will be removed in the next major release of Ask LLM. Use the Antigravity provider (agy) for Google models: provider "antigravity", /antigravity-review or /carbon-review.',
+};
+
 export const CURSOR_PROVIDERS = ["claude", "codex", "gemini", "grok"] as const;
 
 export type CursorProviderName = (typeof CURSOR_PROVIDERS)[number];
