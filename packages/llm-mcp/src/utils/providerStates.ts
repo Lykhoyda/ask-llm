@@ -1,5 +1,13 @@
 import { execFile } from "node:child_process";
-import { type DiagnosticCheck, type LocalProviderStates, type LocalState, resolveSpawnCommand } from "@ask-llm/shared";
+import {
+  type DiagnosticCheck,
+  type LocalProviderStates,
+  type LocalState,
+  PROVIDER_DEPRECATIONS,
+  type ProviderName,
+  resolveSpawnCommand,
+} from "@ask-llm/shared";
+import { INSTALL_HINTS } from "../constants.js";
 
 const STATUS_PROBE_TIMEOUT_MS = 5000;
 
@@ -36,6 +44,17 @@ const GEMINI_BILLING_SIGNALS = [
 ];
 const ANTIGRAVITY_BILLING_SIGNALS = ["AGY_ADC_AUTH", "GEMINI_API_KEY"];
 const GOOGLE_PROJECT_SIGNALS = ["GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT_ID"];
+
+export function providerDeprecationCheck(key: string, providerName: string): DiagnosticCheck | undefined {
+  const notice = PROVIDER_DEPRECATIONS[key as ProviderName];
+  if (!notice) return undefined;
+  return {
+    name: `Deprecated: ${providerName}`,
+    status: "warn",
+    message: notice,
+    fix: INSTALL_HINTS.antigravity,
+  };
+}
 
 export function googleRouteCheck(key: string, providerName: string, env = process.env): DiagnosticCheck | undefined {
   if (key !== "gemini" && key !== "antigravity") return undefined;

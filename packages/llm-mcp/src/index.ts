@@ -10,6 +10,7 @@ import {
   formatCodexSelection,
   Logger,
   mcpSchema,
+  PROVIDER_DEPRECATIONS,
   SERVER_INSTRUCTIONS,
   type ProviderName,
   type ProviderSpec,
@@ -449,10 +450,10 @@ export function askLlmArgsToExecutorOptions(args: {
 export type AskLlmSchema = ReturnType<typeof buildAskLlmSchema>;
 
 export const ASK_LLM_DESCRIPTION =
-  "Send a prompt to an LLM provider (Codex, Claude, Grok, Antigravity, Ollama, Gemini). Specify which provider to use. Provider-specific fallback behavior is reported truthfully; Grok never substitutes or falls back from the requested model. Returns both human-readable text and a structured response (provider, model, sessionId, usage) via outputSchema.";
+  "Send a prompt to an LLM provider (Codex, Claude, Grok, Antigravity, Ollama, or the deprecated Gemini CLI provider; use Antigravity for Google models). Specify which provider to use. Provider-specific fallback behavior is reported truthfully; Grok never substitutes or falls back from the requested model. Returns both human-readable text and a structured response (provider, model, sessionId, usage) via outputSchema.";
 
 export const MULTI_LLM_DESCRIPTION =
-  "Dispatch the same prompt to multiple LLM providers in parallel and return all responses in one structured payload. Use when you want to compare answers across Codex, Claude, Grok, Antigravity, Ollama, and Gemini, or when you want a multi-provider sanity check on a question. Returns per-provider success/failure, response text, model, sessionId, and token usage. Each call is fresh — no session continuity (use ask-llm for individual session-bearing calls).";
+  "Dispatch the same prompt to multiple LLM providers in parallel and return all responses in one structured payload. Use when you want to compare answers across Codex, Claude, Grok, Antigravity, and Ollama (the deprecated Gemini CLI provider runs only when named), or when you want a multi-provider sanity check on a question. Returns per-provider success/failure, response text, model, sessionId, and token usage. Each call is fresh — no session continuity (use ask-llm for individual session-bearing calls).";
 
 export const cursorAgentInputSchema = z.object({
   provider: z
@@ -536,7 +537,9 @@ export async function runAskLlm(
     harness: result.harness,
   };
   const attribution = attempt ? formatCodexSelection(attempt, result.usage?.fellBack) : `${providerName} response:`;
-  return { text: `${attribution}\n${result.response}${idLine}`, structured, usage: result.usage };
+  const deprecation = PROVIDER_DEPRECATIONS[provider as ProviderName];
+  const notice = deprecation ? `${deprecation}\n\n` : "";
+  return { text: `${notice}${attribution}\n${result.response}${idLine}`, structured, usage: result.usage };
 }
 
 export function formatProviderPing(status: ProviderStatus, message?: string): string {

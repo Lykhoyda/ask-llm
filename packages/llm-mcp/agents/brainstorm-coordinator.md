@@ -121,7 +121,7 @@ Dispatch all requested external providers via **a single foreground Bash tool ca
 The user specifies which external providers to use. Default is `antigravity,codex`. Only include the requested providers in the Bash call:
 
 - `antigravity` uses Google's Antigravity CLI. This experimental route requires `agy` >=1.5.9 signed in to the intended Google account and `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`. Google does not support third-party headless use on consumer plans. See the [Ask LLM Antigravity guide](https://lykhoyda.github.io/ask-llm/providers/antigravity) for Google's terms and account checks.
-- `gemini` requests `gemini-4-carbon` through Gemini CLI with an [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini).
+- `gemini` (deprecated; removed in the next major release of Ask LLM, so state that in the synthesis and point to `antigravity`) requests `gemini-4-carbon` through Gemini CLI with an [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini).
 - `codex` — OpenAI Codex (strong at code reasoning) via `codex exec --sandbox read-only`
 - `grok` — bare Grok remains the compatible canonical-runner path with explicit `ASK_GROK_HARNESS` (`xai-api` default or `grok-cli`); routed Grok uses the exact selected harness/model and never falls back
 - `ollama` — Local Ollama (private, no data leaves machine) via the `ollama` CLI

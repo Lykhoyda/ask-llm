@@ -28,7 +28,7 @@ import {
 } from "./toonDoctor.js";
 import { loadProviderModule } from "./utils/providerModules.js";
 import { buildProviderSpecs } from "./utils/providerSpecs.js";
-import { googleRouteCheck } from "./utils/providerStates.js";
+import { googleRouteCheck, providerDeprecationCheck } from "./utils/providerStates.js";
 
 const LIVE_PROMPT = "Reply with exactly: OK";
 const LIVE_TIMEOUT_MS = 120_000;
@@ -268,7 +268,9 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
     probed.providers.filter(({ states }) => states?.installed === "yes").map(({ name }) => name),
   );
   const routeChecks = specs.flatMap(({ key, name }) =>
-    installed.has(name) ? (googleRouteCheck(key, name) ?? []) : [],
+    installed.has(name)
+      ? [providerDeprecationCheck(key, name), googleRouteCheck(key, name)].filter((check) => check !== undefined)
+      : [],
   );
   let report = withChecks(probed, routeChecks);
   if (options.live) {

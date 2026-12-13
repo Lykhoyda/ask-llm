@@ -206,7 +206,7 @@ Send a topic to an explicit multi-model panel, ground it with independent Claude
 /ask-llm-brainstorm Should we use a monorepo or polyrepo for this project?
 
 # Custom external providers
-/ask-llm-brainstorm gemini,codex,ollama Review this authentication approach
+/ask-llm-brainstorm antigravity,codex,ollama Review this authentication approach
 
 # Standard Claude Code panel with one Codex attempt; Claude still contributes
 /ask-llm-brainstorm --no-fallback codex Compare these two cache policies
@@ -220,7 +220,7 @@ Send a topic to an explicit multi-model panel, ground it with independent Claude
 
 **Default external providers:** `antigravity,codex` (avoids unnecessary Ollama calls). Antigravity follows the [execution gate](https://lykhoyda.github.io/ask-llm/providers/antigravity). Compatible bare provider lists remain supported. For predictable routing use `provider@harness:exact-model-id`; the preferred Grok path is Cursor Agent. A list is either all bare names or all routed specs—mixing them (for example `grok@cursor-agent:grok-4.7-high,antigravity`) is refused before any provider is called, with no rerouting or substitution; generalized mixed panels are deferred to a future ADR. Exact IDs come from the selected harness catalog (`agent --list-models`, `grok models`, or xAI `/v1/models`) and are never translated between catalogs.
 
-If you include `gemini`, the brainstorm workflow requests `gemini-4-carbon` rather than the general Gemini default. This also applies to `/brainstorm-all`.
+The Gemini CLI provider is deprecated and will be removed in the next major release; `/brainstorm-all` no longer includes it. If you name `gemini`, the brainstorm workflow requests `gemini-4-carbon` rather than the general Gemini default.
 
 The Cursor `gpt-6.2-sol-high` example follows the `<codex-slug>-high` naming but is unverified; confirm the exact ID with `agent --list-models` before use.
 
@@ -503,7 +503,7 @@ Representative commands:
 ```text
 /skill:ask-llm-review
 /skill:ask-llm-multi-review
-/skill:ask-llm-compare gemini,codex explain this API design
+/skill:ask-llm-compare antigravity,codex explain this API design
 /skill:ask-llm-brainstorm antigravity,codex review this architecture
 /skill:ask-llm-brainstorm grok@cursor-agent:grok-4.7-high,codex@cursor-agent:gpt-6.2-sol-high review this architecture
 /skill:ask-llm-codex-image create a monochrome architecture diagram

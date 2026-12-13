@@ -69,7 +69,7 @@ See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts)
 | [Grok](https://lykhoyda.github.io/ask-llm/providers/grok) | Authenticated Grok Build, an exact Cursor model, or the explicit metered xAI API option |
 | [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Unified `ask-llm` with `provider: "antigravity"` and explicit local opt-in. Google does not support third-party headless use on consumer plans. |
 | [Ollama](https://lykhoyda.github.io/ask-llm/providers/ollama) | Local models on your machine |
-| [Gemini](https://lykhoyda.github.io/ask-llm/providers/gemini) | An existing, eligible Gemini Code Assist Standard or Enterprise seat |
+| [Gemini](https://lykhoyda.github.io/ask-llm/providers/gemini) | Deprecated and removed in the next major release; use Antigravity for Google models. Until then, an existing, eligible Gemini Code Assist Standard or Enterprise seat |
 
 Cursor Agent can also consult exact models from your Cursor catalog. It is a connection route, with usage governed by your Cursor plan.
 

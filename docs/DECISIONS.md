@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-215: Deprecate the Gemini CLI provider in favor of Antigravity
+
+**Status:** Accepted (2026-12-13).
+
+**Context:** Google ended Gemini CLI access for individual accounts on June 18, 2026 and stopped new Gemini Code Assist Standard and Enterprise purchases on October 9, 2026; existing seats stop renewing automatically in 2027 (see the Gemini provider page). Antigravity (`agy`) is Google's successor CLI, already reaches the same Gemini 4 models (ADR-203, ADR-208), and backs `/antigravity-review` and `/carbon-review`. Keeping two Google routes doubles the provider surface for one model family. Removing `gemini` from the provider enum at once would break 1.x callers that name it.
+
+**Decision:** Deprecate the Gemini CLI provider now and remove it in the next major release of `@ask-llm/mcp`. `PROVIDER_DEPRECATIONS` in `@ask-llm/shared` holds the one notice. Until removal, `ask-llm` with `provider: "gemini"`, the Pi `ask-gemini` alias and the standalone `ask-gemini` tool keep working and put the notice before the answer; `ask-gemini-run` writes it to stderr so stdout stays the bare answer. `multi-llm` without a provider list, `/brainstorm-all` and `/compare` leave Gemini out unless the user names it. `ask-llm doctor` adds a `Deprecated: Gemini` warning when the `gemini` CLI is installed; it does not change the exit code. `/gemini-review`, the `gemini-reviewer` agent and named `gemini` brainstorm participants tell the user once and point to Antigravity. Gemini CLI as a host is unchanged: setup still registers Ask LLM and installs skills there, and Cursor Agent's `gemini` model family is a separate route.
+
+**Consequences:** No call that works today fails because of this change; users see the notice and fewer default Gemini dispatches. The provider enum, `ASK_GEMINI_*` variables, the private `@ask-llm/gemini-mcp` workspace, `/gemini-review`, its agent, the `ask-gemini` Pi alias and `ask-gemini-run` remain until the major release that removes them together. The response schema is unchanged; the notice is in the human-readable text only.
+
 ## ADR-214: Watch upstream releases daily from the maintainer's Mac
 
 **Status:** Accepted (2026-12-13).

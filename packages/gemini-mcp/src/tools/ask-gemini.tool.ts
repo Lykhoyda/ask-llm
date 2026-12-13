@@ -1,4 +1,4 @@
-import { type AskResponse, askResponseSchema, type UnifiedTool } from "@ask-llm/shared";
+import { type AskResponse, askResponseSchema, PROVIDER_DEPRECATIONS, type UnifiedTool } from "@ask-llm/shared";
 import { z } from "zod";
 import { ERROR_MESSAGES, FACTORY_DEFAULT_MODEL, MODELS, STATUS_MESSAGES } from "../constants.js";
 import { executeGeminiCLI } from "../utils/geminiExecutor.js";
@@ -27,7 +27,7 @@ const askGeminiArgsSchema = z.object({
 
 export const askGeminiTool: UnifiedTool = {
   name: "ask-gemini",
-  description: `Send a prompt to Gemini CLI (defaults to ${FACTORY_DEFAULT_MODEL} with automatic Flash fallback on quota errors). Use for code review, second opinions, analysis, and AI-to-AI collaboration. Do not override the model parameter unless the user explicitly asks. Returns both human-readable text and a structured response (provider, model, sessionId, usage) via outputSchema.`,
+  description: `Deprecated: use Antigravity for Google models. Send a prompt to Gemini CLI (defaults to ${FACTORY_DEFAULT_MODEL} with automatic Flash fallback on quota errors). Use for code review, second opinions, analysis, and AI-to-AI collaboration. Do not override the model parameter unless the user explicitly asks. Returns both human-readable text and a structured response (provider, model, sessionId, usage) via outputSchema.`,
   zodSchema: askGeminiArgsSchema,
   outputSchema: askResponseSchema,
   annotations: {
@@ -58,7 +58,7 @@ export const askGeminiTool: UnifiedTool = {
     if (result.usage) onUsage?.(result.usage);
 
     const sessionLine = result.sessionId ? `\n\n[Session ID: ${result.sessionId}]` : "";
-    const text = `${STATUS_MESSAGES.GEMINI_RESPONSE}\n${result.response}${sessionLine}`;
+    const text = `${PROVIDER_DEPRECATIONS.gemini}\n\n${STATUS_MESSAGES.GEMINI_RESPONSE}\n${result.response}${sessionLine}`;
     const structured: AskResponse = {
       provider: "gemini",
       response: result.response,

@@ -806,7 +806,7 @@
           "type": "string"
         },
         "providers": {
-          "description": "Which providers to dispatch to. Available: gemini, codex, claude, grok, ollama, antigravity. Defaults to all available providers.",
+          "description": "Which providers to dispatch to. Available: gemini, codex, claude, grok, ollama, antigravity. Defaults to all available providers except deprecated ones (gemini), which run only when named.",
           "items": {
             "enum": [
               "gemini",

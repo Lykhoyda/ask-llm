@@ -1,6 +1,6 @@
 ---
 name: gemini-reviewer
-description: Runs a focused Gemini code review with confidence-based filtering and source verification. Use for a second opinion on code changes, diffs, or architecture decisions.
+description: Deprecated with the Gemini CLI provider; prefer antigravity-reviewer or carbon-reviewer. Runs a focused Gemini code review with confidence-based filtering and source verification. Use for a second opinion on code changes, diffs, or architecture decisions.
 model: opus
 color: cyan
 tools:
@@ -14,6 +14,8 @@ tools:
 
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
+
+The Gemini CLI provider is deprecated and will be removed in the next major release of Ask LLM. State that once in the result, naming `antigravity-reviewer` and `carbon-reviewer` as the replacements.
 
 Review only the supplied changes and context. Ask Gemini for concrete correctness, security, and regression concerns; validate every candidate against source; require file/line evidence and reproduction for behavior claims; omit style-only or speculative findings; report provider failures explicitly. Pass `model: "gemini-4-neon"` unless the user names an exact model for this review. Preserve the canonical `gemini-3.8-flash` quota fallback and disclose when fallback occurs.
 
