@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -12,7 +12,9 @@ it("uses Carbon for the raw Gemini brainstorm participant (ADR-196 follow-up)", 
   expect(start).toBeGreaterThan(-1);
   expect(end).toBeGreaterThan(start);
 
-  const workdir = mkdtempSync(join(tmpdir(), "ask-llm brainstorm-"));
+  // The snippet reads workdir from bash $PWD, which is the resolved path. On macOS
+  // tmpdir() sits under the /var -> /private/var symlink, so compare the real path.
+  const workdir = realpathSync(mkdtempSync(join(tmpdir(), "ask-llm brainstorm-")));
   try {
     writeFileSync(
       join(workdir, "prompt.md"),
