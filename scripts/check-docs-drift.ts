@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { llmsFiles } from "./generate-llms.ts";
+import { checkSkillModelPins } from "./skill-model-pins.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const packagesDir = join(root, "packages");
@@ -184,6 +185,9 @@ if (routineSpec !== null) {
     if (!routineSpec.includes(reference)) errors.push(`${routineSpecPath} no longer references ${reference}`);
   }
 }
+
+// Skills and agents are what hosts follow, so a model id there must be a current pin.
+errors.push(...checkSkillModelPins(root));
 
 if (errors.length > 0) {
   console.error(errors.join("\n"));

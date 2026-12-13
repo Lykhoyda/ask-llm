@@ -86,6 +86,21 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
   },
 };
 
+// Exact model ids that skills and agents pin for one workflow, beyond each provider's
+// default and fallback. The skill text is what hosts follow; this list is the record
+// that scripts/check-docs-drift.ts accepts as current, so a skill cannot keep naming a
+// model after its pin moves. Effort-tier forms (`<pin>-high`) are accepted from the base pin.
+export const WORKFLOW_MODEL_PINS = {
+  // /astra-review and the astra-reviewer agent (ADR-199).
+  astraReview: "gpt-6.2-astra",
+  // The /brainstorm frontier panel's Astra participant.
+  brainstormAstra: "gpt-6.3-astra",
+  // Gemini CLI brainstorm participant; agy lists only tiered ids, so /carbon-review sends gemini-4-carbon-high.
+  carbon: "gemini-4-carbon",
+  // Opt-in Claude reviewer for codex-pair on Grok CLI and Pi.
+  pairClaudeReviewer: "claude-opus-5-5",
+} as const;
+
 export const INSTALL_HINTS: Record<string, string> = {
   gemini: "npm install -g @google/gemini-cli",
   codex: "npm install -g @openai/codex",
