@@ -15,8 +15,8 @@ The portable workflow is `ask-llm-brainstorm`; Claude Code retains `/brainstorm`
 ## Consult one exact Codex model
 
 ```text
-/brainstorm --external-only --no-fallback codex@codex-cli:gpt-6.2-astra "Review the trade-offs of this queue design"
-/skill:ask-llm-brainstorm --external-only codex@codex-cli:gpt-6.2-astra "Review this queue design"
+/brainstorm --external-only --no-fallback codex@codex-cli:gpt-6.3-astra "Review the trade-offs of this queue design"
+/skill:ask-llm-brainstorm --external-only codex@codex-cli:gpt-6.3-astra "Review this queue design"
 ```
 
 `--external-only` accepts one `codex@codex-cli:<exact-model-id>` participant and implies `--no-fallback`. The current host prepares the context and relays one read-only Codex consultation at high reasoning effort. The result identifies the transport, selected model and configured effort. A rejection on the named model ends the run with that error. The result contains only the external contribution, with no coordinator view or consensus.
@@ -35,7 +35,7 @@ Update the skill and tool together. Claude Code and other MCP hosts prefer a com
 | Participant | Route |
 |---|---|
 | Claude Fable | Isolated read-only Claude Code subagent pinned to `fable`, the route `/fable-review` uses |
-| GPT-6.2 Astra | Codex `gpt-6.2-astra` at `high` effort, read-only |
+| GPT-6.3 Astra | Codex `gpt-6.3-astra` at `high` effort, read-only |
 | Gemini 4 Carbon (High) | Antigravity `gemini-4-carbon-high` through unified `ask-llm`; the ID carries the High tier |
 
 The host view is non-voting evidence. A participant the host cannot run, or whose tool cannot honor its pins, is listed as unavailable and the others still run; a reported fallback or different selected model is disclosed and excluded. A point is frontier consensus only when at least two participants that answered state it independently. Fewer than three answers make the run partial. Only Claude Code can run the Fable participant, so Pi and other hosts list it as unavailable. On Claude Code the panel runs in the main conversation rather than in the brainstorm coordinator, because a subagent cannot launch the Fable subagent. The Carbon participant follows the [Antigravity execution gate](/providers/antigravity).
