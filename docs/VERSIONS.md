@@ -10,7 +10,7 @@ Pins live in each provider's `packages/<name>-mcp/src/constants.ts`. `packages/l
 
 ## Model-version watch
 
-[`.github/routines/model-version-watch.md`](../.github/routines/model-version-watch.md) is the complete spec (that path is CI-enforced). Read-only: comments on the rolling tracker, or one issue per finding. A human opens the PR. Overview: [ROUTINES.md](ROUTINES.md). The Friday CLI-drift tracker in the same file owns flag/output/auth drift, not model ids.
+[`.github/routines/model-version-watch.md`](../.github/routines/model-version-watch.md) is the complete spec (that path is CI-enforced). It runs locally on the maintainer's Mac in the Friday sweep, and whenever the daily `scripts/upstream-poll.ts` reports a changed catalog (ADR-214). Read-only: comments on the rolling tracker, or one issue per finding. A human opens the PR. Overview: [ROUTINES.md](ROUTINES.md). The upstream-CLI drift tracker there owns flag/output/auth drift, not model ids, and its host-harness lane owns skill, plugin, hook and MCP config changes.
 
 ## Provider CLI and host floors
 
@@ -18,7 +18,7 @@ Pins live in each provider's `packages/<name>-mcp/src/constants.ts`. `packages/l
 - **Pi:** published host floor must equal the oldest exact `pi-package-smoke` matrix pin. [AGENTS.md](../AGENTS.md), [PI-COMPATIBILITY.md](PI-COMPATIBILITY.md).
 - **Grok Build:** large prompts require `--prompt-file` advertised in `grok --help` (1.0.5+).
 - **Codex:** `FACTORY_DEFAULT_MODEL` and `CODEX_PAIR_MODEL` use `gpt-6.2-sol`. Pairing uses `high` effort and the `codex-pair-defaults.json` quota fallback (`gpt-6.1-terra`, checked against `MODELS.FALLBACK`). `/astra-review` pins `gpt-6.2-astra`. Both GPT-6.2 models were verified with a ChatGPT subscription on Codex CLI 0.167.0, and its refreshed catalog lists no minimum client version for either (ADR-199). The executor still probes `codex --version` for an explicit legacy `gpt-6-astra` selection and enforces the 0.153.0 floor from ADR-163.
-- Other CLIs have no additional hard `MINIMUM_*` here; the Friday routine in [ROUTINES.md](ROUTINES.md) watches their releases.
+- Other CLIs have no additional hard `MINIMUM_*` here; the daily poll and Friday sweep in [ROUTINES.md](ROUTINES.md) watch their releases.
 
 Harness-facing pin changes still use `yarn prepr:harness` — [HARNESS-SMOKE.md](HARNESS-SMOKE.md). That gate does not bump versions.
 
