@@ -8,7 +8,7 @@ description: Setup, removal, diagnostics and existing server modes.
 
 | Command | Behavior |
 |---|---|
-| `ask-llm setup` | Open one grouped host picker (found hosts ticked except deprecated Gemini CLI), apply ticked hosts, and print a quiet summary |
+| `ask-llm setup` | Open one grouped host picker (found hosts ticked; deprecated Gemini CLI omitted), apply ticked hosts, and print a quiet summary |
 | `ask-llm setup --verbose` | Show the full command preview, individual backup paths and generic client snippet alongside setup |
 | `ask-llm setup --dry-run --json` | Preview only; JSON is available only with `--dry-run` |
 | `ask-llm setup --host claude,cursor` | Limit the picker and changes to the named hosts (`--host gemini` still installs Gemini CLI) |

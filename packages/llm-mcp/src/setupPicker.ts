@@ -191,6 +191,11 @@ export function buildPickerModel(
   const hostById = new Map(hosts.map((host) => [host.id, host]));
 
   for (const entry of plan) {
+    const deprecated = entry.id === "gemini";
+    const explicitGemini = Boolean(explicitHosts?.includes("gemini"));
+    // Deprecated Gemini CLI is omitted from the picker unless explicitly requested with --host gemini (ADR-216).
+    if (deprecated && !explicitGemini) continue;
+
     const detected = hostById.get(entry.id);
     if (!entry.installed) {
       notInstalled.push({
@@ -200,8 +205,6 @@ export function buildPickerModel(
       });
       continue;
     }
-    const deprecated = entry.id === "gemini";
-    const explicitGemini = Boolean(explicitHosts?.includes("gemini"));
     const hostFindings = findings.filter((finding) => finding.id === entry.id);
     const plugin = plugins.find((item) => item.id === entry.id);
     const { summary, actionable } = describeHostRow(entry, hostFindings, plugin, skills, deprecated, explicitGemini);
@@ -211,7 +214,7 @@ export function buildPickerModel(
       version: entry.version,
       summary,
       actionable,
-      defaultChecked: actionable && (!deprecated || explicitGemini),
+      defaultChecked: actionable,
       deprecated,
     });
   }

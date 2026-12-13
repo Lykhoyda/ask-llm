@@ -20,7 +20,7 @@ import { formatQuietSummary, shortenHome } from "../setupSummary.js";
 import type { SkillsPlan, WorkflowResult } from "../skills.js";
 
 // Covers ADR-216: one grouped host picker (no new dependency), fallback single prompt,
-// Gemini CLI unticked/deprecated by default (--host gemini still installs it), quiet summary with
+// Gemini CLI omitted from the picker (--host gemini opt-in), quiet summary with
 // numbered manual steps and home shortening, and NO_COLOR/CI plain text.
 
 const HOME = "/Users/example";
@@ -156,27 +156,26 @@ function pastedRunFixture(explicitHosts?: HostId[]) {
 }
 
 describe("setup picker model", () => {
-  it("groups each installed host into one row, ticks found hosts except deprecated Gemini CLI, and notes leftover OpenCode", () => {
+  it("groups each installed host into one row, omits deprecated Gemini CLI entirely, and notes leftover OpenCode", () => {
     const { model } = pastedRunFixture();
     expect(model.rows.map(({ id, defaultChecked, deprecated }) => ({ id, defaultChecked, deprecated }))).toEqual([
       { id: "claude", defaultChecked: true, deprecated: false },
       { id: "codex", defaultChecked: true, deprecated: false },
       { id: "agy", defaultChecked: true, deprecated: false },
       { id: "grok", defaultChecked: true, deprecated: false },
-      { id: "gemini", defaultChecked: false, deprecated: true },
       { id: "cursor", defaultChecked: true, deprecated: false },
       { id: "claude-desktop", defaultChecked: true, deprecated: false },
       { id: "pi", defaultChecked: true, deprecated: false },
     ]);
+    expect(model.rows.find(({ id }) => id === "gemini")).toBeUndefined();
     expect(model.rows.find(({ id }) => id === "claude")?.summary).toBe("add server · plugin already in");
     expect(model.rows.find(({ id }) => id === "agy")?.summary).toBe("add server · copy skills");
     expect(model.rows.find(({ id }) => id === "codex")?.summary).toBe("skills · server is a manual step");
     expect(model.rows.find(({ id }) => id === "claude-desktop")?.summary).toBe("replace earlier npx entry");
-    expect(model.rows.find(({ id }) => id === "gemini")?.summary).toBe("deprecated: use Antigravity");
     expect(model.notInstalled).toEqual([{ id: "opencode", name: "OpenCode", leftoverConfig: true }]);
   });
 
-  it("ticks Gemini CLI by default when --host gemini is passed explicitly", () => {
+  it("includes and ticks Gemini CLI when --host gemini is passed explicitly", () => {
     const { model } = pastedRunFixture(["gemini"]);
     const gemini = model.rows.find(({ id }) => id === "gemini");
     expect(gemini?.defaultChecked).toBe(true);
@@ -218,53 +217,56 @@ describe("interactive picker key handling", () => {
         deprecated: false,
       },
       {
-        id: "gemini",
-        name: "Gemini CLI",
-        version: "0.73.0",
-        summary: "deprecated: use Antigravity",
+        id: "grok",
+        name: "Grok Build",
+        version: "1.0.70",
+        summary: "add server · skills",
         actionable: true,
-        defaultChecked: false,
-        deprecated: true,
+        defaultChecked: true,
+        deprecated: false,
       },
     ],
     notInstalled: [{ id: "opencode", name: "OpenCode", leftoverConfig: true }],
   };
 
-  it("confirms all default-ticked hosts on Enter and prints the one-line backup notice", async () => {
+  it("confirms all default-ticked hosts on Enter, omits Gemini CLI, and prints the one-line backup notice", async () => {
+    const { model } = pastedRunFixture();
     const io = fakeStreams("ok");
-    const promise = runSetupPicker(sampleModel, { stdin: io.stdin, stdout: io.stdout, env: { NO_COLOR: "1" } });
+    const promise = runSetupPicker(model, { stdin: io.stdin, stdout: io.stdout, env: { NO_COLOR: "1" } });
     io.stdin.write("\r");
     const picked = await promise;
-    expect(picked).toEqual(["claude", "agy"]);
+    expect(picked).toEqual(["claude", "codex", "agy", "grok", "cursor", "claude-desktop", "pi"]);
     expect(io.rawCalls).toEqual([true, false]);
     expect(io.output()).toContain(BACKUP_NOTICE);
     expect(io.output()).toContain("Not installed: OpenCode (its old config is left alone)");
+    expect(io.output()).not.toContain("Gemini CLI");
   });
 
-  it("handles arrow navigation and space to untick one host and tick Gemini CLI", async () => {
+  it("handles arrow navigation and space to untick and re-tick hosts", async () => {
     const io = fakeStreams("ok");
     const promise = runSetupPicker(sampleModel, { stdin: io.stdin, stdout: io.stdout, env: { NO_COLOR: "1" } });
-    // Cursor starts on claude (0): untick claude, move down twice to gemini (2), tick gemini, Enter.
+    // Cursor starts on claude (0): untick claude, move down twice to grok (2), untick grok, move up to agy, Enter.
     io.stdin.write(" ");
     io.stdin.write("\x1b[B");
     io.stdin.write("\x1b[B");
     io.stdin.write(" ");
+    io.stdin.write("\x1b[A");
     io.stdin.write("\r");
-    expect(await promise).toEqual(["agy", "gemini"]);
+    expect(await promise).toEqual(["agy"]);
   });
 
   it("toggles all/none with 'a'", async () => {
     const io = fakeStreams("ok");
     const promise = runSetupPicker(sampleModel, { stdin: io.stdin, stdout: io.stdout, env: { NO_COLOR: "1" } });
-    // First 'a' ticks all selectable rows (including gemini); Enter confirms all 3.
+    // All 3 start ticked: first 'a' clears all; Enter returns empty array.
     io.stdin.write("a\r");
-    expect(await promise).toEqual(["claude", "agy", "gemini"]);
+    expect(await promise).toEqual([]);
 
     const io2 = fakeStreams("ok");
     const promise2 = runSetupPicker(sampleModel, { stdin: io2.stdin, stdout: io2.stdout, env: { NO_COLOR: "1" } });
-    // First 'a' ticks all 3; second 'a' clears all; Enter returns empty array.
+    // First 'a' clears all; second 'a' ticks all 3 again; Enter confirms all 3.
     io2.stdin.write("aa\r");
-    expect(await promise2).toEqual([]);
+    expect(await promise2).toEqual(["claude", "agy", "grok"]);
   });
 
   it("cancels cleanly on 'q' and Ctrl+C and restores raw mode", async () => {
@@ -282,10 +284,10 @@ describe("interactive picker key handling", () => {
     const promise = runSetupPicker(sampleModel, { stdin: io.stdin, stdout: io.stdout, env: { NO_COLOR: "1" } });
     io.stdin.write("2\n");
     const picked = await promise;
-    expect(picked).toEqual(["claude"]);
-    expect(io.output()).toContain("Install for all 2? Enter = yes, or type numbers to leave out:");
+    expect(picked).toEqual(["claude", "grok"]);
+    expect(io.output()).toContain("Install for all 3? Enter = yes, or type numbers to leave out:");
     expect(io.output()).toContain("1. [x] Claude Code 2.1.346");
-    expect(io.output()).toContain("3. [ ] Gemini CLI 0.73.0");
+    expect(io.output()).toContain("3. [x] Grok Build 1.0.70");
 
     const ioAll = fakeStreams("throws");
     const allPromise = runSetupPicker(sampleModel, {
@@ -294,7 +296,7 @@ describe("interactive picker key handling", () => {
       env: { NO_COLOR: "1" },
     });
     ioAll.stdin.write("\n");
-    expect(await allPromise).toEqual(["claude", "agy"]);
+    expect(await allPromise).toEqual(["claude", "agy", "grok"]);
   });
 
   it("suppresses ANSI colors when NO_COLOR, CI, or non-TTY stdout is active", () => {
