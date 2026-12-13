@@ -577,17 +577,24 @@ describe("ask-llm setup", () => {
     expect(backups()).toHaveLength(HOSTS.length - 1);
   });
 
-  it("omits Gemini CLI from default -y skills and restores full detail with --verbose", () => {
+  it("omits Gemini CLI from default -y and --verbose previews while keeping --host gemini opt-in", () => {
     const quiet = ask("setup", "-y");
     expect(quiet.status).toBe(1);
     expect(quiet.stdout).not.toContain("Any other MCP client (stdio)");
     expect(readFileSync(join(home, "npx-argv"), "utf8")).not.toContain("gemini-cli");
 
-    const verbose = ask("setup", "--verbose", "-y", "--host", "gemini");
-    expect(verbose.status).toBe(0);
-    expect(verbose.stdout).toContain("Any other MCP client (stdio)");
-    expect(verbose.stdout).toContain("Gemini CLI 0.46.0: registered");
-    expect(verbose.stdout).toContain("may reformat its config file");
+    const verboseUnfiltered = ask("setup", "--verbose", "-y");
+    expect(verboseUnfiltered.status).toBe(1);
+    expect(verboseUnfiltered.stdout).toContain("Any other MCP client (stdio)");
+    expect(verboseUnfiltered.stdout).not.toContain("Gemini CLI");
+    expect(verboseUnfiltered.stdout).not.toContain("gemini mcp add");
+    expect(verboseUnfiltered.stdout).not.toContain("gemini-cli");
+
+    const verboseGemini = ask("setup", "--verbose", "-y", "--host", "gemini");
+    expect(verboseGemini.status).toBe(0);
+    expect(verboseGemini.stdout).toContain("Any other MCP client (stdio)");
+    expect(verboseGemini.stdout).toContain("Gemini CLI 0.46.0: registered");
+    expect(verboseGemini.stdout).toContain("may reformat its config file");
     expect(calls().gemini).toEqual([ADD.gemini]);
   });
 

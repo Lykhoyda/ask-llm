@@ -158,14 +158,14 @@ function pastedRunFixture(explicitHosts?: HostId[]) {
 describe("setup picker model", () => {
   it("groups each installed host into one row, omits deprecated Gemini CLI entirely, and notes leftover OpenCode", () => {
     const { model } = pastedRunFixture();
-    expect(model.rows.map(({ id, defaultChecked, deprecated }) => ({ id, defaultChecked, deprecated }))).toEqual([
-      { id: "claude", defaultChecked: true, deprecated: false },
-      { id: "codex", defaultChecked: true, deprecated: false },
-      { id: "agy", defaultChecked: true, deprecated: false },
-      { id: "grok", defaultChecked: true, deprecated: false },
-      { id: "cursor", defaultChecked: true, deprecated: false },
-      { id: "claude-desktop", defaultChecked: true, deprecated: false },
-      { id: "pi", defaultChecked: true, deprecated: false },
+    expect(model.rows.map(({ id, actionable, deprecated }) => ({ id, actionable, deprecated }))).toEqual([
+      { id: "claude", actionable: true, deprecated: false },
+      { id: "codex", actionable: true, deprecated: false },
+      { id: "agy", actionable: true, deprecated: false },
+      { id: "grok", actionable: true, deprecated: false },
+      { id: "cursor", actionable: true, deprecated: false },
+      { id: "claude-desktop", actionable: true, deprecated: false },
+      { id: "pi", actionable: true, deprecated: false },
     ]);
     expect(model.rows.find(({ id }) => id === "gemini")).toBeUndefined();
     expect(model.rows.find(({ id }) => id === "claude")?.summary).toBe("add server · plugin already in");
@@ -178,19 +178,19 @@ describe("setup picker model", () => {
   it("includes and ticks Gemini CLI when --host gemini is passed explicitly", () => {
     const { model } = pastedRunFixture(["gemini"]);
     const gemini = model.rows.find(({ id }) => id === "gemini");
-    expect(gemini?.defaultChecked).toBe(true);
+    expect(gemini?.actionable).toBe(true);
     expect(gemini?.deprecated).toBe(true);
     expect(gemini?.summary).toContain("deprecated: use Antigravity");
   });
 
-  it("marks hosts with nothing to do as already set up and unticked", () => {
+  it("marks hosts with nothing to do as already set up and not actionable", () => {
     const { hosts, plan, plugins, skills } = pastedRunFixture();
     const claudePlan = plan.map((entry) =>
       entry.id === "claude" ? { ...entry, action: "up-to-date" as const } : entry,
     );
     const model = buildPickerModel(hosts, claudePlan, [], plugins, skills, "1.11.1");
     const claude = model.rows.find(({ id }) => id === "claude");
-    expect(claude).toMatchObject({ actionable: false, defaultChecked: false, summary: "already set up" });
+    expect(claude).toMatchObject({ actionable: false, summary: "already set up" });
   });
 });
 
@@ -204,7 +204,6 @@ describe("interactive picker key handling", () => {
         version: "2.1.346",
         summary: "add server · plugin already in",
         actionable: true,
-        defaultChecked: true,
         deprecated: false,
       },
       {
@@ -213,7 +212,6 @@ describe("interactive picker key handling", () => {
         version: "1.5.30",
         summary: "add server · copy skills",
         actionable: true,
-        defaultChecked: true,
         deprecated: false,
       },
       {
@@ -222,7 +220,6 @@ describe("interactive picker key handling", () => {
         version: "1.0.70",
         summary: "add server · skills",
         actionable: true,
-        defaultChecked: true,
         deprecated: false,
       },
     ],
@@ -403,6 +400,41 @@ describe("quiet summary formatting", () => {
     const raw = `add {"command":"${HOME}/.local/bin/ask-llm-mcp","args":[]} at mcpServers.ask-llm in ${HOME}/.cursor/mcp.json`;
     expect(shortenHome(raw, HOME)).toBe(
       `add {"command":"${HOME}/.local/bin/ask-llm-mcp","args":[]} at mcpServers.ask-llm in ~/.cursor/mcp.json`,
+    );
+  });
+
+  it("surfaces kept earlier entries when a host registration is conflicted or manual", () => {
+    const { hosts, plan } = pastedRunFixture();
+    const results: HostResult[] = [
+      {
+        id: "cursor",
+        name: "Cursor",
+        status: "conflict",
+        detail: "an ask-llm entry already runs `/opt/other/ask-llm-mcp`",
+        manual: `replace mcpServers.ask-llm in ${HOME}/.cursor/mcp.json with {"command":"${SERVER}","args":[]}`,
+      },
+    ];
+    const migrated: HostResult[] = [
+      {
+        id: "cursor",
+        name: "Cursor entry codex",
+        status: "kept",
+        detail: "Ask LLM is not registered in Cursor yet, so this entry stays",
+      },
+    ];
+    const summary = formatQuietSummary({
+      hosts,
+      plan,
+      findings: [],
+      results,
+      migrated,
+      workflows: [],
+      serverPath: SERVER,
+      home: HOME,
+      color: false,
+    });
+    expect(summary).toContain(
+      "! Cursor           existing entry kept (step 1) · earlier entry kept; rerun setup after step 1",
     );
   });
 });

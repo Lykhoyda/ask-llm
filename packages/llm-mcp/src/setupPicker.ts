@@ -16,7 +16,6 @@ export interface PickerRow {
   version?: string;
   summary: string;
   actionable: boolean;
-  defaultChecked: boolean;
   deprecated: boolean;
 }
 
@@ -111,7 +110,6 @@ function describeHostRow(
   plugin: PluginPlan | undefined,
   skills: SkillsPlan,
   deprecated: boolean,
-  explicitGemini: boolean,
 ): { summary: string; actionable: boolean } {
   const autoParts: string[] = [];
   const noteParts: string[] = [];
@@ -169,9 +167,6 @@ function describeHostRow(
       actionable: false,
     };
   }
-  if (deprecated && !explicitGemini) {
-    return { summary: "deprecated: use Antigravity", actionable: true };
-  }
   const parts = [...autoParts, ...noteParts];
   if (deprecated) parts.push("deprecated: use Antigravity");
   return { summary: parts.join(" · "), actionable: true };
@@ -207,14 +202,13 @@ export function buildPickerModel(
     }
     const hostFindings = findings.filter((finding) => finding.id === entry.id);
     const plugin = plugins.find((item) => item.id === entry.id);
-    const { summary, actionable } = describeHostRow(entry, hostFindings, plugin, skills, deprecated, explicitGemini);
+    const { summary, actionable } = describeHostRow(entry, hostFindings, plugin, skills, deprecated);
     rows.push({
       id: entry.id,
       name: entry.name,
       version: entry.version,
       summary,
       actionable,
-      defaultChecked: actionable,
       deprecated,
     });
   }
@@ -302,9 +296,8 @@ export async function runFallbackPicker(model: PickerModel, io: PickerIO): Promi
   ];
   for (let index = 0; index < actionableRows.length; index++) {
     const row = actionableRows[index];
-    const mark = row.defaultChecked ? "[x]" : "[ ]";
-    const summaryText = row.deprecated && !row.defaultChecked ? colors.warn(row.summary) : colors.dim(row.summary);
-    lines.push(`  ${index + 1}. ${mark} ${hostLabel(row).padEnd(nameWidth)} ${summaryText}`);
+    const summaryText = row.deprecated ? colors.warn(row.summary) : colors.dim(row.summary);
+    lines.push(`  ${index + 1}. [x] ${hostLabel(row).padEnd(nameWidth)} ${summaryText}`);
   }
   for (const row of alreadyRows) {
     lines.push(colors.dim(`     - ${hostLabel(row).padEnd(nameWidth)} ${row.summary}`));
@@ -314,31 +307,20 @@ export async function runFallbackPicker(model: PickerModel, io: PickerIO): Promi
   lines.push("", colors.dim("Every command: --dry-run"), "");
   io.stdout.write(`${lines.join("\n")}\n`);
 
-  const defaultSelected = actionableRows.filter((row) => row.defaultChecked);
   // Pass terminal: false because raw mode is unavailable on this stream; readline still writes the prompt to output.
   const rl = createInterface({ input: io.stdin, output: io.stdout, terminal: false });
   try {
-    const promptText =
-      defaultSelected.length > 0
-        ? `Install for all ${defaultSelected.length}? Enter = yes, or type numbers to leave out: `
-        : "No hosts ticked by default. Type numbers to install, or press Enter to cancel: ";
+    const promptText = `Install for all ${actionableRows.length}? Enter = yes, or type numbers to leave out: `;
     const answer = (await rl.question(promptText)).trim();
 
-    if (defaultSelected.length === 0) {
-      if (answer === "" || /^(q|quit|n|no)$/i.test(answer)) return null;
-      const picks = parseNumbers(answer, actionableRows.length);
-      if (!picks) return null;
-      return actionableRows.filter((_, idx) => picks.has(idx + 1)).map((row) => row.id);
-    }
-
     if (answer === "" || /^(y|yes)$/i.test(answer)) {
-      return defaultSelected.map((row) => row.id);
+      return actionableRows.map((row) => row.id);
     }
     if (/^(q|quit|n|no)$/i.test(answer)) return null;
 
     const excluded = parseNumbers(answer, actionableRows.length);
     if (!excluded) return null;
-    return defaultSelected.filter((row) => !excluded.has(actionableRows.indexOf(row) + 1)).map((row) => row.id);
+    return actionableRows.filter((_, index) => !excluded.has(index + 1)).map((row) => row.id);
   } finally {
     rl.close();
   }
@@ -366,7 +348,7 @@ export async function runSetupPicker(model: PickerModel, io: PickerIO): Promise<
   }
 
   const colors = createColors(shouldUseColor(io.stdout, io.env));
-  const checked = new Set<HostId>(model.rows.filter((row) => row.defaultChecked).map((row) => row.id));
+  const checked = new Set<HostId>(model.rows.filter((row) => row.actionable).map((row) => row.id));
   let cursor = selectableIndexes[0];
   let renderedVisualLines = 0;
 

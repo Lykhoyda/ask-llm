@@ -338,22 +338,10 @@ export async function runSetupCli(args: string[], ownCli: string): Promise<numbe
     ? options.hosts.filter((id) => hosts.some((host) => host.id === id && !host.installed))
     : [];
 
-  if (options.verbose) {
-    process.stdout.write(
-      formatPreview(
-        `ask-llm setup: each change runs the host's own command or merges one entry into its file.\n${REFORMAT_NOTICE}`,
-        server,
-        shown,
-        findings,
-        workflows,
-      ),
-    );
-  }
-
   let selectedActionable: HostId[];
   if (options.yes) {
     if (!options.verbose) process.stdout.write(`${BACKUP_NOTICE}\n`);
-    selectedActionable = pickerModel.rows.filter((row) => row.defaultChecked).map((row) => row.id);
+    selectedActionable = pickerModel.rows.filter((row) => row.actionable).map((row) => row.id);
   } else if (pickerModel.rows.some((row) => row.actionable)) {
     const picked = await runSetupPicker(pickerModel, {
       stdin: process.stdin,
@@ -377,10 +365,23 @@ export async function runSetupCli(args: string[], ownCli: string): Promise<numbe
   const alreadySetUpIds = pickerModel.rows.filter((row) => !row.actionable).map((row) => row.id);
   const effectiveHosts = [...new Set<HostId>([...selectedActionable, ...alreadySetUpIds, ...requestedNotInstalled])];
 
+  const selectedPlan = shown.filter((entry) => effectiveHosts.includes(entry.id));
   const selectedFindings = findings.filter((finding) => effectiveHosts.includes(finding.id));
   const selectedPlugins = workflows.plugins.filter((plugin) => effectiveHosts.includes(plugin.id));
   const selectedSkills = planSkills(hosts, effectiveHosts);
   const autoConfirm: Confirm = async () => true;
+
+  if (options.verbose) {
+    process.stdout.write(
+      formatPreview(
+        `ask-llm setup: each change runs the host's own command or merges one entry into its file.\n${REFORMAT_NOTICE}`,
+        server,
+        selectedPlan,
+        selectedFindings,
+        { plugins: selectedPlugins, skills: selectedSkills },
+      ),
+    );
+  }
 
   const registered = await applySetup(hosts, server.path, effectiveHosts, autoConfirm, process.env);
   const migrated = await applyMigration(selectedFindings, hosts, server.path, registered, autoConfirm, process.env);

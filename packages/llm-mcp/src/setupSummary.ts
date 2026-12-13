@@ -216,7 +216,7 @@ export function formatQuietSummary(input: QuietSummaryInput): string {
       reg.status === "manual" ||
       reg.status === "conflict" ||
       reg.status === "skipped" ||
-      hostMigs.some((item) => item.status === "manual" || item.status === "conflict") ||
+      hostMigs.some((item) => item.status === "manual" || item.status === "conflict" || item.status === "kept") ||
       hostWfs.some((item) => item.status === "manual");
 
     const doneParts: string[] = [];
@@ -245,6 +245,14 @@ export function formatQuietSummary(input: QuietSummaryInput): string {
     const retiredCount = hostMigs.filter((item) => item.status === "retired").length;
     if (retiredCount > 0) {
       doneParts.push(retiredCount === 1 ? "earlier entry removed" : `${retiredCount} earlier entries removed`);
+    }
+    const keptCount = hostMigs.filter((item) => item.status === "kept").length;
+    if (keptCount > 0) {
+      const step = hostStepMap.get(reg.id);
+      const subject = keptCount === 1 ? "earlier entry kept" : `${keptCount} earlier entries kept`;
+      issueParts.push(
+        step ? `${subject}; rerun setup after step ${step}` : `${subject}; rerun setup after registering`,
+      );
     }
     for (const mig of hostMigs) {
       if (mig.status === "failed") {
