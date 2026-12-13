@@ -113,7 +113,7 @@ describe("real deterministic adapter probes", () => {
     expect(results[0], results[0]?.detail).toMatchObject({
       id: soloBrainstorm.id,
       status: RESULTS.PASS,
-      detail: expect.stringContaining("Codex CLI · selected gpt-6.2-astra · reasoning effort configured high"),
+      detail: expect.stringContaining("Codex CLI · selected gpt-6.3-astra · reasoning effort configured high"),
     });
     for (const count of [
       "marketplace:1/1",

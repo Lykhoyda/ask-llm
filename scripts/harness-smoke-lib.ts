@@ -217,7 +217,7 @@ const EXACT_DRY_MODELS = Object.freeze({
   CURSOR_CODEX: "gpt-6.2-sol-high",
   PI: "openai-codex/gpt-6.2-sol",
   CODEX: "gpt-6.2-sol",
-  CODEX_ASTRA: "gpt-6.2-astra",
+  CODEX_ASTRA: "gpt-6.3-astra",
   CODEX_PAIR: "gpt-6.2-sol",
   GROK: "grok-4.7",
 } as const);
