@@ -216,7 +216,7 @@ async function fetchJson(url: string): Promise<Record<string, unknown>> {
 
 async function npmLatest(name: string): Promise<Reading> {
   try {
-    const body = await fetchJson(`https://registry.npmjs.org/${name.replace("/", "%2F")}/latest`);
+    const body = await fetchJson(`https://registry.npmjs.org/${name.replaceAll("/", "%2F")}/latest`);
     if (typeof body.version === "string") return { status: "ok", value: body.version };
     return { status: "unverified", reason: "npm answered without a version" };
   } catch (error) {
