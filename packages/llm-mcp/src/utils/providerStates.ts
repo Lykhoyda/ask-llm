@@ -51,7 +51,7 @@ export function providerDeprecationCheck(key: string, providerName: string): Dia
   return {
     name: `Deprecated: ${providerName}`,
     status: "warn",
-    message: notice,
+    message: notice.replace(/^Deprecated: /, ""),
     fix: INSTALL_HINTS.antigravity,
   };
 }

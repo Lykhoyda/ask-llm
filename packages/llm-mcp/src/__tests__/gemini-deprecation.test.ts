@@ -76,7 +76,8 @@ describe("Gemini CLI provider deprecation", () => {
     expect(providerDeprecationCheck("gemini", "Gemini")).toMatchObject({
       name: "Deprecated: Gemini",
       status: "warn",
-      message: notice,
+      // The check name already says "Deprecated", so the message drops the notice's own prefix.
+      message: notice.replace("Deprecated: ", ""),
       fix: expect.stringContaining("agy"),
     });
     expect(providerDeprecationCheck("antigravity", "Antigravity")).toBeUndefined();
