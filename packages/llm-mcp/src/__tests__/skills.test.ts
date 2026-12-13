@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -131,11 +130,14 @@ describe("installSkills through the pinned skills CLI", () => {
     expect(plan.agents.map(({ id }) => id)).toEqual(["cursor"]);
   });
 
-  it("prints an exact copy command for a host the skills CLI cannot reach, and never adds it to -a", () => {
+  it("plans direct skill copy with a fallback copy command for Antigravity, and never adds it to -a", () => {
     const plan = planSkills(hosts(["agy"]), undefined, PACKAGE_ROOT);
     expect(plan.argv).toBeUndefined();
-    expect(plan.manual).toHaveLength(1);
-    const { command } = plan.manual[0];
+    expect(plan.manual).toEqual([]);
+    expect(plan.copies).toHaveLength(1);
+    const { dir, skills, command } = plan.copies[0];
+    expect(dir).toBe(join(home, ".gemini", "config", "skills"));
+    expect(skills).toEqual(NAMES);
     expect(command).toContain(`mkdir -p ${join(home, ".gemini", "config", "skills")}`);
     expect(command).toContain(" && cp -R ");
     for (const name of NAMES) expect(command).toContain(join(PACKAGE_SKILLS, name));
@@ -226,32 +228,55 @@ describe("installSkills through the pinned skills CLI", () => {
     },
   );
 
-  it("refreshes Antigravity through its manual command and preserves foreign skills", () => {
+  it("copies only changed Antigravity skills directly, verifies contents, and preserves unchanged and foreign skills", async () => {
     const source = fixturePackage();
     const dir = join(home, ".gemini", "config", "skills");
     const foreign = join(dir, "my-skill", "SKILL.md");
     mkdirSync(join(foreign, ".."), { recursive: true });
     writeFileSync(foreign, "user-owned");
-    const runCopy = () => {
-      const plan = planSkills(hosts(["agy"]), undefined, source);
-      expect(plan.manual).toHaveLength(1);
-      execFileSync("sh", ["-c", plan.manual[0].command], { env });
-    };
-    runCopy();
+
+    const firstPlan = planSkills(hosts(["agy"]), undefined, source);
+    expect(firstPlan.copies).toHaveLength(1);
+    expect(firstPlan.copies[0].skills).toEqual(["ask-llm-compare", "ask-llm-review"]);
+    expect(await installSkills(firstPlan, yes, env)).toEqual([
+      expect.objectContaining({ id: "agy", status: "installed", copiedCount: 2 }),
+    ]);
     expect(planSkills(hosts(["agy"]), undefined, source).upToDate).toHaveLength(1);
+
+    const unchanged = join(dir, "ask-llm-compare", "SKILL.md");
+    const beforeMtimes = [statSync(unchanged).mtimeMs, statSync(foreign).mtimeMs];
     const reference = join(dir, "ask-llm-review", "references", "data.bin");
     writeFileSync(reference, "stale");
     writeFileSync(`${reference}.old`, "obsolete");
     const updated = "---\nname: ask-llm-review\n---\nVersion two\n";
     writeFileSync(join(source, "skills", "ask-llm-review", "SKILL.md"), updated);
-    runCopy();
+
+    const secondPlan = planSkills(hosts(["agy"]), undefined, source);
+    expect(secondPlan.copies).toHaveLength(1);
+    expect(secondPlan.copies[0].skills).toEqual(["ask-llm-review"]);
+    expect(await installSkills(secondPlan, yes, env)).toEqual([
+      expect.objectContaining({ id: "agy", status: "installed", copiedCount: 1 }),
+    ]);
     expect(readFileSync(join(dir, "ask-llm-review", "SKILL.md"), "utf8")).toBe(updated);
     expect(readFileSync(reference)).toEqual(Buffer.from([0, 1, 255]));
     expect(existsSync(`${reference}.old`)).toBe(false);
     expect(readFileSync(foreign, "utf8")).toBe("user-owned");
+    expect([statSync(unchanged).mtimeMs, statSync(foreign).mtimeMs]).toEqual(beforeMtimes);
     const again = planSkills(hosts(["agy"]), undefined, source);
+    expect(again.copies).toEqual([]);
     expect(again.manual).toEqual([]);
     expect(again.upToDate).toEqual([{ id: "agy", name: "Antigravity" }]);
+  });
+
+  it("reports Antigravity copy failures with the manual fallback command", async () => {
+    const source = fixturePackage();
+    const blockingFile = join(home, ".gemini", "config", "skills");
+    mkdirSync(join(blockingFile, ".."), { recursive: true });
+    writeFileSync(blockingFile, "not a directory");
+    const plan = planSkills(hosts(["agy"]), undefined, source);
+    const [result] = await installSkills(plan, yes, env);
+    expect(result).toMatchObject({ id: "agy", status: "failed", manual: plan.copies[0].command });
+    expect(result.detail).toBeTruthy();
   });
 
   it.each(["codex", "cursor"] as const)("reuses Pi's shared skills when adding %s", async (nextHost) => {

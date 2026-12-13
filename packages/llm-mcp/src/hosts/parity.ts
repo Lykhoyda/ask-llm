@@ -44,7 +44,7 @@ export const HOST_PARITY: Record<ParityRow, Record<HostId, string>> = {
   }),
   skills: row(SHARED_SKILLS, {
     claude: "the Claude plugin, installed by `ask-llm setup`",
-    agy: "`~/.gemini/config/skills`; `ask-llm setup` prints the copy command",
+    agy: "`~/.gemini/config/skills`, copied by `ask-llm setup`",
     grok: "`~/.grok/skills`, filled by `ask-llm setup`",
     "claude-desktop": "none (tools only)",
   }),

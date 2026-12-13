@@ -160,27 +160,41 @@ writeFileSync(file, JSON.stringify(settings));
 }
 
 describe("ask-llm setup", () => {
-  it("registers hosts with persisted records and leaves list-only hosts manual", () => {
+  it("registers hosts with persisted records, skips deprecated Gemini by default, and leaves list-only hosts manual", () => {
     const first = ask("setup", "-y");
     expect(first.stderr).toBe("");
     expect(first.status).toBe(1);
-    expect(first.stdout).toContain("Antigravity skills: manual");
-    expect(calls()).toEqual(Object.fromEntries(HOSTS.map((name) => [name, ADD[name] ? [ADD[name]] : []])));
-    expect(first.stdout).toContain("Claude Code 2.1.284: registered");
-    expect(first.stdout).toContain("Antigravity 1.2.13: registered");
+    expect(first.stdout).toContain("Setup backs up each file before changing it; backups may hold credentials");
+    expect(first.stdout).toMatch(/✔ Claude Code\s+server added · plugin installed/);
+    expect(first.stdout).toMatch(/✔ Antigravity\s+server added · \d+ skills copied/);
+    expect(first.stdout).toMatch(/! Codex CLI\s+skills installed · server needs you \(step 2\)/);
+    expect(first.stdout).not.toContain("Gemini CLI");
+    expect(calls()).toEqual({
+      claude: [ADD.claude],
+      codex: [],
+      agy: [],
+      grok: [ADD.grok],
+      gemini: [],
+    });
     expect(JSON.parse(readFileSync(join(home, FAKE_HOSTS.agy.file), "utf8")).mcpServers).toEqual({
       "ask-llm": { command: installedServer, args: [] },
     });
-    expect(first.stdout).toContain("start a new session");
-    expect(first.stdout).toContain("trusted folders");
-    expect(first.stdout).toContain("may reformat its config file");
+    expect(readFileSync(join(home, ".gemini/config/skills/ask-llm-review/SKILL.md"), "utf8")).toBe(
+      readFileSync(join(packageRoot, "skills/ask-llm-review/SKILL.md"), "utf8"),
+    );
+    expect(first.stdout).toContain("Start a new session to load the change.");
     expect(backups()).toEqual([]);
+
+    const gemini = ask("setup", "-y", "--host", "gemini");
+    expect(gemini.status).toBe(0);
+    expect(gemini.stdout).toMatch(/✔ Gemini CLI\s+server added/);
+    expect(gemini.stdout).toContain("trusted folders");
+    expect(calls().gemini).toEqual([ADD.gemini]);
 
     const second = ask("setup", "-y");
     expect(second.status).toBe(1);
-    expect(second.stdout).toContain("Codex CLI 0.158.0: manual");
-    expect(second.stdout).toContain("Claude Code plugin: already installed");
-    expect(second.stdout).toContain("Codex CLI skills: already installed");
+    expect(second.stdout).toMatch(/✔ Claude Code\s+already set up/);
+    expect(second.stdout).toMatch(/! Codex CLI\s+server needs you \(step 1\)/);
     expect(second.stdout).toContain("No changes.");
     expect(calls()).toEqual(Object.fromEntries(HOSTS.map((name) => [name, ADD[name] ? [ADD[name]] : []])));
     expect(readFileSync(join(home, "npx-argv"), "utf8").trim().split("\n")).toHaveLength(1);
@@ -194,12 +208,17 @@ describe("ask-llm setup", () => {
     const snippet = `[mcp_servers.ask-llm]\ntool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}`;
     const preview = JSON.parse(ask("setup", "--dry-run", "--json", "--host", "codex").stdout);
     expect(preview.hosts.find(({ id }: { id: string }) => id === "codex").manual).toContain(snippet);
-    for (const args of [["--dry-run"], ["-y"]]) {
+    for (const args of [["--dry-run"], ["--verbose", "-y"]]) {
       const result = ask("setup", ...args, "--host", "codex");
       expect(result.stdout).toContain(snippet);
       expect(result.stdout).toContain(`codex mcp add ask-llm -- ${installedServer}`);
       expect(result.stdout).toContain(`In ${file}, merge this setting`);
     }
+    const quiet = ask("setup", "-y", "--host", "codex");
+    expect(quiet.status).toBe(1);
+    expect(quiet.stdout).toContain(`codex mcp add ask-llm -- ${installedServer}`);
+    expect(quiet.stdout).toContain(`under [mcp_servers.ask-llm] set tool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}`);
+    expect(quiet.stdout).toContain("~/.codex/config.toml");
     expect(fakeArgv(home, "codex")).toEqual([]);
     expect(readFileSync(file, "utf8")).toBe(before);
   });
@@ -222,9 +241,9 @@ describe("ask-llm setup", () => {
 
     const result = ask("setup", "-y", "--host", "claude,codex,grok");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain("Claude Code plugin: installed");
-    expect(result.stdout).toContain("Codex CLI skills: installed");
-    expect(result.stdout).toContain("Grok Build skills: installed");
+    expect(result.stdout).toMatch(/✔ Claude Code\s+server added · plugin installed/);
+    expect(result.stdout).toMatch(/! Codex CLI\s+skills installed · server needs you/);
+    expect(result.stdout).toMatch(/✔ Grok Build\s+server added · skills installed/);
     const npx = readFileSync(join(home, "npx-argv"), "utf8");
     expect(npx).toContain(`add ${packageRoot} --skill `);
     expect(npx).toContain("-g -a codex grok -y");
@@ -241,9 +260,9 @@ describe("ask-llm setup", () => {
     writeFileSync(join(home, "npx-mode"), "fail");
     const result = ask("setup", "-y", "--host", "codex");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain("Codex CLI skills: failed (network error (exit 1))");
+    expect(result.stdout).toContain("Codex CLI skills failed: network error (exit 1)");
     expect(result.stdout).toContain(
-      `Run it manually: DISABLE_TELEMETRY=1 npx -y skills@1.7.0 add ${packageRoot} --skill `,
+      `Run manually: DISABLE_TELEMETRY=1 npx -y skills@1.7.0 add ${packageRoot} --skill `,
     );
   });
 
@@ -258,7 +277,7 @@ describe("ask-llm setup", () => {
     const before = readFileSync(file, "utf8");
     const result = ask("setup", "-y", "--host", "agy");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain(`Antigravity 1.2.13: conflict`);
+    expect(result.stdout).toMatch(/! Antigravity\s+.*existing entry kept/);
     expect(result.stdout).toContain(FOREIGN);
     expect(calls().agy).toEqual([]);
     expect(readFileSync(file, "utf8")).toBe(before);
@@ -275,7 +294,7 @@ describe("ask-llm setup", () => {
     const result = ask("setup", "-y", "--host", "grok");
     expect(result.status).toBe(0);
     expect(calls().grok).toEqual([ADD.grok]);
-    expect(result.stdout).toContain("Grok Build 1.0.40: registered");
+    expect(result.stdout).toMatch(/✔ Grok Build\s+server added · skills installed/);
   });
 
   it.each([
@@ -298,7 +317,7 @@ describe("ask-llm setup", () => {
     expect(remove.status).toBe(1);
     expect(setup.stdout).toContain("cannot read registration");
     expect(setup.stdout).toContain(
-      `Run it manually: ${commandText(["grok", "mcp", "add", "--scope", "user", "ask-llm", installedServer])}`,
+      `Run manually: ${commandText(["grok", "mcp", "add", "--scope", "user", "ask-llm", installedServer])}`,
     );
     expect(remove.stdout).toContain("cannot read registration");
     expect(calls().grok).toEqual([]);
@@ -309,19 +328,19 @@ describe("ask-llm setup", () => {
     setFakeMode(home, "grok", "fail");
     const result = ask("setup", "-y", "--host", "grok,codex");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain("Grok Build 1.0.40: failed");
+    expect(result.stdout).toContain("Grok Build 1.0.40 failed");
     expect(result.stdout).toContain("unexpected argument --scope");
     expect(result.stdout).toContain(
-      `Run it manually: ${commandText(["grok", "mcp", "add", "--scope", "user", "ask-llm", installedServer])}`,
+      `Run manually: ${commandText(["grok", "mcp", "add", "--scope", "user", "ask-llm", installedServer])}`,
     );
-    expect(result.stdout).toContain("Codex CLI 0.158.0: manual");
+    expect(result.stdout).toMatch(/! Codex CLI\s+skills installed · server needs you/);
   });
 
   it("reports a requested host that is not installed instead of dropping it", () => {
     unlinkSync(join(bin, "gemini"));
     const result = ask("setup", "-y", "--host", "gemini");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain("Gemini CLI: skipped (not installed)");
+    expect(result.stdout).toMatch(/! Gemini CLI\s+skipped \(not installed\)/);
   });
 
   it.each([
@@ -344,9 +363,8 @@ describe("ask-llm setup", () => {
 
     const result = ask("setup", "-y", ...selection);
     expect(result.status, result.stderr).toBe(selection.length ? 0 : 1);
-    expect(result.stdout).toContain("Pi 0.87.1: registered");
-    expect(result.stdout).toContain("Pi skills: installed");
-    expect(result.stdout).not.toContain("Run it manually: pi install");
+    expect(result.stdout).toMatch(/✔ Pi\s+package added · skills installed/);
+    expect(result.stdout).not.toContain("Run manually: pi install");
     expect(fakeArgv(home, "pi")).toEqual([["install", packageRoot]]);
     expect(readFileSync(join(home, ".fake-pi-version"), "utf8")).toBe(INSTALLED_VERSION);
     const installed = readFileSync(settings, "utf8");
@@ -360,8 +378,8 @@ describe("ask-llm setup", () => {
 
     const second = ask("setup", "-y", "--host", "pi");
     expect(second.status).toBe(0);
-    expect(second.stdout).toContain("Pi 0.87.1: already registered");
-    expect(second.stdout).toContain("Pi skills: already installed");
+    expect(second.stdout).toMatch(/✔ Pi\s+already set up/);
+    expect(second.stdout).toContain("No changes.");
     const removed = ask("remove", "-y", "--host", "pi");
     expect(removed.status).toBe(0);
     expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual({ theme: "dark", packages: ["npm:other"] });
@@ -377,9 +395,9 @@ describe("ask-llm setup", () => {
     installPi(mode);
     const result = ask("setup", "-y", "--host", "pi");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain("Pi 0.87.1: failed");
+    expect(result.stdout).toContain("Pi 0.87.1 failed");
     expect(result.stdout).toContain(mode === "fail" ? "install failed (exit 2)" : "entry was not found after");
-    expect(result.stdout).toContain(`Run it manually: pi install ${packageRoot}`);
+    expect(result.stdout).toContain(`Run manually: pi install ${packageRoot}`);
     expect(fakeArgv(home, "pi")).toEqual([["install", packageRoot]]);
     expect(existsSync(join(home, ".pi/agent/settings.json"))).toBe(false);
   });
@@ -406,7 +424,7 @@ describe("ask-llm setup", () => {
       });
     expect(run("--dry-run").status).toBe(0);
     expect(fakeArgv(home, "pi")).toEqual([]);
-    const first = run("-y");
+    const first = run("--verbose", "-y");
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).toContain("Pi 0.87.1: registered");
     expect(readFileSync(join(home, ".fake-pi-profile"), "utf8")).toBe(profile);
@@ -420,7 +438,7 @@ describe("ask-llm setup", () => {
     expect(readFileSync(join(home, saved[0]), "utf8")).toBe(original);
     expect(first.stdout).toContain(`Backup: ${join(home, saved[0])}`);
     expect(existsSync(join(home, ".pi"))).toBe(false);
-    const second = run("-y");
+    const second = run("--verbose", "-y");
     expect(second.status).toBe(0);
     expect(second.stdout).toContain("Pi 0.87.1: already registered");
     expect(fakeArgv(home, "pi")).toEqual([["install", packageRoot]]);
@@ -501,11 +519,11 @@ describe("ask-llm setup", () => {
     writeFileSync(join(home, ".cursor/mcp.json"), content);
     const result = ask("setup", "-y", "--host", "cursor");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain(`Cursor: conflict (an ask-llm entry already runs \`${FOREIGN}\``);
+    expect(result.stdout).toContain(`Cursor: an ask-llm entry already runs \`${FOREIGN}\``);
     expect(result.stdout).toContain(
-      `Entry for this install (not written): preserve custom settings and command options you still need, then: replace mcpServers.ask-llm in ${join(home, ".cursor/mcp.json")} with {"command":"${installedServer}","args":[]}`,
+      `Entry for this install (not written): preserve custom settings and command options you still need, then: replace mcpServers.ask-llm in ~/.cursor/mcp.json with {"command":"${installedServer}","args":[]}`,
     );
-    expect(result.stdout).not.toContain("Run it manually");
+    expect(result.stdout).not.toContain("Run manually");
     expect(readFileSync(join(home, ".cursor/mcp.json"), "utf8")).toBe(content);
     expect(ask("remove", "-y", "--host", "cursor").stdout).toContain("Cursor: not removed");
     expect(readFileSync(join(home, ".cursor/mcp.json"), "utf8")).toBe(content);
@@ -534,23 +552,43 @@ describe("ask-llm setup", () => {
     writeConfigFiles();
     const result = ask("setup", "-y");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain("Each backup may contain credentials");
-    expect(result.stdout).toContain("remains until you delete it");
+    expect(result.stdout).toContain("backups may hold credentials and stay until you delete them");
+    expect(result.stdout).toContain("3 backups saved beside their files (*.ask-llm-backup-*)");
     const saved = backups();
-    expect(saved).toHaveLength(HOSTS.length - 1);
+    expect(saved).toHaveLength(HOSTS.length - 2);
     for (const [id, [file, content]] of Object.entries(CONFIG_FILES)) {
-      if (id === "codex") {
+      if (id === "codex" || id === "gemini") {
         expect(readFileSync(join(home, file), "utf8")).toBe(content);
         continue;
       }
       const backup = saved.find((path) => path.startsWith(`${file}.ask-llm-backup-`));
       expect(backup).toBeDefined();
       expect(readFileSync(join(home, backup as string), "utf8")).toBe(content);
-      expect(result.stdout).toContain(`Backup: ${join(home, backup as string)}`);
     }
 
-    expect(ask("setup", "-y").stdout).not.toContain("Backup:");
-    expect(backups()).toEqual(saved);
+    const geminiVerbose = ask("setup", "--verbose", "-y", "--host", "gemini");
+    expect(geminiVerbose.status).toBe(0);
+    const geminiBackup = backups().find((path) => path.startsWith(`${CONFIG_FILES.gemini[0]}.ask-llm-backup-`));
+    expect(geminiBackup).toBeDefined();
+    expect(geminiVerbose.stdout).toContain(`Backup: ${join(home, geminiBackup as string)}`);
+
+    expect(ask("setup", "-y").stdout).not.toContain("saved beside");
+    expect(ask("setup", "--verbose", "-y").stdout).not.toContain("Backup:");
+    expect(backups()).toHaveLength(HOSTS.length - 1);
+  });
+
+  it("omits Gemini CLI from default -y skills and restores full detail with --verbose", () => {
+    const quiet = ask("setup", "-y");
+    expect(quiet.status).toBe(1);
+    expect(quiet.stdout).not.toContain("Any other MCP client (stdio)");
+    expect(readFileSync(join(home, "npx-argv"), "utf8")).not.toContain("gemini-cli");
+
+    const verbose = ask("setup", "--verbose", "-y", "--host", "gemini");
+    expect(verbose.status).toBe(0);
+    expect(verbose.stdout).toContain("Any other MCP client (stdio)");
+    expect(verbose.stdout).toContain("Gemini CLI 0.46.0: registered");
+    expect(verbose.stdout).toContain("may reformat its config file");
+    expect(calls().gemini).toEqual([ADD.gemini]);
   });
 
   it("makes no backup on --dry-run", () => {
@@ -646,7 +684,7 @@ describe("ask-llm setup and remove for file hosts", () => {
     const original = `${JSON.stringify({ mcpServers: { time: OTHER } }, null, 2)}\n`;
     const file = fixture("cursor", original);
 
-    const first = ask("setup", "-y", "--host", "cursor");
+    const first = ask("setup", "--verbose", "-y", "--host", "cursor");
     expect(first.status).toBe(0);
     expect(first.stdout).toContain(`merge {"command":"${installedServer}","args":[]} at mcpServers.ask-llm in ${file}`);
     expect(first.stdout).toContain("Cursor: registered");
@@ -660,7 +698,7 @@ describe("ask-llm setup and remove for file hosts", () => {
     expect(readFileSync(join(home, backup), "utf8")).toBe(original);
 
     const second = ask("setup", "-y", "--host", "cursor");
-    expect(second.stdout).toContain("Cursor: already registered");
+    expect(second.stdout).toMatch(/✔ Cursor\s+already set up/);
     expect(second.stdout).toContain("No changes.");
     expect(backups()).toEqual([backup]);
 
@@ -679,7 +717,7 @@ describe("ask-llm setup and remove for file hosts", () => {
       2,
     )}\n`;
     const file = fixture("claude-desktop", original);
-    expect(ask("setup", "-y", "--host", "claude-desktop").stdout).toContain("Claude Desktop: registered");
+    expect(ask("setup", "-y", "--host", "claude-desktop").stdout).toMatch(/✔ Claude Desktop\s+server added/);
     expect(JSON.parse(readFileSync(file, "utf8")).mcpServers["ask-llm"]).toEqual({
       command: installedServer,
       args: [],
@@ -692,8 +730,8 @@ describe("ask-llm setup and remove for file hosts", () => {
     install("opencode", "1.14.3");
     const result = ask("setup", "-y", "--host", "opencode");
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("OpenCode 1.14.3: registered");
-    expect(result.stdout.split("\n")).toContain("      Next: start a new session to load the change");
+    expect(result.stdout).toMatch(/✔ OpenCode\s+server added · skills installed/);
+    expect(result.stdout).toContain("1. Start a new session to load the change.");
     expect(JSON.parse(readFileSync(configOf("opencode"), "utf8"))).toEqual({
       mcp: { "ask-llm": { type: "local", command: [installedServer], enabled: true } },
     });
@@ -709,9 +747,9 @@ describe("ask-llm setup and remove for file hosts", () => {
     writeFileSync(file, content);
     const result = ask("setup", "-y", "--host", "opencode");
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain("OpenCode 1.14.3: manual (cannot read registration");
+    expect(result.stdout).toContain("OpenCode: cannot read registration");
     expect(result.stdout).toContain(
-      `Run it manually: add {"type":"local","command":["${installedServer}"],"enabled":true} at mcp.ask-llm in ${configOf("opencode")}`,
+      `Run manually: add {"type":"local","command":["${installedServer}"],"enabled":true} at mcp.ask-llm in ~/.config/opencode/opencode.json`,
     );
     expect(readFileSync(file, "utf8")).toBe(content);
     expect(backups()).toEqual([]);
@@ -968,10 +1006,10 @@ describe("ask-llm remove", () => {
   });
 
   it("round-trips setup and remove", () => {
-    expect(ask("setup", "-y").stdout).toContain("Antigravity skills: manual");
+    expect(ask("setup", "-y").stdout).toMatch(/✔ Antigravity\s+server added · \d+ skills copied/);
     expect(ask("remove", "-y", "--host", "claude").status).toBe(0);
     expect(fakeArgv(home, "claude")).toEqual([ADD.claude, ["mcp", "remove", "--scope", "user", "ask-llm"]]);
-    expect(ask("setup", "-y").stdout).toContain("Claude Code 2.1.284: registered");
+    expect(ask("setup", "-y").stdout).toMatch(/✔ Claude Code\s+server added/);
   });
 
   it("leaves a disabled or command-less entry in place and says so", () => {
