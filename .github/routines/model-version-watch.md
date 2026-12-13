@@ -1,15 +1,29 @@
 # Weekly default-model version watch
 
-This file is the complete specification for the scheduled routine
-`ask-llm: LLM default-model version watch` (weekly, Mondays 07:00 UTC). The
-scheduled agent reads this file from the default branch and follows it exactly,
-end to end. Read-only investigation → issue/comment creation only.
+This file is the complete specification for the routine
+`ask-llm: LLM default-model version watch`. It runs locally on the maintainer's
+Mac, started by a scheduled local agent automation: every Friday as part of the
+full sweep in `docs/ROUTINES.md`, and on any other day when the daily upstream
+poll (`scripts/upstream-poll.ts`) reports a changed model catalog or CLI
+version. It no longer runs in a cloud sandbox: that sandbox blocked provider
+sites and had no `agy`, `grok` or Cursor Agent CLI, so antigravity and grok
+were never verified there. The agent reads this file from the default branch
+and follows it exactly, end to end. Read-only investigation → issue/comment
+creation only. The local CLIs are used only to read versions and catalogs;
+never send them a prompt.
 
 Ownership: this routine owns **default/fallback model version drift** — whether
 the model ids this repo pins are still current, still available, and still what
-each provider ships as its default. The Friday routine in `docs/ROUTINES.md`
-(rolling tracker #139) owns CLI flag/output/auth drift; do not duplicate its
-findings.
+each provider ships as its default. The upstream-CLI drift lane in
+`docs/ROUTINES.md` (rolling tracker #139) owns CLI flag/output/auth drift, and
+its host-harness lane owns skill, plugin, hook and MCP config changes; do not
+duplicate their findings.
+
+Gemini CLI is out of scope. It is being deprecated in favour of agy, so this routine
+no longer reads the Google model catalog or reports a gemini verdict. Its pins
+in `packages/gemini-mcp/src/constants.ts` (`FACTORY_DEFAULT_MODEL`, and the
+quota fallback `gemini-3.8-flash` from ADR-155) stay frozen until the provider
+is removed; never propose bumping them.
 
 ## Scope (hard constraint)
 
@@ -51,7 +65,6 @@ CI-enforced by `scripts/check-docs-drift.ts`). Read the current values from:
 
 | Provider | Pin location | Fields |
 |---|---|---|
-| gemini | `packages/gemini-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `MODELS.FLASH` (quota fallback) |
 | codex | `packages/codex-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `CODEX_PAIR_MODEL`, `MODELS.FALLBACK` |
 | claude | `packages/claude-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `MODELS.FALLBACK` |
 | grok | `packages/grok-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `GROK_CLI_FACTORY_DEFAULT_MODEL`, `REASONING_EFFORTS`, `GROK_HARNESSES` |
@@ -75,7 +88,6 @@ pinned model still valid?" (`docs/ROUTINES.md` rule 5; the #244 lesson).
 
 | Provider | Authoritative sources |
 |---|---|
-| gemini | Google model catalog (ai.google.dev/gemini-api/docs/models): tier defaults, GA vs preview status, deprecation notices |
 | codex | Installed `codex --version`, refreshed `codex debug models`, `codex debug models --bundled`, and isolated `codex app-server` `model/list` (`isDefault`). The refreshed catalog on 0.167.0 ranks `gpt-6.2-sol` first and `gpt-6.2-astra` second (ADR-199). Track both catalogs separately. Verify upstream default claims with `isDefault` and corroborate with OpenAI models documentation and Codex release notes |
 | claude | Anthropic models overview (docs.anthropic.com). Note: this repo pins the floating aliases `opus`/`sonnet` — record which concrete version each alias currently resolves to |
 | grok | [xAI model docs](https://docs.x.ai/developers/models) and authenticated `GET /v1/models` for the API, authenticated `grok models` for Grok Build, and `agent --list-models` for exact Grok IDs in Cursor Agent. Record evidence separately for each surface. |
@@ -84,9 +96,9 @@ pinned model still valid?" (`docs/ROUTINES.md` rule 5; the #244 lesson).
 
 ADR-137 / ADR-138 / ADR-154 / ADR-155 rules (binding):
 
-- agy slugs are evidence-pinned to agy's live catalog (ADR-137). The gemini and
-  antigravity pins are independent even when their values look related: gemini's
-  quota fallback moved to `gemini-3.8-flash` (ADR-155) and agy's fallback later
+- agy slugs are evidence-pinned to agy's live catalog (ADR-137). The frozen
+  gemini pins and the antigravity pins are independent even when their values
+  look related: gemini's quota fallback moved to `gemini-3.8-flash` (ADR-155) and agy's fallback later
   moved to the same value on its own live agy 1.2.12 evidence (ADR-178), then to
   `gemini-4-hydrogen` on live agy 1.5.17 evidence (ADR-203).
   Never recommend bumping both in sympathy; each needs its own provider-native
@@ -97,6 +109,11 @@ ADR-137 / ADR-138 / ADR-154 / ADR-155 rules (binding):
   say explicitly which verification is still missing.
 - Changelogs and release notes are SECONDARY sources (ADR-109 discipline):
   verify claims against the provider's own catalog/CLI before classifying.
+
+Start from the latest `node scripts/upstream-poll.ts` output when the run was
+woken by it: its `changed` entries name the catalogs and versions that moved,
+and its `unverified` entries name the CLIs that could not be read. A poll entry
+is a lead, not a verdict: confirm it with the sources above.
 
 Bounded run: consult only the sources in the table above, at most one retry per
 source, no broader crawling. A source that still fails after the retry is
@@ -126,7 +143,7 @@ for an actionable finding with no existing home.
 Every run, regardless of outcome, append ONE run-log comment to the tracker:
 
 ```
-YYYY-MM-DD — gemini <verdict> / codex <verdict> / claude <verdict> / grok <verdict> / ollama <verdict> / antigravity <verdict>
+YYYY-MM-DD — codex <verdict> / claude <verdict> / grok <verdict> / ollama <verdict> / antigravity <verdict>
 ```
 
 with a short line per non-NO-CHANGE provider (what changed or what could not be
@@ -137,10 +154,18 @@ comment is the entire report.
 
 ## Step 8 — Issue format (actionable findings only)
 
+The automation that started this run acts on its issues afterwards, never this
+routine: a BREAKING-RISK issue starts a fix at once (a human-reviewed PR checked
+with the local smoke in `docs/HARNESS-SMOKE.md`), and an IMPROVEMENT issue
+waits for a maintainer to choose whether to adopt the new model.
+
+
 - Title: `upstream: <provider> <model/version> — <breaking|improvement> affecting <package>`
 - Body: current pin (file reference) → observed provider state · verdict ·
   evidence with links, explicitly separating verified facts from
   still-unverified claims · recommended action for a human (never applied by
-  this routine).
+  this routine) · the skills and agent files that name the affected model id,
+  found with `git grep -n -F '<model id>' -- packages/llm-mcp/skills packages/llm-mcp/agents packages/llm-mcp/pi`
+  (write "none" when the search finds nothing).
 - Labels: `kano:needs-triage` + an `effort:s|m|l` estimate (per
   `docs/KANO-TRIAGE.md`).

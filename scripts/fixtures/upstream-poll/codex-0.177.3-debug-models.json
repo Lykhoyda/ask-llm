@@ -1,0 +1,82 @@
+{
+  "models": [
+    {
+      "slug": "gpt-6.3-astra",
+      "display_name": "GPT-6.3-Astra",
+      "priority": 1,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-6.2-sol",
+      "display_name": "GPT-6.2-Sol",
+      "priority": 2,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-6.2-astra",
+      "display_name": "GPT-6.2-Astra",
+      "priority": 3,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-reserve",
+      "display_name": "GPT-Reserve",
+      "priority": 4,
+      "visibility": "hide"
+    },
+    {
+      "slug": "gpt-6.1-terra",
+      "display_name": "GPT-6.1 Terra",
+      "priority": 5,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-6.1-sol",
+      "display_name": "GPT-6.1-Sol",
+      "priority": 6,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-6-astra",
+      "display_name": "GPT-6-Astra",
+      "priority": 7,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-6-sol",
+      "display_name": "GPT-6-Sol",
+      "priority": 8,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-6-luna",
+      "display_name": "GPT-6-Luna",
+      "priority": 9,
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-5.6-sol",
+      "display_name": "GPT-5.6-Sol",
+      "priority": 10,
+      "visibility": "hide"
+    },
+    {
+      "slug": "gpt-5.6-terra",
+      "display_name": "GPT-5.6-Terra",
+      "priority": 11,
+      "visibility": "hide"
+    },
+    {
+      "slug": "gpt-5.6-luna",
+      "display_name": "GPT-5.6-Luna",
+      "priority": 12,
+      "visibility": "list"
+    },
+    {
+      "slug": "codex-auto-review",
+      "display_name": "Codex Auto Review",
+      "priority": 13,
+      "visibility": "hide"
+    }
+  ]
+}

@@ -55,6 +55,10 @@ Use only the intended signed-in subscription profiles. The weekly command is `ya
 
 Install the configured plist in `~/Library/LaunchAgents/io.github.ask-llm.qa-weekly.plist` and load it with `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.ask-llm.qa-weekly.plist"`. Check with `launchctl print "gui/$(id -u)/io.github.ask-llm.qa-weekly"` and inspect the logs for the last result. To remove it, run `launchctl bootout "gui/$(id -u)/io.github.ask-llm.qa-weekly"`, then delete the plist and private job directory.
 
+### Daily upstream poll
+
+`node scripts/upstream-poll.ts` is local-only, like the live entry points above, and is never run in CI. It reads npm and GitHub release versions, the installed CLIs' `--version`, and the model catalogs of `codex debug models`, `agy models`, `grok models` and `agent --list-models` through the maintainer's signed-in CLIs. It never sends a prompt, so it spends no model tokens. It refuses to run when a CI marker is set, and the workflow linter rejects it in workflow files. [ROUTINES.md](ROUTINES.md) describes its snapshot, exit codes and the routines it wakes; ADR-214 records why it runs on the maintainer's Mac.
+
 ## Optional live mode and cost boundary
 
 The deterministic `claude:/brainstorm --external-only` leg checks provider-tool and Codex process counts across the marketplace launcher, packed MCP, native Pi, and the direct CLI helper, and checks that the helper refuses an Auto, empty, multiple, or invalid-effort pin and a missing `codex` binary before any dispatch. The fixtures drive actual tools and fake model processes. Participant parsing, stale-schema refusal, and no retry after a disconnect are the host's interpretation of the slash workflow; proving them requires a separately authorized session trace.

@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-214: Watch upstream releases daily from the maintainer's Mac
+
+**Status:** Accepted (2026-12-13).
+
+**Context:** The weekly model-version watch ran in a cloud sandbox that blocked provider sites and had no `agy`, `grok` or Cursor Agent CLI, so antigravity and grok were never verified and ollama went unverified for months. The Friday CLI-drift routine also missed a release by days: Codex CLI 0.177.3 shipped `gpt-6.3-astra` as its first-ranked model the day after a Friday run, and the next scheduled look was the following Monday. Neither routine read the hosts that load this repo's skills, agents, plugins, hooks and MCP config.
+
+**Decision:** Add `scripts/upstream-poll.ts`, a local-only poll of npm and GitHub release versions, installed CLI versions and model catalogs. It sends no prompt, compares each run with the last snapshot kept outside the repository, and exits non-zero only when something changed. A CLI it cannot read is unverified and keeps its last verified baseline; it is never reported as unchanged. Run the poll daily and the full sweep on Fridays, both through a scheduled local agent automation on the maintainer's Mac. The model-version watch moves into the Friday sweep. Gemini CLI leaves every lane because it is being deprecated in favour of agy; its pins stay frozen. A new host-harness lane reads Claude Code, Cursor Agent, Pi, OpenCode and Codex release notes for skill format, plugin manifest, hook and MCP config changes. Every finding lists the skills and agent files that name the affected model id or flag. A breaking finding starts a fix at once; a new model waits for a maintainer's choice.
+
+**Consequences:** CI never runs the poll; it refuses CI markers and the workflow linter rejects it, like the other live entry points (ADR-210). The poll is a lead, not evidence: each lane still confirms changes against provider-native sources (ADR-109, ADR-137). The routines depend on the maintainer's Mac being awake and signed in; a run that cannot read a CLI says so instead of passing.
+
 ## ADR-213: Build Glama releases from the published npm package
 
 **Status:** Accepted (2026-12-08).

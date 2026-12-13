@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { liveWorkflowViolations } from "./check-workflow-security.ts";
 
-// The local QA stage must never invoke live smoke from a workflow (ADR-210).
+// The local QA stage must never invoke live smoke from a workflow (ADR-210), and the
+// upstream poll reads signed-in CLIs, so it stays local too (docs/HARNESS-SMOKE.md).
 it("rejects local live commands and authorization switches in workflow scalars", () => {
   const workflow = `jobs:
   check:
@@ -19,6 +20,7 @@ it("rejects local live commands and authorization switches in workflow scalars",
       - run: yarn prepr:harness --live
       - run: ask-llm doctor --json --live
       - run: node scripts/antigravity-smoke.ts
+      - run: node scripts/upstream-poll.ts --no-save
 `;
   expect(liveWorkflowViolations(workflow)).toEqual([
     "ASK_LLM_HARNESS_SMOKE_LIVE",
@@ -31,6 +33,7 @@ it("rejects local live commands and authorization switches in workflow scalars",
     "prepr:harness --live",
     "doctor --json --live",
     "antigravity-smoke.ts",
+    "upstream-poll.ts",
   ]);
   expect(liveWorkflowViolations("run: yarn prepr:harness && node scripts/harness-smoke.ts --dry-run\n")).toEqual([]);
 });
