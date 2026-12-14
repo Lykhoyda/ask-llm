@@ -2,20 +2,23 @@ import { createInterface } from "node:readline/promises";
 import { detectHosts } from "./hosts/detect.js";
 import { type HostId, hostSpecs } from "./hosts/registry.js";
 import { applyMigration, MIGRATION_GUIDE, type MigrationFinding, planMigration } from "./migrate.js";
+import { readPackageJson } from "./packageMetadata.js";
 import { buildPlan, commandText, genericSnippet, type PlanEntry, resolveServerPath, type ServerPath } from "./plan.js";
 import { installPlugins, type PluginPlan, planPlugins, pluginRemovalNotes } from "./plugins.js";
 import { applyRemove } from "./remove.js";
 import { applySetup, type Confirm, type HostResult, type HostStatus, UNSUCCESSFUL } from "./setup.js";
+import { BACKUP_NOTICE, buildPickerModel, runSetupPicker, shouldUseColor } from "./setupPicker.js";
+import { formatQuietSummary } from "./setupSummary.js";
 import { installSkills, planSkills, type SkillsPlan, skillsRemovalNotes, type WorkflowResult } from "./skills.js";
 
 const HOST_IDS = hostSpecs().map(({ id }) => id);
 
 export function setupHelp(): string {
   return [
-    "Usage: ask-llm setup [-y] [--host <ids>] | ask-llm setup --dry-run [--json] [--host <ids>]",
+    "Usage: ask-llm setup [-y] [--verbose] [--host <ids>] | ask-llm setup --dry-run [--json] [--host <ids>]",
     "",
-    "Detect coding-agent hosts, preview the exact command or file change for each, and",
-    "register Ask LLM at user scope in each confirmed host: through the host's own command",
+    "Detect coding-agent hosts, let you choose them in one grouped host picker, and",
+    "register Ask LLM at user scope in each ticked host: through the host's own command",
     "for Claude Code, Grok Build and Gemini CLI, and by merging one entry into the config",
     "file of Antigravity, Cursor, Claude Desktop and OpenCode (plain JSON only). For Pi,",
     "setup runs pi install with this installed package's directory when registration is",
@@ -23,25 +26,28 @@ export function setupHelp(): string {
     "Existing Pi npm entries for @ask-llm/mcp or @ask-llm/plugin stay untouched with",
     "manual migration guidance, whether pinned or unpinned, strings or source objects.",
     "Only this setup installation's local package registration proves Pi compatibility.",
+    "Deprecated Gemini CLI is omitted from the picker and default runs;",
+    "pass --host gemini to configure it explicitly.",
     "An ask-llm entry from an earlier install route (npx, a server name on PATH) is",
-    "replaced after confirmation; any other existing ask-llm entry is never overwritten.",
+    "replaced when its host is selected; any other existing ask-llm entry is never overwritten.",
     "Recognised unmodified split provider entries and second Ask LLM servers are removed",
-    "after confirmation once this install's usable registration is verified in that host;",
+    "once this install's usable registration is verified in that host;",
     "entries with their own settings (environment variables, working directory) get",
     `guidance instead and stay in place. Migration guide: ${MIGRATION_GUIDE}`,
     "Codex registrations get guidance only: its list omits settings and can include project overrides.",
     "",
-    "Setup also installs the workflows: the Ask LLM plugin in Claude Code through its",
-    "marketplace, and portable ask-llm-* skills through the pinned skills CLI (npx) from this",
+    "Setup also installs the workflows for each selected host: the Ask LLM plugin in",
+    "Claude Code through its marketplace, portable ask-llm-* skills through the pinned",
+    "skills CLI (npx), and direct ask-llm-* folder copies for Antigravity, all from this",
     "installed package. Missing or changed packaged skills are installed or refreshed;",
-    "identical copies and unrelated skills are left untouched. Antigravity gets a manual",
-    "copy step; Claude Desktop has no skills installation. See the package README's",
-    "Command compatibility section for setup details.",
+    "identical copies and unrelated skills are left untouched. Claude Desktop has no",
+    "skills installation. See the package README's Command compatibility section for details.",
     "",
     "Options:",
-    "  --dry-run      Preview only; nothing is written",
+    "  --dry-run      Preview every command and path; nothing is written",
     "  --json         Print the preview as JSON (with --dry-run)",
-    "  -y, --yes      Register without asking (for scripts)",
+    "  -y, --yes      Install the picker's default hosts without asking (for scripts)",
+    "  --verbose      Print full commands, every backup path and generic client snippet",
     `  --host <ids>   Only these hosts, comma-separated: ${HOST_IDS.join(",")}`,
     "  -h, --help     Show this help",
     "",
@@ -72,16 +78,18 @@ interface Options {
   dryRun: boolean;
   json: boolean;
   yes: boolean;
+  verbose: boolean;
   hosts?: HostId[];
 }
 
-function parseArgs(args: string[], command: string, previewFlags: boolean): Options | string {
-  const options: Options = { dryRun: false, json: false, yes: false };
+function parseArgs(args: string[], command: string, setupFlags: boolean): Options | string {
+  const options: Options = { dryRun: false, json: false, yes: false, verbose: false };
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === "-y" || arg === "--yes") options.yes = true;
-    else if (previewFlags && arg === "--dry-run") options.dryRun = true;
-    else if (previewFlags && arg === "--json") options.json = true;
+    else if (setupFlags && arg === "--dry-run") options.dryRun = true;
+    else if (setupFlags && arg === "--json") options.json = true;
+    else if (setupFlags && arg === "--verbose") options.verbose = true;
     else if (arg === "--host" || arg.startsWith("--host=")) {
       const value = arg === "--host" ? args[++index] : arg.slice("--host=".length);
       if (!value || value.startsWith("-")) return "--host needs a comma-separated list of hosts";
@@ -142,6 +150,12 @@ function formatWorkflows({ plugins, skills }: Workflows): string[] {
     lines.push(
       `  Skills for ${hostList}: install from @ask-llm/mcp ${skills.source.version}`,
       `      ${skills.command}`,
+    );
+  }
+  for (const { name, dir, skills: list } of skills.copies) {
+    lines.push(
+      `  ${name} skills: copy ${list.length} from @ask-llm/mcp ${skills.source.version}`,
+      `      copy ${list.length} ask-llm-* skill folders into ${dir}`,
     );
   }
   for (const { name } of skills.upToDate) lines.push(`  ${name} skills: already installed`);
@@ -311,30 +325,90 @@ export async function runSetupCli(args: string[], ownCli: string): Promise<numbe
     return 0;
   }
 
+  const pickerModel = buildPickerModel(
+    hosts,
+    shown,
+    findings,
+    workflows.plugins,
+    workflows.skills,
+    readPackageJson().version,
+    options.hosts,
+  );
+  const requestedNotInstalled = options.hosts
+    ? options.hosts.filter((id) => hosts.some((host) => host.id === id && !host.installed))
+    : [];
+
+  let selectedActionable: HostId[];
+  if (options.yes) {
+    if (!options.verbose) process.stdout.write(`${BACKUP_NOTICE}\n`);
+    selectedActionable = pickerModel.rows.filter((row) => row.actionable).map((row) => row.id);
+  } else if (pickerModel.rows.some((row) => row.actionable)) {
+    const picked = await runSetupPicker(pickerModel, {
+      stdin: process.stdin,
+      stdout: process.stdout,
+      env: process.env,
+    });
+    if (picked === null) {
+      process.stdout.write("No changes.\n");
+      return 0;
+    }
+    selectedActionable = picked;
+    if (selectedActionable.length === 0 && requestedNotInstalled.length === 0) {
+      process.stdout.write("No changes.\n");
+      return 0;
+    }
+  } else {
+    if (!options.verbose && pickerModel.rows.length > 0) process.stdout.write(`${BACKUP_NOTICE}\n`);
+    selectedActionable = [];
+  }
+
+  const alreadySetUpIds = pickerModel.rows.filter((row) => !row.actionable).map((row) => row.id);
+  const effectiveHosts = [...new Set<HostId>([...selectedActionable, ...alreadySetUpIds, ...requestedNotInstalled])];
+
+  const selectedPlan = shown.filter((entry) => effectiveHosts.includes(entry.id));
+  const selectedFindings = findings.filter((finding) => effectiveHosts.includes(finding.id));
+  const selectedPlugins = workflows.plugins.filter((plugin) => effectiveHosts.includes(plugin.id));
+  const selectedSkills = planSkills(hosts, effectiveHosts);
+  const autoConfirm: Confirm = async () => true;
+
+  if (options.verbose) {
+    process.stdout.write(
+      formatPreview(
+        `ask-llm setup: each change runs the host's own command or merges one entry into its file.\n${REFORMAT_NOTICE}`,
+        server,
+        selectedPlan,
+        selectedFindings,
+        { plugins: selectedPlugins, skills: selectedSkills },
+      ),
+    );
+  }
+
+  const registered = await applySetup(hosts, server.path, effectiveHosts, autoConfirm, process.env);
+  const migrated = await applyMigration(selectedFindings, hosts, server.path, registered, autoConfirm, process.env);
+  const installed = [
+    ...(await installPlugins(selectedPlugins, autoConfirm, process.env)),
+    ...(await installSkills(selectedSkills, autoConfirm, process.env)),
+  ];
+
+  if (options.verbose) {
+    return report(registered, ["registered", "replaced", "retired"], installed, migrated);
+  }
+  const color = shouldUseColor(process.stdout, process.env);
   process.stdout.write(
-    formatPreview(
-      `ask-llm setup: each change runs the host's own command or merges one entry into its file.\n${REFORMAT_NOTICE}`,
-      server,
-      shown,
-      findings,
-      workflows,
-    ),
+    formatQuietSummary({
+      hosts,
+      plan: shown,
+      findings: selectedFindings,
+      results: registered,
+      migrated,
+      workflows: installed,
+      serverPath: server.path,
+      home: process.env.HOME,
+      color,
+    }),
   );
-  const [results, migrated, installed] = await withConfirm(
-    options.yes,
-    async (confirm): Promise<[HostResult[], HostResult[], WorkflowResult[]]> => {
-      const registered = await applySetup(hosts, server.path, options.hosts, confirm, process.env);
-      return [
-        registered,
-        await applyMigration(findings, hosts, server.path, registered, confirm, process.env),
-        [
-          ...(await installPlugins(workflows.plugins, confirm, process.env)),
-          ...(await installSkills(workflows.skills, confirm, process.env)),
-        ],
-      ];
-    },
-  );
-  return report(results, ["registered", "replaced", "retired"], installed, migrated);
+  const workflowFailed = installed.some(({ status }) => status === "manual" || status === "failed");
+  return [...registered, ...migrated].some(({ status }) => UNSUCCESSFUL.has(status)) || workflowFailed ? 1 : 0;
 }
 
 export async function runRemoveCli(args: string[], ownCli: string): Promise<number> {

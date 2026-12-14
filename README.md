@@ -21,7 +21,7 @@ You need Node.js 24+ on Linux or macOS. Before your first review, both your codi
 npm i -g @ask-llm/mcp && ask-llm setup
 ```
 
-Setup asks you to confirm each detected host and workflow. Inspect the preview, confirm your assistant's registration and workflows, decline the others, then follow any printed manual steps. Restart your assistant or start a new session in your project.
+Setup opens one grouped host picker with every found host ticked (deprecated Gemini CLI is omitted unless you pass `--host gemini`). Press `Enter` to install all ticked hosts and their workflows, or use arrows and `Space` to adjust the selection, then follow any numbered manual steps. Restart your assistant or start a new session in your project.
 
 In Codex, setup installs the workflows and prints the registration command for you to run. [Inspect existing user and project configuration](https://lykhoyda.github.io/ask-llm/advanced/manual-configuration#command-hosts) before running it. For a default global install it is:
 
@@ -53,7 +53,7 @@ A host is the assistant you work in; a provider is the model you consult.
 | Codex | Tools and portable workflows; pairing on demand; you run the printed registration command |
 | Cursor, Gemini CLI | Tools and portable workflows; pairing on demand |
 | Grok Build | Tools and portable workflows; opt-in [per-edit pairing](https://lykhoyda.github.io/ask-llm/advanced/codex-pair#grok-cli) |
-| Antigravity | Tools; setup prints a manual step for workflows |
+| Antigravity | Tools and portable workflows (copied directly by setup); pairing on demand |
 | Pi 0.83.0+ | Native tools and portable workflows; opt-in per-edit pairing |
 | Claude Desktop | Tools only |
 | OpenCode | Tools and portable workflows; MCP registration and tool discovery verified on OpenCode 1.19.6 |

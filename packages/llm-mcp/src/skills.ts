@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { firstLine } from "./hosts/apply.js";
 import type { DetectedHost } from "./hosts/detect.js";
@@ -25,6 +25,7 @@ export interface WorkflowResult {
   detail?: string;
   manual?: string;
   backup?: string;
+  copiedCount?: number;
 }
 
 interface PlannedHost {
@@ -34,11 +35,20 @@ interface PlannedHost {
   dir: string;
 }
 
+export interface PlannedSkillCopy {
+  id: HostId;
+  name: string;
+  dir: string;
+  skills: string[];
+  command: string;
+}
+
 export interface SkillsPlan {
   // The installed package the skills come from, so they always match the version the user runs.
   source: { dir: string; version: string };
   names: string[];
   agents: PlannedHost[];
+  copies: PlannedSkillCopy[];
   upToDate: Array<{ id: HostId; name: string }>;
   manual: Array<{ id: HostId; name: string; command: string }>;
   argv?: string[];
@@ -163,7 +173,7 @@ export function planSkills(
   const skillsDir = join(packageDir, "skills");
   const names = portableSkills(skillsDir);
   const source = { dir: packageDir, version: packageVersion(packageDir) };
-  const plan: SkillsPlan = { source, names, agents: [], upToDate: [], manual: [] };
+  const plan: SkillsPlan = { source, names, agents: [], copies: [], upToDate: [], manual: [] };
   const needed = new Set<string>();
   for (const { id, name, installed, spec } of hosts) {
     const dir = spec.skillsDir;
@@ -176,9 +186,11 @@ export function planSkills(
     } else {
       const remove = ["rm", "-rf", "--", ...changed.map((skill) => join(dir, skill))];
       const copy = ["cp", "-R", ...changed.map((skill) => join(skillsDir, skill)), `${dir}/`];
-      plan.manual.push({
+      plan.copies.push({
         id,
         name,
+        dir,
+        skills: changed,
         command: [commandText(["mkdir", "-p", dir]), commandText(remove), commandText(copy)].join(" && "),
       });
     }
@@ -198,13 +210,36 @@ const row = (
   extra: Partial<WorkflowResult> = {},
 ): WorkflowResult => ({ id, name, label: `${name} skills`, status, ...extra });
 
+function copySkillsToHost(sourceDir: string, copy: PlannedSkillCopy, allNames: string[]): WorkflowResult {
+  const skillsDir = join(sourceDir, "skills");
+  try {
+    mkdirSync(copy.dir, { recursive: true });
+    for (const skill of copy.skills) {
+      const destination = join(copy.dir, skill);
+      rmSync(destination, { recursive: true, force: true });
+      cpSync(join(skillsDir, skill), destination, { recursive: true, force: true });
+    }
+  } catch (error) {
+    const detail = firstLine(error instanceof Error ? error.message : String(error)) || "copy failed";
+    return row(copy, "failed", { detail, manual: copy.command });
+  }
+  const verified = allNames.every((name) => sameContents(join(skillsDir, name), join(copy.dir, name)));
+  if (!verified) {
+    return row(copy, "failed", {
+      detail: `${copy.dir} does not match the packaged Ask LLM skills after copy`,
+      manual: copy.command,
+    });
+  }
+  return row(copy, "installed", { copiedCount: copy.skills.length });
+}
+
 export async function installSkills(
   plan: SkillsPlan,
   confirm: Confirm,
   env: NodeJS.ProcessEnv,
 ): Promise<WorkflowResult[]> {
-  const { argv, command, agents, names } = plan;
-  const results = [
+  const { argv, command, agents, copies, names } = plan;
+  const results: WorkflowResult[] = [
     ...plan.upToDate.map((host) => row(host, "up-to-date")),
     ...plan.manual.map((host) =>
       row(host, "manual", {
@@ -213,6 +248,14 @@ export async function installSkills(
       }),
     ),
   ];
+  for (const copy of copies) {
+    const plural = copy.skills.length === 1 ? "skill" : "skills";
+    if (!(await confirm(`Copy ${copy.skills.length} Ask LLM ${plural} to ${copy.name} (${copy.dir})?`))) {
+      results.push(row(copy, "declined"));
+      continue;
+    }
+    results.push(copySkillsToHost(plan.source.dir, copy, names));
+  }
   if (!argv || !command) return results;
   const hostList = agents.map(({ name }) => name).join(", ");
   if (!(await confirm(`Install the Ask LLM skills for ${hostList}? Runs: ${command}`))) {
