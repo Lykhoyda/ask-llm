@@ -437,4 +437,43 @@ describe("quiet summary formatting", () => {
       "! Cursor           existing entry kept (step 1) · earlier entry kept; rerun setup after step 1",
     );
   });
+
+  it("shell-quotes Codex manual server paths and entry names that contain spaces or shell metacharacters", () => {
+    const { hosts, plan } = pastedRunFixture();
+    const findings: MigrationFinding[] = [
+      {
+        id: "codex",
+        name: "Codex CLI",
+        label: "Codex CLI entry my claude",
+        entry: "my claude",
+        package: "@ask-llm/claude-mcp",
+        action: "guidance",
+        reason: "runs legacy package",
+        change: "codex mcp remove 'my claude'",
+      },
+    ];
+    const summary = formatQuietSummary({
+      hosts,
+      plan,
+      findings,
+      results: [
+        { id: "codex", name: "Codex CLI", version: "0.177.3", status: "manual", detail: INCOMPLETE_REGISTRATION },
+      ],
+      migrated: [
+        {
+          id: "codex",
+          name: "Codex CLI entry my claude",
+          status: "manual",
+          detail: findings[0].reason,
+          manual: findings[0].change,
+        },
+      ],
+      workflows: [],
+      serverPath: "/opt/Ask LLM/bin/ask-llm-mcp",
+      home: HOME,
+      color: false,
+    });
+    expect(summary).toContain("codex mcp add ask-llm -- '/opt/Ask LLM/bin/ask-llm-mcp'");
+    expect(summary).toContain("codex mcp remove 'my claude'");
+  });
 });

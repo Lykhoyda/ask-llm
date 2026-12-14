@@ -2,7 +2,7 @@ import { type DetectedHost, INCOMPLETE_REGISTRATION } from "./hosts/detect.js";
 import type { HostId } from "./hosts/registry.js";
 import { CODEX_TOOL_TIMEOUT_SEC } from "./hosts/registrars/codex.js";
 import { MIGRATION_GUIDE, type MigrationFinding } from "./migrate.js";
-import type { PlanEntry } from "./plan.js";
+import { commandText, type PlanEntry } from "./plan.js";
 import type { HostResult, HostStatus } from "./setup.js";
 import { type Colors, createColors } from "./setupPicker.js";
 import type { WorkflowResult } from "./skills.js";
@@ -49,8 +49,13 @@ function formatCodexManualStep(
   colors: Colors,
 ): string {
   const config = shortenHome(host.spec.configFile ?? "~/.codex/config.toml", home);
-  const server = shortenHome(serverPath, home);
-  const cmd = colors.accent(`codex mcp add ask-llm -- ${server}`);
+  const shortened = shortenHome(serverPath, home);
+  // Keep tilde unquoted when the remainder needs no shell quoting; otherwise shell-quote the full path.
+  const rawCmd =
+    shortened.startsWith("~/") && /^[\w@%+=:,./-]+$/.test(shortened.slice(2))
+      ? `codex mcp add ask-llm -- ${shortened}`
+      : commandText(["codex", "mcp", "add", "ask-llm", "--", serverPath]);
+  const cmd = colors.accent(rawCmd);
   return [
     `Codex CLI: setup cannot prove it owns ${config}. Run:`,
     `       ${cmd}`,
@@ -65,7 +70,7 @@ function formatMigrationManualStep(
   colors: Colors,
 ): string {
   if (finding?.id === "codex" && finding.action === "guidance") {
-    const removeCmd = `codex mcp remove ${finding.entry}`;
+    const removeCmd = commandText(["codex", "mcp", "remove", finding.entry]);
     return `Codex CLI still has an old \`${finding.entry}\` entry (verify user scope first): ${colors.accent(removeCmd)}`;
   }
   const detail = mig.detail ? shortenHome(mig.detail, home) : undefined;
