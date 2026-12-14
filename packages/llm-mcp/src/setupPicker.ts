@@ -188,7 +188,7 @@ export function buildPickerModel(
   for (const entry of plan) {
     const deprecated = entry.id === "gemini";
     const explicitGemini = Boolean(explicitHosts?.includes("gemini"));
-    // Deprecated Gemini CLI is omitted from the picker unless explicitly requested with --host gemini (ADR-216).
+    // Deprecated Gemini CLI is omitted from the picker unless explicitly requested with --host gemini (ADR-217).
     if (deprecated && !explicitGemini) continue;
 
     const detected = hostById.get(entry.id);

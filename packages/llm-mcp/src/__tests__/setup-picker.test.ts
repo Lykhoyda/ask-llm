@@ -19,7 +19,7 @@ import {
 import { formatQuietSummary, shortenHome } from "../setupSummary.js";
 import type { SkillsPlan, WorkflowResult } from "../skills.js";
 
-// Covers ADR-216: one grouped host picker (no new dependency), fallback single prompt,
+// Covers ADR-217: one grouped host picker (no new dependency), fallback single prompt,
 // Gemini CLI omitted from the picker (--host gemini opt-in), quiet summary with
 // numbered manual steps and home shortening, and NO_COLOR/CI plain text.
 
