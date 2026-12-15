@@ -45,6 +45,7 @@ const env = {
   XDG_CACHE_HOME: join(home, ".cache"),
   XDG_DATA_HOME: join(home, ".local/share"),
   XDG_STATE_HOME: join(home, ".local/state"),
+  ASK_LLM_APPLICATIONS_DIR: join(root, "Applications"),
   PATH: process.env.ASK_LLM_PATH,
 };
 const yes = async () => true;
@@ -916,6 +917,7 @@ describe("migration of existing installations", () => {
       ["gemini", "codex", "@ask-llm/codex-mcp", "retire"],
     ]);
     expect(findings[0].change).toBe("claude mcp remove --scope user codex");
+    expect(registrations.map(({ id }) => id)).toEqual([...MIGRATION_HOSTS]);
     expect(registrations.every(({ id, status }) => status === (id === "codex" ? "manual" : "registered"))).toBe(true);
     expect(migrated.every(({ id, status }) => status === (id === "codex" ? "manual" : "retired"))).toBe(true);
 

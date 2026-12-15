@@ -38,6 +38,7 @@ const env = {
   XDG_CACHE_HOME: join(home, ".cache"),
   XDG_DATA_HOME: join(home, ".local/share"),
   XDG_STATE_HOME: join(home, ".local/state"),
+  ASK_LLM_APPLICATIONS_DIR: join(root, "Applications"),
 };
 const SERVER = join(root, "global", "ask-llm-mcp");
 

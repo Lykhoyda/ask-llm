@@ -70,6 +70,7 @@ describe("Codex host login diagnostics", () => {
   const env = {
     HOME: home,
     CODEX_HOME: codexHome,
+    ASK_LLM_APPLICATIONS_DIR: join(root, "Applications"),
     PATH: bin,
     ASK_LLM_PATH: bin,
     OLLAMA_HOST: "http://127.0.0.1:9",
@@ -182,7 +183,13 @@ describe("host discovery commands", () => {
   const home = join(root, "home");
   const server = realpathSync(fileURLToPath(new URL("../../dist/cli.js", import.meta.url)));
   const path = bin;
-  const env = { HOME: home, PATH: path, ASK_LLM_PATH: path, OLLAMA_HOST: "http://127.0.0.1:9" };
+  const env = {
+    HOME: home,
+    ASK_LLM_APPLICATIONS_DIR: join(root, "Applications"),
+    PATH: path,
+    ASK_LLM_PATH: path,
+    OLLAMA_HOST: "http://127.0.0.1:9",
+  };
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".cursor"), { recursive: true });
   mkdirSync(join(home, ".codex"), { recursive: true });
@@ -257,6 +264,7 @@ describe("host discovery commands", () => {
       action: "skip",
       reason: `not installed; leftover config at ${join(home, ".codex")}`,
     });
+    expect(byId["claude-desktop"]).toMatchObject({ installed: false, action: "skip" });
   });
 
   function previewWords(stdout: string, prefix: string): string[] {
@@ -376,6 +384,7 @@ describe("host discovery commands", () => {
     writeFileSync(cursorFile, "{");
     writeFileSync(join(bin, "agy"), "#!/bin/sh\necho changed-version\n", { mode: 0o755 });
     vi.stubEnv("HOME", home);
+    vi.stubEnv("ASK_LLM_APPLICATIONS_DIR", join(root, "Applications"));
     vi.stubEnv("PATH", bin);
     vi.stubEnv("ASK_LLM_PATH", bin);
     vi.resetModules();

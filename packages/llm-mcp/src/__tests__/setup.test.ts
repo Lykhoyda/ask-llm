@@ -46,6 +46,7 @@ const command = join(packageRoot, "dist/ask-llm.js");
 const server = join(packageRoot, "dist/cli.js");
 const bin = join(root, "bin");
 const home = join(root, "home");
+const apps = join(root, "Applications");
 const installedServer = join(bin, "ask-llm-mcp");
 const path = `${bin}:/usr/bin:/bin`;
 const env = {
@@ -56,6 +57,7 @@ const env = {
   XDG_DATA_HOME: join(home, ".local/share"),
   XDG_STATE_HOME: join(home, ".local/state"),
   PI_CODING_AGENT_DIR: join(home, ".pi/agent"),
+  ASK_LLM_APPLICATIONS_DIR: apps,
   PATH: path,
   ASK_LLM_PATH: path,
 };
@@ -77,9 +79,10 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  for (const dir of [bin, home]) rmSync(dir, { recursive: true, force: true });
+  for (const dir of [bin, home, apps]) rmSync(dir, { recursive: true, force: true });
   mkdirSync(bin, { recursive: true });
   mkdirSync(home, { recursive: true });
+  mkdirSync(apps, { recursive: true });
   symlinkSync(server, installedServer);
   writeFileSync(
     join(bin, "npm"),
@@ -167,8 +170,11 @@ describe("ask-llm setup", () => {
     expect(first.stdout).toContain("Setup backs up each file before changing it; backups may hold credentials");
     expect(first.stdout).toMatch(/✔ Claude Code\s+server added · plugin installed/);
     expect(first.stdout).toMatch(/✔ Antigravity\s+server added · \d+ skills copied/);
+    expect(first.stdout).toMatch(/✔ Grok Build\s+server added · skills installed/);
     expect(first.stdout).toMatch(/! Codex CLI\s+skills installed · server needs you \(step 2\)/);
     expect(first.stdout).not.toContain("Gemini CLI");
+    expect(first.stdout).not.toContain("Cursor");
+    expect(first.stdout).not.toContain("Claude Desktop");
     expect(calls()).toEqual({
       claude: [ADD.claude],
       codex: [],
@@ -182,7 +188,9 @@ describe("ask-llm setup", () => {
     expect(readFileSync(join(home, ".gemini/config/skills/ask-llm-review/SKILL.md"), "utf8")).toBe(
       readFileSync(join(packageRoot, "skills/ask-llm-review/SKILL.md"), "utf8"),
     );
-    expect(first.stdout).toContain("Start a new session to load the change.");
+    expect(first.stdout).toContain("Done: 3 hosts ready.");
+    expect(first.stdout).toContain("1. Start a new session to load the change.");
+    expect(readFileSync(join(home, "npx-argv"), "utf8")).toContain("-a codex grok -y");
     expect(backups()).toEqual([]);
 
     const gemini = ask("setup", "-y", "--host", "gemini");
@@ -195,10 +203,40 @@ describe("ask-llm setup", () => {
     expect(second.status).toBe(1);
     expect(second.stdout).toMatch(/✔ Claude Code\s+already set up/);
     expect(second.stdout).toMatch(/! Codex CLI\s+server needs you \(step 1\)/);
+    expect(second.stdout).not.toContain("Cursor");
+    expect(second.stdout).not.toContain("Claude Desktop");
     expect(second.stdout).toContain("No changes.");
     expect(calls()).toEqual(Object.fromEntries(HOSTS.map((name) => [name, ADD[name] ? [ADD[name]] : []])));
     expect(readFileSync(join(home, "npx-argv"), "utf8").trim().split("\n")).toHaveLength(1);
     expect(readFileSync(join(home, ".fake-claude-plugin-argv"), "utf8").trim().split("\n")).toHaveLength(2);
+  });
+
+  it("reports desktop app-restart guidance when Cursor and Claude Desktop are present", () => {
+    if (process.platform === "darwin") {
+      mkdirSync(join(apps, "Cursor.app"), { recursive: true });
+      mkdirSync(join(home, "Applications", "Claude.app"), { recursive: true });
+    } else {
+      for (const name of ["cursor-agent", "claude-desktop"]) {
+        writeFileSync(join(bin, name), "#!/bin/sh\necho 1.0.0\n", { mode: 0o755 });
+      }
+    }
+    const result = ask("setup", "-y");
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toMatch(/✔ Cursor\s+server added · skills installed/);
+    expect(result.stdout).toMatch(/✔ Claude Desktop\s+server added/);
+    expect(result.stdout).toContain("Done: 5 hosts ready.");
+    expect(result.stdout).toContain("1. Restart Cursor and Claude Desktop; start a new session elsewhere.");
+    expect(readFileSync(join(home, "npx-argv"), "utf8")).toContain("-a codex grok cursor -y");
+    const desktopConfig = hostSpecs(env).find(({ id }) => id === "claude-desktop")?.configFile as string;
+    expect(JSON.parse(readFileSync(join(home, ".cursor/mcp.json"), "utf8")).mcpServers["ask-llm"]).toEqual({
+      command: installedServer,
+      args: [],
+    });
+    expect(JSON.parse(readFileSync(desktopConfig, "utf8")).mcpServers["ask-llm"]).toEqual({
+      command: installedServer,
+      args: [],
+    });
   });
 
   it("prints the Codex timeout in text, JSON and setup guidance without writing its config", () => {

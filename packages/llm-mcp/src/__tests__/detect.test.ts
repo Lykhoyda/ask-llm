@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { type DetectedHost, detectHosts, listServers } from "../hosts/detect.js";
+import { hostSpecs } from "../hosts/registry.js";
 import { compatibilityReason } from "../plan.js";
 
 const root = mkdtempSync(join(tmpdir(), "ask-llm-detect-"));
 const bin = join(root, "bin");
 const home = join(root, "home");
+const apps = join(root, "Applications");
 const previousPath = process.env.ASK_LLM_PATH;
 // Pin the shared PATH resolver to the fixture bin like the harness-smoke gate.
 process.env.ASK_LLM_PATH = bin;
@@ -18,6 +20,7 @@ const env = {
   XDG_CACHE_HOME: join(home, ".cache"),
   XDG_DATA_HOME: join(home, ".local/share"),
   XDG_STATE_HOME: join(home, ".local/state"),
+  ASK_LLM_APPLICATIONS_DIR: apps,
 };
 
 afterAll(() => {
@@ -29,8 +32,10 @@ afterAll(() => {
 beforeEach(() => {
   rmSync(bin, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });
+  rmSync(apps, { recursive: true, force: true });
   mkdirSync(bin, { recursive: true });
   mkdirSync(home, { recursive: true });
+  mkdirSync(apps, { recursive: true });
 });
 
 function fake(name: string, script: string): string {
@@ -97,10 +102,42 @@ describe("detectHosts", () => {
       "pi",
       "opencode",
     ]);
-    // App-bundle hosts (Cursor, Claude Desktop on macOS) are detected from /Applications, outside the fixture.
-    for (const entry of hosts.filter(({ spec }) => !spec.apps?.length)) {
+    for (const entry of hosts) {
       expect(entry, entry.id).toMatchObject({ installed: false, leftoverConfig: false, registered: false });
     }
+  });
+
+  it("defaults macOS app bundles to /Applications and ~/Applications while honoring ASK_LLM_APPLICATIONS_DIR", async () => {
+    const defaultDarwin = hostSpecs({ HOME: home }, "darwin");
+    expect(defaultDarwin.find((spec) => spec.id === "cursor")?.apps).toEqual([
+      "/Applications/Cursor.app",
+      join(home, "Applications", "Cursor.app"),
+    ]);
+    expect(defaultDarwin.find((spec) => spec.id === "claude-desktop")?.apps).toEqual([
+      "/Applications/Claude.app",
+      join(home, "Applications", "Claude.app"),
+    ]);
+    expect(
+      hostSpecs({ HOME: home, ASK_LLM_APPLICATIONS_DIR: "" }, "darwin").find((spec) => spec.id === "cursor")?.apps,
+    ).toEqual([join(home, "Applications", "Cursor.app")]);
+    expect(hostSpecs({}, "darwin").find((spec) => spec.id === "cursor")?.apps).toEqual(["/Applications/Cursor.app"]);
+    expect(
+      hostSpecs({ HOME: home, ASK_LLM_APPLICATIONS_DIR: apps }, "linux").find((spec) => spec.id === "cursor")?.apps,
+    ).toEqual([]);
+
+    const empty = await detectHosts(env, { platform: "darwin" });
+    expect(host(empty, "cursor")).toMatchObject({ installed: false, binary: undefined });
+    expect(host(empty, "claude-desktop")).toMatchObject({ installed: false, binary: undefined });
+
+    mkdirSync(join(apps, "Cursor.app"), { recursive: true });
+    mkdirSync(join(home, "Applications", "Claude.app"), { recursive: true });
+    const detected = await detectHosts(env, { platform: "darwin" });
+    expect(host(detected, "cursor")).toMatchObject({ installed: true, binary: undefined, supported: true });
+    expect(host(detected, "claude-desktop")).toMatchObject({ installed: true, binary: undefined, supported: true });
+
+    const userOnly = await detectHosts({ ...env, ASK_LLM_APPLICATIONS_DIR: "" }, { platform: "darwin" });
+    expect(host(userOnly, "cursor")).toMatchObject({ installed: false, binary: undefined });
+    expect(host(userOnly, "claude-desktop")).toMatchObject({ installed: true, binary: undefined, supported: true });
   });
 
   it("treats a config directory without a binary as leftover config, not an install", async () => {
