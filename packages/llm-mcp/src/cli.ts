@@ -3,6 +3,7 @@
 import { Logger, type MachineProvider, machineRequestSchema } from "@ask-llm/shared";
 import { PROVIDERS } from "./constants.js";
 import { runDoctorCli } from "./doctorCli.js";
+import { watchInterrupts } from "./interrupts.js";
 import { type ExecutorFn, startServer } from "./index.js";
 import { machineJsonSchemaBundle, runMachineRequest } from "./machine.js";
 import { readPackageJson } from "./packageMetadata.js";
@@ -111,14 +112,16 @@ async function runMachineCli(): Promise<number> {
     const request = machineRequestSchema.safeParse(input);
     if (!request.success) throw new MachineInputError();
 
+    const interrupts = watchInterrupts();
     const result = await withDiagnosticsOnStderr(() =>
       runMachineRequest(request.data, {
         loadExecutor: loadMachineExecutor,
         now: Date.now,
+        signal: interrupts.signal,
       }),
     );
     await writeMachineDocument(result);
-    return 0;
+    return interrupts.exitCode() ?? 0;
   } catch (error) {
     if (!(error instanceof MachineInputError)) throw error;
     process.stderr.write(

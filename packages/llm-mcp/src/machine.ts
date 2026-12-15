@@ -27,6 +27,8 @@ export interface MachineDeps {
   loadExecutor: (provider: MachineProvider) => ExecutorFn | undefined | Promise<ExecutorFn | undefined>;
   now: () => number;
   env?: Readonly<Record<string, string | undefined>>;
+  /** Cancels the provider call; the executor settles once its CLI has stopped. */
+  signal?: AbortSignal;
 }
 
 export type MachineSchemaTarget = "request" | "result" | "failure";
@@ -357,6 +359,7 @@ export async function runMachineRequest(input: unknown, deps: MachineDeps): Prom
       sandbox: "read-only",
       readOnly: true,
       outputSchema: roleJsonSchema(request.role),
+      ...(deps.signal ? { signal: deps.signal } : {}),
     });
     return successResult(request, result, deps.now() - started, effectiveRequestedModel);
   } catch (error) {

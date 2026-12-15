@@ -765,7 +765,16 @@ export async function probeAgySandbox(options: AgySandboxProbeOptions = {}): Pro
   const profile = SANDBOX_PROFILES[platform];
   if (!profile) return unsupportedPlatformProbe(platform);
   const env = options.env ?? getSpawnEnv();
-  return profile.probe(env, options.signal);
+  const probe = await profile.probe(env, options.signal);
+  // A probe killed by the caller's cancel reads as a failed start-up; report the cancel, not a missing sandbox.
+  throwIfAborted(options.signal);
+  return probe;
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw signal.reason instanceof Error ? signal.reason : new Error("Sandbox setup cancelled");
+  }
 }
 
 export async function prepareAgyLaunch(
@@ -773,16 +782,12 @@ export async function prepareAgyLaunch(
   args: string[],
   options: AgySandboxLaunchOptions = {},
 ): Promise<PreparedAgyLaunch> {
-  if (options.signal?.aborted) {
-    throw options.signal.reason instanceof Error ? options.signal.reason : new Error("Sandbox setup cancelled");
-  }
+  throwIfAborted(options.signal);
   const platform = options.platform ?? process.platform;
   const env = options.env ?? getSpawnEnv();
   const profile = SANDBOX_PROFILES[platform];
   const probe = await probeAgySandbox({ env, platform, signal: options.signal });
-  if (options.signal?.aborted) {
-    throw options.signal.reason instanceof Error ? options.signal.reason : new Error("Sandbox setup cancelled");
-  }
+  throwIfAborted(options.signal);
 
   let failure: Extract<AgySandboxProbe, { available: false }>;
   if (probe.available && profile) {

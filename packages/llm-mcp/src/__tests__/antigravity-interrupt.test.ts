@@ -1,0 +1,115 @@
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const runCli = fileURLToPath(new URL("../../dist/antigravity-run.js", import.meta.url));
+const mainCli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
+// ADR-216: on macOS agy runs in its own process group, so the terminal's Ctrl+C reaches only the CLI.
+// The CLI must cancel agy and exit only once agy and its children are gone.
+describe.runIf(process.platform === "darwin")("Ctrl+C on CLIs that run agy under sandbox-exec", () => {
+  let fixtures: string;
+  let home: string;
+  let stateDir: string;
+  let work: string;
+  let env: NodeJS.ProcessEnv;
+
+  beforeEach(() => {
+    fixtures = mkdtempSync(join(tmpdir(), "agy-interrupt-"));
+    home = join(fixtures, "home");
+    stateDir = join(home, ".gemini", "antigravity-cli");
+    const bin = join(fixtures, "bin");
+    // The profile keeps the working copy read-only, so agy's state folder must sit outside it.
+    work = join(fixtures, "work");
+    for (const dir of [stateDir, bin, work]) mkdirSync(dir, { recursive: true });
+    // A stand-in agy that starts a helper child and then works until it is stopped.
+    writeFileSync(
+      join(bin, "agy"),
+      [
+        "#!/bin/sh",
+        'if [ "$1" = "--version" ]; then echo 1.5.31; exit 0; fi',
+        `sleep 60 & echo $! > ${JSON.stringify(join(stateDir, "child.pid"))}`,
+        `echo $$ > ${JSON.stringify(join(stateDir, "agy.pid"))}`,
+        "wait",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const path = `${bin}:/usr/bin:/bin`;
+    env = { ...process.env, HOME: home, PATH: path, ASK_LLM_PATH: path, GMCPT_LOG_LEVEL: "silent" };
+    delete env.ASK_ANTIGRAVITY_ALLOW_UNISOLATED;
+  });
+
+  afterEach(() => {
+    for (const name of ["agy.pid", "child.pid"]) {
+      const pid = Number(readFileSync(join(stateDir, name), { encoding: "utf8", flag: "a+" }).trim());
+      if (pid > 0 && alive(pid)) process.kill(pid, "SIGKILL");
+    }
+    rmSync(fixtures, { recursive: true, force: true });
+  });
+
+  async function pidsOnceStarted(): Promise<{ agy: number; child: number }> {
+    for (let i = 0; i < 500; i++) {
+      const read = (name: string) =>
+        Number(readFileSync(join(stateDir, name), { encoding: "utf8", flag: "a+" }).trim()) || 0;
+      const agy = read("agy.pid");
+      const child = read("child.pid");
+      if (agy && child) return { agy, child };
+      await sleep(20);
+    }
+    throw new Error("the stand-in agy never started");
+  }
+
+  async function interruptAndObserve(args: string[], stdin: string) {
+    const cli = spawn(process.execPath, args, { cwd: work, env, stdio: ["pipe", "pipe", "pipe"] });
+    cli.stdin.end(stdin);
+    let stdout = "";
+    cli.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+    });
+    let pids = { agy: 0, child: 0 };
+    const exited = new Promise<{ code: number | null; agyAlive: boolean; childAlive: boolean }>((resolve) => {
+      cli.on("exit", (code) => resolve({ code, agyAlive: alive(pids.agy), childAlive: alive(pids.child) }));
+    });
+    pids = await pidsOnceStarted();
+    cli.kill("SIGINT");
+    const outcome = await exited;
+    return { ...outcome, stdout };
+  }
+
+  it(
+    "ask-antigravity-run --brainstorm exits 130 only after agy and its child are gone",
+    { timeout: 20_000 },
+    async () => {
+      const outcome = await interruptAndObserve([runCli, "--brainstorm", "Review add.ts"], "");
+      expect(outcome).toMatchObject({ code: 130, agyAlive: false, childAlive: false });
+    },
+  );
+
+  it("ask-llm-mcp machine exits 130 only after agy and its child are gone", { timeout: 20_000 }, async () => {
+    const request = {
+      schemaVersion: 1,
+      requestId: "agy-interrupt",
+      role: "review",
+      provider: "antigravity",
+      writerProvider: "claude",
+      prompt: "Review add.ts",
+      readOnly: true,
+    };
+    const outcome = await interruptAndObserve([mainCli, "machine"], JSON.stringify(request));
+    expect(outcome).toMatchObject({ code: 130, agyAlive: false, childAlive: false });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ requestId: "agy-interrupt", status: "failed" });
+  });
+});

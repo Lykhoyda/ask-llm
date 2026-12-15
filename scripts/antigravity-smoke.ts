@@ -16,7 +16,11 @@ import { askResponseSchema, executeCommand, resolveSpawnCommand } from "../packa
 import { hasFallbackDisclosure, runCommand } from "./harness-smoke-lib.ts";
 import { isQuotaFailure } from "./qa-live-state.ts";
 
-const SANDBOX_WRAPPERS = new Set(["bwrap", "sandbox-exec"]);
+// Wrapper executable -> the isolation method name the smoke summary reports (docs/HARNESS-SMOKE.md).
+const SANDBOX_WRAPPERS = new Map([
+  ["bwrap", "bubblewrap"],
+  ["sandbox-exec", "sandbox-exec"],
+]);
 const AUTHORIZATION = "mcp:antigravity-included";
 const PROMPT = "Reply with exactly OK. Do not use tools.";
 const MODEL_TIMEOUT_MS = 300_000;
@@ -203,7 +207,7 @@ async function callAntigravity(
     execOptions,
   ) => {
     // The OS sandbox launcher (ADR-216) wraps agy as `bwrap … -- agy …` on Linux and `sandbox-exec … -- agy …` on macOS.
-    const sandboxMethod = SANDBOX_WRAPPERS.has(basename(command)) ? basename(command) : undefined;
+    const sandboxMethod = SANDBOX_WRAPPERS.get(basename(command));
     const isWrapped = sandboxMethod !== undefined;
     const sepIndex = isWrapped ? argv.indexOf("--") : -1;
     const wrappedCommand = isWrapped && sepIndex !== -1 ? argv[sepIndex + 1] : command;

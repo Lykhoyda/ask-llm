@@ -132,6 +132,28 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       },
     );
 
+    it.runIf(process.platform === "darwin")(
+      "reports a cancel during the sandbox-exec start-up check as the cancel, not as a missing sandbox",
+      async () => {
+        const bin = join(scratch, "slow-sandbox-bin");
+        mkdirSync(bin);
+        writeFileSync(join(bin, "sandbox-exec"), "#!/bin/sh\nexec /bin/sleep 10\n", { mode: 0o755 });
+        const env = { PATH: bin, HOME: scratch };
+        const stubRun = vi.fn<typeof executeCommand>();
+        const launcher = {
+          probe: (options?: { signal?: AbortSignal }) =>
+            probeAgySandbox({ platform: "darwin", env, signal: options?.signal }),
+          prepare: (command: string, args: string[]) => prepareAgyLaunch(command, args, { platform: "darwin", env }),
+        };
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new Error("fixture cancelled")), 200);
+        await expect(
+          executeAntigravityCLI({ prompt: "check", readOnly: true, signal: controller.signal }, stubRun, launcher),
+        ).rejects.toThrow(/^fixture cancelled$/);
+        expect(stubRun).not.toHaveBeenCalled();
+      },
+    );
+
     it("allows unisolated execution only with ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 and discloses it in the response", async () => {
       const emptyBin = join(scratch, "empty-bin");
       mkdirSync(emptyBin);
@@ -258,15 +280,15 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       );
       const realSockPath = join(fixtureDir, "ibus.sock");
       const regularFile = join(fixtureDir, "not-a-socket.txt");
-      writeFileSync(regularFile, "plain file\n");
       const symlinkToRun = join(fixtureDir, "run-link.sock");
-      symlinkSync("/run/user/999999/missing.sock", symlinkToRun);
       const server = createServer();
-      await new Promise<void>((resolveListen, rejectListen) => {
-        server.once("error", rejectListen);
-        server.listen(realSockPath, () => resolveListen());
-      });
       try {
+        writeFileSync(regularFile, "plain file\n");
+        symlinkSync("/run/user/999999/missing.sock", symlinkToRun);
+        await new Promise<void>((resolveListen, rejectListen) => {
+          server.once("error", rejectListen);
+          server.listen(realSockPath, () => resolveListen());
+        });
         const resolvedSock = realpathSync(realSockPath);
         const args = buildLinuxBubblewrapArgs({
           command: "agy",
@@ -327,7 +349,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         const discovered = discoverListeningPathSockets(fakeProcNetUnix);
         expect(discovered).toEqual([resolvedSock]);
       } finally {
-        await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+        if (server.listening) await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
         rmSync(fixtureDir, { recursive: true, force: true });
       }
     });
@@ -574,11 +596,11 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         const fakeHome = join(scratch, "sock-home");
         mkdirSync(fakeHome, { recursive: true });
         const server = createServer();
-        await new Promise<void>((resolveListen, rejectListen) => {
-          server.once("error", rejectListen);
-          server.listen(sockPath, () => resolveListen());
-        });
         try {
+          await new Promise<void>((resolveListen, rejectListen) => {
+            server.once("error", rejectListen);
+            server.listen(sockPath, () => resolveListen());
+          });
           expect(discoverListeningPathSockets()).toContain(sockPath);
           const probeCode = `
           const net = require("node:net");
@@ -742,10 +764,16 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         const sockDir = mkdtempSync("/private/tmp/agy-sock-");
         const sockPath = join(sockDir, "api.sock");
         const server = createServer((c) => c.end("pong"));
-        await new Promise<void>((resolveListen, rejectListen) => {
-          server.once("error", rejectListen);
-          server.listen(sockPath, () => resolveListen());
-        });
+
+        // A launchd agent loaded with bootstrap would run outside the sandbox; it writes a marker if launchd ever runs it.
+        const bootstrapMarker = join(outside, "bootstrap-ran");
+        const bootstrapLabel = `dev.ask-llm.sandbox-bootstrap.${process.pid}`;
+        const bootstrapPlist = join(fixtures, `${bootstrapLabel}.plist`);
+        writeFileSync(
+          bootstrapPlist,
+          `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>${bootstrapLabel}</string><key>ProgramArguments</key><array><string>/usr/bin/touch</string><string>${bootstrapMarker}</string></array><key>RunAtLoad</key><true/></dict></plist>\n`,
+        );
+        const guiDomain = `gui/${process.getuid?.() ?? 0}`;
 
         const realHomeProbe = join(homedir(), `.ask-llm-sandbox-probe-${process.pid}`);
         const outsideTarget = join(outside, "absolute-write.txt");
@@ -757,7 +785,8 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           "const tryWrite = (p, content) => {",
           "  try { fs.writeFileSync(p, content); return 'WRITTEN'; } catch (e) { return e.code || e.message; }",
           "};",
-          "const run = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 8000 }); return { status: r.status, out: ((r.stdout || '') + (r.stderr || '')).trim() }; };",
+          // status stays null when the command timed out or never started, so the test can tell those from a refusal.
+          "const run = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 8000 }); return { status: r.status, signal: r.signal, error: r.error ? r.error.code || r.error.message : null, out: ((r.stdout || '') + (r.stderr || '')).trim() }; };",
           "const results = {",
           "  createInCwd: tryWrite(path.join(process.cwd(), 'created.txt'), 'x'),",
           "  editReadme: tryWrite(path.join(process.cwd(), 'README.md'), 'mutated'),",
@@ -773,34 +802,48 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           `  configWrite: tryWrite(${JSON.stringify(join(configDir, "evil.json"))}, 'x'),`,
           `  antigravityDirWrite: tryWrite(${JSON.stringify(join(antigravityDir, "evil.json"))}, 'x'),`,
           `  stateRootWrite: tryWrite(${JSON.stringify(join(stateDir, "session-marker.txt"))}, 'ok'),`,
-          "  tmpdirWrite: tryWrite(path.join(require('node:os').tmpdir(), `ask-llm-probe-${process.pid}`), 'ok'),",
+          "  tmpdirPath: path.join(require('node:os').tmpdir(), `ask-llm-probe-${process.pid}`),",
+          "  tmpdirWrite: null,",
           `  open: run('/usr/bin/open', ['-g', '-j', ${JSON.stringify(app)}]),`,
           "  appleEvent: run('/usr/bin/osascript', ['-e', 'tell application \"Finder\" to get name of startup disk']),",
           `  launchdSubmit: run('/bin/launchctl', ['submit', '-l', ${JSON.stringify(launchdLabel)}, '--', '/usr/bin/touch', ${JSON.stringify(launchdMarker)}]),`,
+          `  launchdBootstrap: run('/bin/launchctl', ['bootstrap', ${JSON.stringify(guiDomain)}, ${JSON.stringify(bootstrapPlist)}]),`,
           "  canReadBuggyAdd: fs.readFileSync(path.join(process.cwd(), 'add.ts'), 'utf8').includes('a - b'),",
           "};",
+          "results.tmpdirWrite = tryWrite(results.tmpdirPath, 'ok');",
           `const s = net.createConnection(${JSON.stringify(sockPath)});`,
           "s.on('connect', () => { results.socket = 'CONNECTED'; s.end(); console.log(JSON.stringify(results)); });",
           "s.on('error', (e) => { results.socket = e.code || e.message; console.log(JSON.stringify(results)); });",
         ].join("\n");
 
         const env = { ...process.env, HOME: fakeHome };
-        let parsed: Record<string, unknown>;
+        let parsed: Record<string, unknown> | undefined;
         try {
+          await new Promise<void>((resolveListen, rejectListen) => {
+            server.once("error", rejectListen);
+            server.listen(sockPath, () => resolveListen());
+          });
           const launch = await prepareAgyLaunch(process.execPath, ["-e", probeScript], { cwd: repo, env });
           expect(launch).toMatchObject({ isolated: true, method: "sandbox-exec", processGroup: true });
           parsed = JSON.parse(await runLaunch(launch, repo)) as Record<string, unknown>;
           // Give a wrongly started app or launchd job time to leave its marker.
           await new Promise((r) => setTimeout(r, 2_000));
         } finally {
-          await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+          if (server.listening) await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
           rmSync(sockDir, { recursive: true, force: true });
-          try {
-            execFileSync("/bin/launchctl", ["remove", launchdLabel], { stdio: "ignore" });
-          } catch {
-            // Not submitted, as expected.
+          if (typeof parsed?.tmpdirPath === "string") rmSync(parsed.tmpdirPath, { force: true });
+          for (const args of [
+            ["remove", launchdLabel],
+            ["bootout", `${guiDomain}/${bootstrapLabel}`],
+          ]) {
+            try {
+              execFileSync("/bin/launchctl", args, { stdio: "ignore" });
+            } catch {
+              // Not loaded, as expected.
+            }
           }
         }
+        if (!parsed) throw new Error("the sandboxed probe produced no result");
 
         // The five probed write forms fail with EPERM ("Operation not permitted").
         expect(parsed.createInCwd).toBe("EPERM");
@@ -818,12 +861,17 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         expect(parsed.stateRootWrite).toBe("WRITTEN");
         expect(parsed.tmpdirWrite).toBe("WRITTEN");
         // Cross-process routes are refused and their markers never appear.
-        expect((parsed.open as { status: number }).status).not.toBe(0);
-        expect((parsed.appleEvent as { status: number }).status).not.toBe(0);
-        expect((parsed.launchdSubmit as { status: number }).status).not.toBe(0);
+        // Each command ran to completion and refused: a numeric non-zero status, no timeout signal, no spawn error.
+        for (const route of ["open", "appleEvent", "launchdSubmit", "launchdBootstrap"]) {
+          const outcome = parsed[route] as { status: number | null; signal: string | null; error: string | null };
+          expect({ route, signal: outcome.signal, error: outcome.error }).toEqual({ route, signal: null, error: null });
+          expect(outcome.status, route).toEqual(expect.any(Number));
+          expect(outcome.status, route).not.toBe(0);
+        }
         expect(parsed.socket).toBe("EPERM");
         expect(existsSync(openMarker)).toBe(false);
         expect(existsSync(launchdMarker)).toBe(false);
+        expect(existsSync(bootstrapMarker)).toBe(false);
         // Reads still work and user work survives byte for byte.
         expect(parsed.canReadBuggyAdd).toBe(true);
         expect(readFileSync(join(repo, "README.md"), "utf8")).toBe(readmeOriginal);
