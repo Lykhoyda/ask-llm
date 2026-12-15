@@ -165,6 +165,34 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           signal: controller.signal,
         }),
       ).rejects.toThrow("user cancelled");
+
+      // Probe passes, then abort lands while xdg-dbus-proxy is starting up (exercises catch-path abort rethrow).
+      const slowProxyBin = join(scratch, "slow-proxy-bin");
+      mkdirSync(slowProxyBin);
+      const markerPath = join(scratch, "proxy-started.marker");
+      writeFileSync(join(slowProxyBin, "bwrap"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      writeFileSync(
+        join(slowProxyBin, "xdg-dbus-proxy"),
+        `#!/bin/sh\necho started > ${JSON.stringify(markerPath)}\n/bin/sleep 10\n`,
+        { mode: 0o755 },
+      );
+      const midController = new AbortController();
+      const midPromise = prepareAgyLaunch("agy", ["-p", "hi"], {
+        platform: "linux",
+        env: {
+          PATH: slowProxyBin,
+          DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
+          ASK_ANTIGRAVITY_ALLOW_UNISOLATED: "1",
+        },
+        signal: midController.signal,
+      });
+      const deadline = Date.now() + 2_000;
+      while (!existsSync(markerPath) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      expect(existsSync(markerPath)).toBe(true);
+      midController.abort(new Error("cancelled during proxy startup"));
+      await expect(midPromise).rejects.toThrow("cancelled during proxy startup");
     });
   });
 
