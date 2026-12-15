@@ -42,7 +42,7 @@ to run, with exit 2, when a CI marker is set.
 
 ## After a finding
 
-Every lane files or comments on GitHub issues only; the automation acts on them after
+Every lane files or comments on Linear issues in team `ASK` only; the automation acts on them after
 the run:
 
 - **Breaking** (a flag, output shape, model id or host contract we rely on broke): a fix
@@ -68,7 +68,7 @@ lane below, which owns CLI flag/output/auth drift.
 **Spec:** `.github/routines/model-version-watch.md` — the agent reads that file from
 the default branch verbatim as its complete run specification, so it must exist at
 exactly that path (`scripts/check-docs-drift.ts` enforces this and its structural
-contract). Rolling tracker issue (#272): `LLM default model versions - weekly tracker`.
+contract). Rolling tracker issue (Linear `ASK-39`; former GitHub `#272` is closed): `LLM default model versions - weekly tracker`.
 
 **Scope:** read-only investigation + issue/comment creation only. Do NOT modify code or open PRs.
 
@@ -78,8 +78,8 @@ contract). Rolling tracker issue (#272): `LLM default model versions - weekly tr
 
 **Purpose:** Track new releases of the provider CLIs this monorepo wraps (codex, agy,
 Grok Build, ollama) and report anything that breaks us or could improve us. Files a
-GitHub issue **only on actionable findings** — otherwise records an audit note on the
-rolling tracker (#139) so runs are auditable without recreating backlog noise (ADR-109 lesson).
+Linear issue in team `ASK` **only on actionable findings** — otherwise records an audit note on the
+rolling tracker (Linear `ASK-7`; former GitHub `#139` is closed) so runs are auditable without recreating backlog noise (ADR-109 lesson).
 
 **Scope:** read-only investigation + issue/comment creation only. Do NOT modify code or open PRs.
 
@@ -95,7 +95,7 @@ Dependency & upstream-CLI drift tracker (read-only investigation → issue ONLY 
    - antigravity (agy): GitHub releases (google-antigravity/antigravity-cli) + local `agy --version`
    - Grok Build: local `grok --version` and its release notes
    - (optional) ollama: GitHub releases (ollama/ollama)
-   Persist last-checked versions in rolling tracker issue #139 so each run is incremental.
+   Persist last-checked versions in Linear rolling tracker `ASK-7` so each run is incremental.
 
 2. MAP EACH CHANGE TO OUR CODE, classify BREAKING / IMPROVEMENT / NO-IMPACT.
    Changelogs are SECONDARY sources — verify every claim against the actual files (ADR-109):
@@ -118,12 +118,12 @@ Dependency & upstream-CLI drift tracker (read-only investigation → issue ONLY 
    sibling model (newer/cheaper tier alongside our pin) is an IMPROVEMENT finding even when the pin still
    resolves (#244 — the 2026-07-23 run missed gemini-3.6-flash because it only checked the pin).
 
-5. DEDUP before filing: search open issues + rolling tracker #139. If a matching open issue/thread
+5. DEDUP before filing: search open Linear issues in team `ASK` + rolling tracker `ASK-7`. If a matching open issue/thread
    exists, COMMENT the new delta — do NOT open a duplicate. Open a NEW issue only for an actionable
    BREAKING or IMPROVEMENT finding.
 
 6. IF NOTHING ACTIONABLE: do NOT create an issue. Append a one-line "checked codex X / agy Y / grok Z —
-   no impact" note to tracker #139 (auditable runs without backlog noise — the ADR-109 lesson).
+   no impact" note to tracker `ASK-7` (auditable runs without backlog noise — the ADR-109 lesson).
 
 7. ISSUE FORMAT (when filing):
    - Title: "upstream: <cli> <newver> — <breaking|improvement> affecting <area>"
@@ -142,7 +142,7 @@ SCOPE: read-only investigation + issue/comment creation only. Do NOT modify code
 **Purpose:** Track releases of the hosts that load this repo's skills, agents, plugins,
 hooks and MCP config — Claude Code, Cursor Agent, Pi, OpenCode, and Codex as a host — and
 report changes to the contracts those assets rely on. Hosts ship often, so the lane reads
-release notes filtered to four topics instead of reviewing every release. Findings use the upstream-CLI drift tracker (#139) and its
+release notes filtered to four topics instead of reviewing every release. Findings use the upstream-CLI drift tracker (Linear `ASK-7`) and its
 issue format, with `host:` in place of `upstream:` in the title.
 
 **Scope:** read-only investigation + issue/comment creation only. Do NOT modify code or open PRs.
@@ -150,7 +150,7 @@ issue format, with `host:` in place of `upstream:` in the title.
 ```
 Host-harness lane (read-only investigation → issue ONLY on actionable findings)
 
-1. CHECK NEW VERSIONS since the last-checked version in tracker #139:
+1. CHECK NEW VERSIONS since the last-checked version in tracker `ASK-7`:
    - Claude Code: npm @anthropic-ai/claude-code + its CHANGELOG, local `claude --version`
    - Cursor Agent: Cursor's CLI changelog, local `agent --version`
    - Pi: npm @earendil-works/pi-coding-agent + its release notes, local `pi --version`
@@ -173,7 +173,7 @@ Host-harness lane (read-only investigation → issue ONLY on actionable findings
    / IMPROVEMENT (a capability our assets should adopt) / NO-IMPACT.
 
 4. DEDUP and REPORT exactly as steps 5–7 of the upstream-CLI drift tracker; a quiet run appends
-   "checked claude X / cursor Y / pi Z / opencode W / codex V — no host impact" to tracker #139.
+   "checked claude X / cursor Y / pi Z / opencode W / codex V — no host impact" to tracker `ASK-7`.
    Every finding lists the skills and agent files that name the affected flag, field or model id.
 
 SCOPE: read-only investigation + issue/comment creation only. Do NOT modify code or open PRs.
