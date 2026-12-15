@@ -907,8 +907,10 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           ].join("\n"),
           { mode: 0o755 },
         );
-        vi.stubEnv("ASK_LLM_PATH", `${bin}:/usr/bin:/bin`);
         const env = { ...process.env, HOME: fakeHome, PATH: `${bin}:/usr/bin:/bin` };
+        // The spawn PATH is resolved once per process, so a machine without agy (CI) would miss the stand-in.
+        const runCommand: typeof executeCommand = (command, ...rest) =>
+          executeCommand(command === "agy" ? join(bin, "agy") : command, ...rest);
         const launcher = {
           probe: () => probeAgySandbox({ env }),
           prepare: (command: string, args: string[], options?: { cwd?: string; includeDirs?: string[] }) =>
@@ -918,7 +920,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         const started = Date.now();
         const result = await executeAntigravityCLI(
           { prompt: "Review add.ts", readOnly: true, cwd: repo },
-          executeCommand,
+          runCommand,
           launcher,
         );
         expect(result).toMatchObject({ isolated: true, isolationMethod: "sandbox-exec", sessionId: "c-1" });
