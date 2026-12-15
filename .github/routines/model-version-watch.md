@@ -163,5 +163,4 @@ waits for a maintainer to choose whether to adopt the new model.
   this routine) · the skills and agent files that name the affected model id,
   found with `git grep -n -F '<model id>' -- packages/llm-mcp/skills packages/llm-mcp/agents packages/llm-mcp/pi`
   (write "none" when the search finds nothing).
-- Labels: `kano:needs-triage` + an `effort:s|m|l` estimate (per
-  `docs/KANO-TRIAGE.md`).
+- Labels: Linear team `ASK` labels — `Bug` for a `BREAKING-RISK` finding, `Improvement` for an `IMPROVEMENT` finding (record effort estimate `s|m|l` in the body).

@@ -130,7 +130,7 @@ Dependency & upstream-CLI drift tracker (read-only investigation → issue ONLY 
    - Body: versions checked (old→new per CLI) · verdict · table of `change → file:line → severity →
      recommended action` · improvement opportunities · what you verified against code/tests ·
      the skills and agent files that name the affected flag or model id (git grep, see ROUTINES.md) · labels.
-   - Labels: kano:needs-triage + an effort:s|m|l estimate (per docs/KANO-TRIAGE.md).
+   - Labels: Linear team `ASK` labels — `Bug` for a `BREAKING` finding, `Improvement` for an `IMPROVEMENT` finding (record effort estimate `s|m|l` in the body).
 
 SCOPE: read-only investigation + issue/comment creation only. Do NOT modify code or open PRs.
 ```
