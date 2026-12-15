@@ -1,4 +1,11 @@
-import { EXECUTION, executeCommand, Logger, resolveTimeoutMs, type UsageStats } from "@ask-llm/shared";
+import {
+  type CommandExecutionOptions,
+  EXECUTION,
+  executeCommand,
+  Logger,
+  resolveTimeoutMs,
+  type UsageStats,
+} from "@ask-llm/shared";
 import {
   ANTIGRAVITY,
   ANTIGRAVITY_REASONING_EFFORTS,
@@ -17,6 +24,7 @@ import {
   formatSandboxRefusal,
   formatUnisolatedNotice,
   isUnisolatedOptIn,
+  type PreparedAgyLaunch,
 } from "./agySandbox.js";
 
 export { assessAgyVersion, isVersionAtLeast, probeAgySupport } from "./agyVersion.js";
@@ -34,6 +42,9 @@ export {
   formatUnisolatedNotice,
   isUnisolatedOptIn,
   linuxBubblewrapProfile,
+  buildMacSandboxProfile,
+  macSandboxExecProfile,
+  resolveMacUserFoldersDir,
   type PreparedAgyLaunch,
   prepareAgyLaunch,
   probeAgySandbox,
@@ -229,6 +240,15 @@ function parseStdoutJson(raw: string, detectLegacyTruncation: boolean): StdoutPa
   return { kind: "answer", response, sessionId, usage, ...meta };
 }
 
+function launchExecOptions(launch: PreparedAgyLaunch, cwd?: string): CommandExecutionOptions | undefined {
+  if (!launch.env && !cwd && !launch.processGroup) return undefined;
+  return {
+    ...(launch.env ? { env: launch.env } : {}),
+    ...(cwd ? { cwd } : {}),
+    ...(launch.processGroup ? { killProcessGroup: true, endProcessGroupOnExit: true } : {}),
+  };
+}
+
 // Sandboxed /quota answered without a turn or quota use on agy 1.2.13 (https://github.com/Lykhoyda/ask-llm/pull/366).
 // Both doctor --live and rate-limit recovery gate on QUOTA_COMMAND_MIN_VERSION (ADR-194) and share the OS sandbox launcher (ADR-216).
 export async function probeAntigravityQuota(
@@ -257,7 +277,7 @@ export async function probeAntigravityQuota(
       ANTIGRAVITY.VERSION_CHECK_TIMEOUT_MS,
       undefined,
       signal,
-      launch.env ? { env: launch.env } : undefined,
+      launchExecOptions(launch),
     );
   } finally {
     await launch.cleanup();
@@ -504,13 +524,7 @@ export async function executeAntigravityCLI(
     });
     const startedAt = Date.now();
     const stderrChunks: string[] = [];
-    const execOptions =
-      launch.env || options.cwd
-        ? {
-            ...(launch.env ? { env: launch.env } : {}),
-            ...(options.cwd ? { cwd: options.cwd } : {}),
-          }
-        : undefined;
+    const execOptions = launchExecOptions(launch, options.cwd);
     let raw: string;
     try {
       raw = await runCommand(

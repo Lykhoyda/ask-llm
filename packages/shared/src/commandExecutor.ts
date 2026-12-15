@@ -16,6 +16,11 @@ export interface CommandExecutionOptions {
   env?: NodeJS.ProcessEnv;
   /** On POSIX, terminate the CLI and its process group on timeout or abort. */
   killProcessGroup?: boolean;
+  /**
+   * With killProcessGroup, also end every process left in the CLI's process group once the leader exits,
+   * and settle only after the group is gone. Background children otherwise outlive the call.
+   */
+  endProcessGroupOnExit?: boolean;
   /** Select diagnostics from the completed streams before the shared error sanitizer. */
   failureDetails?: (stdout: string, stderr: string, exitCode: number | null) => string;
 }
@@ -140,6 +145,40 @@ export function quoteArgsForWindows(args: string[]): string[] {
   });
 }
 
+const GROUP_EXIT_POLL_MS = 20;
+const GROUP_EXIT_GRACE_MS = 1_000;
+
+function processGroupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (error) {
+    // EPERM means a member exists but changed credentials; it still counts as alive.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+async function waitForGroupExit(pgid: number, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (processGroupAlive(pgid)) {
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, GROUP_EXIT_POLL_MS));
+  }
+  return true;
+}
+
+async function endProcessGroup(pgid: number): Promise<void> {
+  if (!processGroupAlive(pgid)) return;
+  try {
+    process.kill(-pgid, "SIGTERM");
+  } catch {}
+  if (await waitForGroupExit(pgid, GROUP_EXIT_GRACE_MS)) return;
+  try {
+    process.kill(-pgid, "SIGKILL");
+  } catch {}
+  await waitForGroupExit(pgid, GROUP_EXIT_GRACE_MS);
+}
+
 function argsForLogging(args: string[], options: CommandLoggingOptions | undefined): string[] {
   if (!options) return args;
   const sensitiveValues = new Set(options.sensitiveValues);
@@ -166,6 +205,7 @@ export async function executeCommand(
     const safeArgs = IS_WINDOWS ? quoteArgsForWindows(args) : args;
 
     const killProcessGroup = options?.killProcessGroup === true && !IS_WINDOWS;
+    const endGroupOnExit = killProcessGroup && options?.endProcessGroupOnExit === true;
     const childProcess = spawn(command, safeArgs, {
       env: options?.env ?? getSpawnEnv(),
       shell: IS_WINDOWS,
@@ -284,7 +324,21 @@ export async function executeCommand(
       }
     });
 
+    // The leader's exit precedes "close"; ending the group here also releases pipes a leftover child still holds.
+    let groupEnded: Promise<void> | undefined;
+    childProcess.on("exit", () => {
+      if (endGroupOnExit && childProcess.pid) groupEnded = endProcessGroup(childProcess.pid);
+    });
+
     childProcess.on("close", (code) => {
+      if (groupEnded) {
+        void groupEnded.then(() => onClose(code));
+        return;
+      }
+      onClose(code);
+    });
+
+    const onClose = (code: number | null) => {
       cleanupSignal();
       if (terminationError && killProcessGroup) {
         // Keep escalation armed if the leader exited but its group survived TERM.
@@ -317,6 +371,6 @@ export async function executeCommand(
           reject(new Error(userMessage));
         }
       }
-    });
+    };
   });
 }

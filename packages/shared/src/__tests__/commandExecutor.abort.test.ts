@@ -51,4 +51,33 @@ describe("executeCommand AbortSignal", () => {
       await rm(cwd, { recursive: true, force: true });
     }
   });
+
+  // ADR-216: the macOS sandbox ends agy's whole process group before the call returns.
+  it.skipIf(process.platform === "win32")(
+    "ends a background child left in the process group before resolving when endProcessGroupOnExit is set",
+    async () => {
+      const cwd = await mkdtemp(join(tmpdir(), "ask-llm-group-exit-"));
+      try {
+        const started = Date.now();
+        const out = await executeCommand(
+          "/bin/sh",
+          ["-c", "sleep 30 & echo $! > child.pid; echo answer"],
+          undefined,
+          undefined,
+          undefined,
+          20_000,
+          undefined,
+          undefined,
+          { cwd, killProcessGroup: true, endProcessGroupOnExit: true },
+        );
+        expect(out).toBe("answer");
+        // The leftover sleep holds stdout open; without ending the group the call would wait the full 30 s.
+        expect(Date.now() - started).toBeLessThan(10_000);
+        const childPid = Number((await readFile(join(cwd, "child.pid"), "utf8")).trim());
+        expect(() => process.kill(childPid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    },
+  );
 });

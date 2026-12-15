@@ -1,7 +1,7 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { getSpawnEnv, Logger, resolveSpawnCommand } from "@ask-llm/shared";
 import { ANTIGRAVITY } from "../constants.js";
 
@@ -27,6 +27,8 @@ export interface PreparedAgyLaunch {
   command: string;
   args: string[];
   env?: NodeJS.ProcessEnv;
+  /** Run the launch as its own process group and end every member before the call returns. */
+  processGroup?: boolean;
   cleanup: () => Promise<void>;
 }
 
@@ -548,25 +550,213 @@ export const linuxBubblewrapProfile: AgySandboxProfile = {
   },
 };
 
-// Platform registry: macOS adds only its sandbox-exec profile here.
+const SANDBOX_EXEC_PROBE_TIMEOUT_MS = 5_000;
+const MAC_SYSTEM_TRUE = "/usr/bin/true";
+const MAC_DNS_SOCKET = "/private/var/run/mDNSResponder";
+const MAC_USER_FOLDERS_ROOT = "/private/var/folders";
+// Inside agy's state folder on macOS: plugins and skills (builtin, skills), MCP servers (mcp), settings,
+// helper binaries (bin) and the updater. A run must not plant anything a later run would load.
+const MAC_PROTECTED_STATE_ENTRIES = [
+  ...PROTECTED_STATE_SUBDIRS,
+  "bin",
+  "skills",
+  "mcp",
+  "settings.json",
+  "keybindings.json",
+] as const;
+
+function realOrSelf(target: string): string {
+  return safeRealpath(target) ?? target;
+}
+
+/**
+ * The per-user folder under /private/var/folders that holds this user's temp (T), cache (C) and
+ * per-user (0) folders. Falls back to the folder above os.tmpdir() when getconf cannot answer.
+ */
+export function resolveMacUserFoldersDir(env: NodeJS.ProcessEnv = process.env): string {
+  let tempDir: string | undefined;
+  try {
+    tempDir = execFileSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], {
+      encoding: "utf8",
+      env,
+      timeout: SANDBOX_EXEC_PROBE_TIMEOUT_MS,
+    }).trim();
+  } catch {
+    tempDir = undefined;
+  }
+  const candidate = realOrSelf(tempDir || tmpdir());
+  const parent = dirname(candidate.replace(/\/+$/, ""));
+  if (isWithinDir(parent, MAC_USER_FOLDERS_ROOT) && parent !== MAC_USER_FOLDERS_ROOT) return parent;
+  throw new Error(
+    `sandbox-exec: could not locate this user's temp folder under ${MAC_USER_FOLDERS_ROOT} (got ${candidate}).`,
+  );
+}
+
+function sbplString(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+export function buildMacSandboxProfile(params: {
+  homeDir: string;
+  userFoldersDir: string;
+  cwd: string;
+  includeDirs?: string[];
+  ensureStateDir?: boolean;
+}): string {
+  const { homeDir, userFoldersDir, cwd, includeDirs, ensureStateDir = true } = params;
+  // Seatbelt matches resolved vnode paths (/private/var, not /var), so every path is resolved first.
+  const realHome = realOrSelf(homeDir);
+  const geminiDir = join(realHome, ".gemini");
+  const stateDir = join(geminiDir, "antigravity-cli");
+  if (ensureStateDir && existsSync(realHome) && !existsSync(stateDir)) {
+    try {
+      mkdirSync(stateDir, { recursive: true });
+    } catch {
+      // Without a state folder agy cannot save conversations; the run still stays read-only.
+    }
+  }
+  const realState = realOrSelf(stateDir);
+  const realUserFolders = realOrSelf(userFoldersDir);
+  const writable = [realState, realUserFolders, "/dev"];
+
+  const protectedPaths = new Set<string>();
+  for (const entry of MAC_PROTECTED_STATE_ENTRIES) protectedPaths.add(join(realState, entry));
+  for (const sub of PROTECTED_GEMINI_SUBDIRS) protectedPaths.add(join(realOrSelf(geminiDir), sub));
+
+  // The caller's folders stay read-only even when they sit inside a writable area (mirrors the Linux re-bind).
+  for (const dir of [cwd, ...(includeDirs ?? []).map((d) => resolve(cwd, d))]) {
+    for (const candidate of new Set([dir, realOrSelf(dir)])) {
+      if (writable.some((w) => isWithinDir(candidate, w))) protectedPaths.add(candidate);
+    }
+  }
+
+  const lines = [
+    "(version 1)",
+    "(allow default)",
+    "(deny file-write*)",
+    `(allow file-write* ${writable.map((w) => `(subpath ${sbplString(w)})`).join(" ")})`,
+    `(deny file-write* ${[...protectedPaths].map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
+    // Routes by which a sandboxed process asks another process to act outside the sandbox:
+    // LaunchServices (open), Apple Events, launchd jobs, and Unix-socket services such as a Docker API.
+    "(deny lsopen)",
+    "(deny appleevent-send)",
+    "(deny job-creation)",
+    "(deny network-outbound (remote unix-socket))",
+    // Name lookup goes through mDNSResponder's socket; without it agy cannot reach its API.
+    `(allow network-outbound (remote unix-socket (path-literal ${sbplString(MAC_DNS_SOCKET)})))`,
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+function macSandboxEnv(env: NodeJS.ProcessEnv, userFoldersDir: string): NodeJS.ProcessEnv {
+  const currentTmp = env.TMPDIR ? realOrSelf(env.TMPDIR) : undefined;
+  if (currentTmp && isWithinDir(currentTmp, realOrSelf(userFoldersDir))) return env;
+  // agy's temp files must land where the profile allows writes.
+  return { ...env, TMPDIR: `${join(userFoldersDir, "T")}/` };
+}
+
+function probeSandboxExecStartup(
+  sandboxExecPath: string,
+  profile: string,
+  env: NodeJS.ProcessEnv,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  return new Promise((resolveProbe) => {
+    execFile(
+      sandboxExecPath,
+      ["-p", profile, "--", MAC_SYSTEM_TRUE],
+      { env, timeout: SANDBOX_EXEC_PROBE_TIMEOUT_MS, signal },
+      (error, _stdout, stderr) => {
+        if (!error) {
+          resolveProbe(undefined);
+          return;
+        }
+        resolveProbe(stderr?.trim() || error.message);
+      },
+    );
+  });
+}
+
+function sandboxExecMissing(): Extract<AgySandboxProbe, { available: false }> {
+  return {
+    available: false,
+    missing: "sandbox-exec",
+    message: "sandbox-exec was not found on PATH (macOS ships it at /usr/bin/sandbox-exec).",
+    remediation: "Put /usr/bin on the PATH the MCP server runs with.",
+  };
+}
+
+export const macSandboxExecProfile: AgySandboxProfile = {
+  platform: "darwin",
+  method: "sandbox-exec",
+
+  async probe(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<AgySandboxProbe> {
+    const sandboxExecPath = resolveSpawnCommand("sandbox-exec", env);
+    if (!sandboxExecPath) return sandboxExecMissing();
+    let profile: string;
+    try {
+      profile = buildMacSandboxProfile({
+        homeDir: env.HOME || homedir(),
+        userFoldersDir: resolveMacUserFoldersDir(env),
+        cwd: process.cwd(),
+        ensureStateDir: false,
+      });
+    } catch (error) {
+      return {
+        available: false,
+        missing: "sandbox-exec",
+        message: error instanceof Error ? error.message : String(error),
+        remediation: "Run the MCP server as a normal macOS user with a temp folder under /private/var/folders.",
+      };
+    }
+    const failure = await probeSandboxExecStartup(sandboxExecPath, profile, env, signal);
+    if (failure) {
+      return {
+        available: false,
+        missing: "sandbox-exec",
+        message: `sandbox-exec failed its start-up check (${failure.slice(0, 200)}).`,
+        remediation:
+          "Run the MCP server outside another macOS sandbox (sandbox-exec cannot start inside one), and verify `sandbox-exec -p '(version 1)(allow default)' /usr/bin/true` succeeds.",
+      };
+    }
+    return { available: true, method: "sandbox-exec", summary: "sandbox-exec (macOS Seatbelt profile)" };
+  },
+
+  async prepare(command: string, args: string[], options: AgySandboxLaunchOptions): Promise<PreparedAgyLaunch> {
+    const env = options.env ?? getSpawnEnv();
+    const sandboxExecPath = resolveSpawnCommand("sandbox-exec", env);
+    if (!sandboxExecPath) throw new Error(formatSandboxRefusal(sandboxExecMissing()));
+    const userFoldersDir = resolveMacUserFoldersDir(env);
+    const profile = buildMacSandboxProfile({
+      homeDir: env.HOME || homedir(),
+      userFoldersDir,
+      cwd: options.cwd ?? process.cwd(),
+      includeDirs: options.includeDirs,
+    });
+    return {
+      isolated: true,
+      method: "sandbox-exec",
+      command: sandboxExecPath,
+      args: ["-p", profile, "--", command, ...args],
+      env: macSandboxEnv(env, userFoldersDir),
+      // sandbox-exec execs agy in place, so agy leads the group and its children are its members.
+      processGroup: true,
+      cleanup: async () => {},
+    };
+  },
+};
+
 const SANDBOX_PROFILES: Partial<Record<NodeJS.Platform, AgySandboxProfile>> = {
   linux: linuxBubblewrapProfile,
+  darwin: macSandboxExecProfile,
 };
 
 function unsupportedPlatformProbe(platform: NodeJS.Platform): Extract<AgySandboxProbe, { available: false }> {
-  if (platform === "darwin") {
-    return {
-      available: false,
-      missing: "macOS sandbox-exec profile",
-      message: "macOS OS sandbox isolation for Antigravity is not yet implemented on this build.",
-      remediation: "Wait for the macOS sandbox-exec build (issue #283).",
-    };
-  }
   return {
     available: false,
     missing: `${platform} OS sandbox`,
     message: `No OS sandbox profile is available for platform "${platform}".`,
-    remediation: "Run on a supported Linux host with bubblewrap and xdg-dbus-proxy.",
+    remediation: "Run on Linux with bubblewrap and xdg-dbus-proxy, or on macOS with sandbox-exec.",
   };
 }
 
