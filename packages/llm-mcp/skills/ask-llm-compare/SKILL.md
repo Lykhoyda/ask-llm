@@ -58,20 +58,21 @@ Use the **ADR-050 dispatch pattern** (direct backgrounding + per-PID wait, NOT s
 set +e
 workdir=$(mktemp -d /tmp/ask-llm-compare-XXXXXX)
 trap 'rm -rf "$workdir"' EXIT
+launcher="${CLAUDE_PLUGIN_ROOT}/scripts/plugin-mcp-server.mjs"
 
-GMCPT_TIMEOUT_MS=480000 node ${CLAUDE_PLUGIN_ROOT}/dist/run.js "$PROMPT" > "$workdir/gemini.out" 2> "$workdir/gemini.err" &
+GMCPT_TIMEOUT_MS=480000 node "$launcher" run gemini-run -- "$PROMPT" > "$workdir/gemini.out" 2> "$workdir/gemini.err" &
 gem_pid=$!
 
-GMCPT_TIMEOUT_MS=480000 node ${CLAUDE_PLUGIN_ROOT}/dist/codex-run.js "$PROMPT" > "$workdir/codex.out" 2> "$workdir/codex.err" &
+GMCPT_TIMEOUT_MS=480000 node "$launcher" run codex-run -- "$PROMPT" > "$workdir/codex.out" 2> "$workdir/codex.err" &
 codex_pid=$!
 
-GMCPT_TIMEOUT_MS=480000 node ${CLAUDE_PLUGIN_ROOT}/dist/grok-run.js "$PROMPT" > "$workdir/grok.out" 2> "$workdir/grok.err" &
+GMCPT_TIMEOUT_MS=480000 node "$launcher" run grok-run -- "$PROMPT" > "$workdir/grok.out" 2> "$workdir/grok.err" &
 grok_pid=$!
 
-GMCPT_TIMEOUT_MS=480000 node ${CLAUDE_PLUGIN_ROOT}/dist/ollama-run.js "$PROMPT" > "$workdir/ollama.out" 2> "$workdir/ollama.err" &
+GMCPT_TIMEOUT_MS=480000 node "$launcher" run ollama-run -- "$PROMPT" > "$workdir/ollama.out" 2> "$workdir/ollama.err" &
 ollama_pid=$!
 
-GMCPT_TIMEOUT_MS=480000 node ${CLAUDE_PLUGIN_ROOT}/dist/antigravity-run.js "$PROMPT" > "$workdir/antigravity.out" 2> "$workdir/antigravity.err" &
+GMCPT_TIMEOUT_MS=480000 node "$launcher" run antigravity-run -- "$PROMPT" > "$workdir/antigravity.out" 2> "$workdir/antigravity.err" &
 antigravity_pid=$!
 
 gemini_rc=0; wait $gem_pid || gemini_rc=$?
@@ -99,6 +100,8 @@ dump_provider antigravity "$antigravity_rc"
 ```
 
 Set the Bash tool's `timeout` parameter to **600000ms** (10 minutes, the max). Default 2-minute Bash timeouts will SIGKILL the providers mid-response — this is the same bug class that ADR-050 fixed for the brainstorm-coordinator.
+
+Each leg runs its runner through the plugin's launcher, `scripts/plugin-mcp-server.mjs run <runner>`, which takes it from the plugin's pinned `@ask-llm/mcp` release: the plugin's own build when it has one, otherwise the per-version cache, installed once on first use. A marketplace install has no `dist/` folder, so never call `${CLAUDE_PLUGIN_ROOT}/dist/*.js` directly. The `--` separates the launcher's own arguments from the prompt.
 
 Unless the user named Gemini, drop the Gemini dispatch, wait and `dump_provider` lines. If the user asked for a subset of providers (e.g., "compare codex and antigravity"), drop the dispatch lines for excluded providers and their corresponding wait and `dump_provider` lines.
 

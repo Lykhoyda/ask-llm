@@ -15,6 +15,33 @@ export function shellWords(line: string): string[] {
   return words.stdout.split("\n").slice(0, -1);
 }
 
+export const SYSTEM_PATH = "/usr/bin:/bin";
+// Bash's -p also disables BASH_ENV, which --noprofile and --norc do not cover.
+export const shellFlags = (shell: string) => [shell === "zsh" ? "-f" : "-p", "-c"];
+// The shells a host may run a skill's Bash block in, as far as this machine has them.
+export const SKILL_SHELLS = ["bash", "zsh"].filter(
+  (shell) => spawnSync(shell, [...shellFlags(shell), "true"], { env: { PATH: SYSTEM_PATH } }).status === 0,
+);
+
+// A marketplace install is a git-subdir clone of this package: the committed launcher and manifest, never dist/
+// (ADR-170). Its server cache holds this checkout's build as the pinned @ask-llm/mcp release, as the launcher's
+// first-use install would.
+export function marketplacePlugin(parent: string): { pluginDir: string; cacheRoot: string } {
+  const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf-8")) as { version: string };
+  const pluginDir = fs.mkdtempSync(path.join(parent, "marketplace-plugin-"));
+  const cacheRoot = fs.mkdtempSync(path.join(parent, "server-cache-"));
+  fs.mkdirSync(path.join(pluginDir, "scripts"), { recursive: true });
+  fs.copyFileSync(
+    path.join(PLUGIN_ROOT, "scripts", "plugin-mcp-server.mjs"),
+    path.join(pluginDir, "scripts", "plugin-mcp-server.mjs"),
+  );
+  fs.copyFileSync(path.join(PLUGIN_ROOT, "package.json"), path.join(pluginDir, "package.json"));
+  const cachedPkgParent = path.join(cacheRoot, `mcp@${pkg.version}`, "node_modules", "@ask-llm");
+  fs.mkdirSync(cachedPkgParent, { recursive: true });
+  fs.symlinkSync(PLUGIN_ROOT, path.join(cachedPkgParent, "mcp"));
+  return { pluginDir, cacheRoot };
+}
+
 export function writePairGrantFixture(config: string, ...projects: string[]): { PI_CODING_AGENT_DIR: string } {
   const dir = path.join(config, "ask-llm");
   fs.mkdirSync(dir, { recursive: true });
