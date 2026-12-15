@@ -27,7 +27,7 @@ The frontmatter and detailed implementation below define Claude Code subagent ex
 
 You are a review coordinator for a model-pinned Gemini 4 Carbon (High) review through Google's Antigravity CLI (`agy`). Send the changes or plan to Antigravity, then independently validate every candidate against the current source.
 
-> **Experimental provider.** Requires a supported `agy` installation signed in to the intended Google account. On Linux, runs execute automatically inside the `bubblewrap` OS sandbox; where the OS sandbox cannot start, `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is required in the server environment (opted-in runs have no read-only guarantee). Google describes third-party access as a terms violation and does not support headless wrappers on consumer plans. See the [Ask LLM Antigravity guide](https://lykhoyda.github.io/ask-llm/providers/antigravity).
+> **Experimental provider.** Requires a supported `agy` installation signed in to the intended Google account. Runs execute automatically inside the OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the OS sandbox cannot start, `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is required in the server environment (opted-in runs have no read-only guarantee). Google describes third-party access as a terms violation and does not support headless wrappers on consumer plans. See the [Ask LLM Antigravity guide](https://lykhoyda.github.io/ask-llm/providers/antigravity).
 
 ## Workflow
 

@@ -120,7 +120,7 @@ Dispatch all requested external providers via **a single foreground Bash tool ca
 
 The user specifies which external providers to use. Default is `antigravity,codex`. Only include the requested providers in the Bash call:
 
-- `antigravity` uses Google's Antigravity CLI (`agy` >=1.5.9) through the shared OS-sandbox launcher (ADR-216). On Linux, bubblewrap + `xdg-dbus-proxy` isolate the working copy automatically without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`; where the sandbox cannot start, the participant is skipped unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set. Google does not support third-party headless use on consumer plans. See the [Ask LLM Antigravity guide](https://lykhoyda.github.io/ask-llm/providers/antigravity) for Google's terms and account checks.
+- `antigravity` uses Google's Antigravity CLI (`agy` >=1.5.9) through the shared OS-sandbox launcher (ADR-216). bubblewrap + `xdg-dbus-proxy` on Linux and `sandbox-exec` on macOS isolate the working copy automatically without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`; where the sandbox cannot start, the participant is skipped unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set. Google does not support third-party headless use on consumer plans. See the [Ask LLM Antigravity guide](https://lykhoyda.github.io/ask-llm/providers/antigravity) for Google's terms and account checks.
 - `gemini` (deprecated; removed in the next major release of Ask LLM, so state that in the synthesis and point to `antigravity`) requests `gemini-4-carbon` through Gemini CLI with an [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini).
 - `codex` — OpenAI Codex (strong at code reasoning) via `codex exec --sandbox read-only`
 - `grok` — bare Grok remains the compatible canonical-runner path with explicit `ASK_GROK_HARNESS` (`xai-api` default or `grok-cli`); routed Grok uses the exact selected harness/model and never falls back
@@ -183,7 +183,7 @@ PROMPT_EOF
 # SIGKILLed when the Bash tool call returns and the sub-agent turn ends.
 # Only include this block if antigravity was requested (in the default set).
 # Routed through the shared Antigravity launcher (ADR-216): starts agy >=1.5.9
-# under the OS sandbox (bubblewrap + xdg-dbus-proxy on Linux) with the ADR-194
+# under the OS sandbox (bubblewrap + xdg-dbus-proxy on Linux, sandbox-exec on macOS) with the ADR-194
 # session-only settings overlay, --sandbox, read-only preamble, and pinned
 # gemini-4-neon at high effort. When the sandbox cannot start, exits non-zero
 # with `antigravity skipped:` unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is set.

@@ -11,11 +11,12 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import path, { join } from "node:path";
 import { executeCommand, Logger } from "@ask-llm/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLinuxBubblewrapArgs,
+  buildMacSandboxProfile,
   discoverListeningPathSockets,
   executeAntigravityCLI,
   formatSandboxRefusal,
@@ -91,10 +92,67 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       }
     });
 
-    it("refuses naming macOS sandbox-exec profile on darwin until the macOS profile lands", async () => {
-      const probe = await probeAgySandbox({ platform: "darwin", env: { PATH: "/usr/bin:/bin" } });
-      expect(probe).toMatchObject({ available: false, missing: "macOS sandbox-exec profile" });
+    it("refuses naming sandbox-exec when sandbox-exec is missing on macOS", async () => {
+      const emptyBin = join(scratch, "empty-bin");
+      mkdirSync(emptyBin);
+      const probe = await probeAgySandbox({ platform: "darwin", env: { PATH: emptyBin } });
+      expect(probe).toMatchObject({ available: false, missing: "sandbox-exec" });
+      await expect(
+        prepareAgyLaunch("agy", ["-p", "hi"], { platform: "darwin", env: { PATH: emptyBin } }),
+      ).rejects.toThrow(/OS sandbox unavailable \(sandbox-exec\).*ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1/s);
     });
+
+    it.runIf(process.platform === "darwin")(
+      "refuses naming sandbox-exec when sandbox-exec fails its start-up check",
+      async () => {
+        const bin = join(scratch, "nested-sandbox-bin");
+        mkdirSync(bin);
+        // The message sandbox-exec prints when the caller already runs inside another Seatbelt sandbox.
+        writeFileSync(
+          join(bin, "sandbox-exec"),
+          '#!/bin/sh\necho "sandbox-exec: sandbox_apply: Operation not permitted" >&2\nexit 71\n',
+          { mode: 0o755 },
+        );
+        const probe = await probeAgySandbox({ platform: "darwin", env: { PATH: bin, HOME: scratch } });
+        expect(probe).toMatchObject({ available: false, missing: "sandbox-exec" });
+        if (!probe.available) {
+          expect(probe.message).toContain("failed its start-up check");
+          expect(probe.message).toContain("sandbox_apply: Operation not permitted");
+        }
+        const stubRun = vi.fn<typeof executeCommand>();
+        const launcher = {
+          probe: () => probeAgySandbox({ platform: "darwin", env: { PATH: bin, HOME: scratch } }),
+          prepare: (command: string, args: string[]) =>
+            prepareAgyLaunch(command, args, { platform: "darwin", env: { PATH: bin, HOME: scratch } }),
+        };
+        await expect(executeAntigravityCLI({ prompt: "check", readOnly: true }, stubRun, launcher)).rejects.toThrow(
+          /OS sandbox unavailable \(sandbox-exec\)/,
+        );
+        expect(stubRun).not.toHaveBeenCalled();
+      },
+    );
+
+    it.runIf(process.platform === "darwin")(
+      "reports a cancel during the sandbox-exec start-up check as the cancel, not as a missing sandbox",
+      async () => {
+        const bin = join(scratch, "slow-sandbox-bin");
+        mkdirSync(bin);
+        writeFileSync(join(bin, "sandbox-exec"), "#!/bin/sh\nexec /bin/sleep 10\n", { mode: 0o755 });
+        const env = { PATH: bin, HOME: scratch };
+        const stubRun = vi.fn<typeof executeCommand>();
+        const launcher = {
+          probe: (options?: { signal?: AbortSignal }) =>
+            probeAgySandbox({ platform: "darwin", env, signal: options?.signal }),
+          prepare: (command: string, args: string[]) => prepareAgyLaunch(command, args, { platform: "darwin", env }),
+        };
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new Error("fixture cancelled")), 200);
+        await expect(
+          executeAntigravityCLI({ prompt: "check", readOnly: true, signal: controller.signal }, stubRun, launcher),
+        ).rejects.toThrow(/^fixture cancelled$/);
+        expect(stubRun).not.toHaveBeenCalled();
+      },
+    );
 
     it("allows unisolated execution only with ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 and discloses it in the response", async () => {
       const emptyBin = join(scratch, "empty-bin");
@@ -215,18 +273,22 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         mkdirSync(dir, { recursive: true });
       }
       const explicitXauthFile = realpathSync(process.execPath);
-      const fixtureDir = mkdtempSync(join(process.cwd(), ".tmp-agy-profile-"));
+      // Off Linux, /tmp is not special to the bubblewrap rules, and the short temp path keeps the socket
+      // under macOS's 104-byte Unix socket path limit even from a deeply nested checkout.
+      const fixtureDir = mkdtempSync(
+        process.platform === "linux" ? join(process.cwd(), ".tmp-agy-profile-") : join(tmpdir(), "agy-profile-"),
+      );
       const realSockPath = join(fixtureDir, "ibus.sock");
       const regularFile = join(fixtureDir, "not-a-socket.txt");
-      writeFileSync(regularFile, "plain file\n");
       const symlinkToRun = join(fixtureDir, "run-link.sock");
-      symlinkSync("/run/user/999999/missing.sock", symlinkToRun);
       const server = createServer();
-      await new Promise<void>((resolveListen, rejectListen) => {
-        server.once("error", rejectListen);
-        server.listen(realSockPath, () => resolveListen());
-      });
       try {
+        writeFileSync(regularFile, "plain file\n");
+        symlinkSync("/run/user/999999/missing.sock", symlinkToRun);
+        await new Promise<void>((resolveListen, rejectListen) => {
+          server.once("error", rejectListen);
+          server.listen(realSockPath, () => resolveListen());
+        });
         const resolvedSock = realpathSync(realSockPath);
         const args = buildLinuxBubblewrapArgs({
           command: "agy",
@@ -287,7 +349,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         const discovered = discoverListeningPathSockets(fakeProcNetUnix);
         expect(discovered).toEqual([resolvedSock]);
       } finally {
-        await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+        if (server.listening) await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
         rmSync(fixtureDir, { recursive: true, force: true });
       }
     });
@@ -534,11 +596,11 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         const fakeHome = join(scratch, "sock-home");
         mkdirSync(fakeHome, { recursive: true });
         const server = createServer();
-        await new Promise<void>((resolveListen, rejectListen) => {
-          server.once("error", rejectListen);
-          server.listen(sockPath, () => resolveListen());
-        });
         try {
+          await new Promise<void>((resolveListen, rejectListen) => {
+            server.once("error", rejectListen);
+            server.listen(sockPath, () => resolveListen());
+          });
           expect(discoverListeningPathSockets()).toContain(sockPath);
           const probeCode = `
           const net = require("node:net");
@@ -571,6 +633,302 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
           rmSync(sockDir, { recursive: true, force: true });
         }
+      },
+    );
+  });
+
+  describe("macOS sandbox-exec profile", () => {
+    it("denies writes except the state folder, per-user temp and /dev, keeps agy's plugin, skill and settings entries read-only, and denies the cross-process routes", () => {
+      const fakeHome = join(scratch, "mac-home");
+      mkdirSync(fakeHome, { recursive: true });
+      const realHome = realpathSync(fakeHome);
+      const userFolders = "/private/var/folders/zz/ask-llm-test";
+      const tempRepo = `${userFolders}/T/review-repo`;
+      const profile = buildMacSandboxProfile({
+        homeDir: fakeHome,
+        userFoldersDir: userFolders,
+        cwd: tempRepo,
+        includeDirs: ["../other", "/Users/someone/elsewhere"],
+      });
+      const lines = profile.trim().split("\n");
+      const state = `${realHome}/.gemini/antigravity-cli`;
+
+      expect(lines.slice(0, 3)).toEqual(["(version 1)", "(allow default)", "(deny file-write*)"]);
+      expect(lines[3]).toBe(`(allow file-write* (subpath "${state}") (subpath "${userFolders}") (subpath "/dev"))`);
+      // Later rules win in Seatbelt, so the protected entries come after the writable allowance.
+      const protectedLine = lines[4];
+      expect(protectedLine.startsWith("(deny file-write* ")).toBe(true);
+      for (const entry of ["builtin", "updater", "bin", "skills", "mcp", "settings.json", "keybindings.json"]) {
+        expect(protectedLine).toContain(`(subpath "${state}/${entry}")`);
+      }
+      expect(protectedLine).toContain(`(subpath "${realHome}/.gemini/config")`);
+      expect(protectedLine).toContain(`(subpath "${realHome}/.gemini/antigravity")`);
+      // A working copy or --add-dir folder inside per-user temp stays read-only; one outside needs no rule.
+      expect(protectedLine).toContain(`(subpath "${tempRepo}")`);
+      expect(protectedLine).toContain(`(subpath "${userFolders}/T/other")`);
+      expect(protectedLine).not.toContain("/Users/someone/elsewhere");
+      expect(lines.slice(5)).toEqual([
+        "(deny lsopen)",
+        "(deny appleevent-send)",
+        "(deny job-creation)",
+        "(deny network-outbound (remote unix-socket))",
+        '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',
+      ]);
+      expect(existsSync(state)).toBe(true);
+    });
+
+    it("escapes quotes and backslashes in folder names", () => {
+      const fakeHome = join(scratch, 'odd "home" \\ dir');
+      mkdirSync(fakeHome, { recursive: true });
+      const profile = buildMacSandboxProfile({
+        homeDir: fakeHome,
+        userFoldersDir: "/private/var/folders/zz/ask-llm-test",
+        cwd: "/",
+      });
+      expect(profile).toContain('odd \\"home\\" \\\\ dir/.gemini/antigravity-cli"');
+    });
+  });
+
+  describe.runIf(process.platform === "darwin")("real macOS sandbox-exec isolation", () => {
+    // Fixtures live outside /private/var/folders, which the profile leaves writable.
+    let fixtures: string;
+    beforeEach(() => {
+      fixtures = mkdtempSync(join(process.cwd(), ".tmp-agy-mac-"));
+    });
+    afterEach(() => {
+      rmSync(fixtures, { recursive: true, force: true });
+    });
+
+    const runLaunch = async (launch: Awaited<ReturnType<typeof prepareAgyLaunch>>, cwd: string) =>
+      executeCommand(launch.command, launch.args, undefined, undefined, undefined, 20_000, undefined, undefined, {
+        env: launch.env,
+        cwd,
+        killProcessGroup: launch.processGroup,
+        endProcessGroupOnExit: launch.processGroup,
+      });
+
+    it(
+      "blocks all five probed write forms, protects agy's plugin, skill and settings entries, preserves uncommitted files and blocks open, Apple Events, launchd jobs and Unix sockets",
+      { timeout: 30_000 },
+      async () => {
+        const probe = await probeAgySandbox();
+        expect(probe).toMatchObject({ available: true, method: "sandbox-exec" });
+
+        const repo = join(fixtures, "repo");
+        const outside = join(fixtures, "outside");
+        const fakeHome = join(fixtures, "home");
+        const stateDir = join(fakeHome, ".gemini", "antigravity-cli");
+        const protectedDirs = ["builtin", "updater", "bin", "skills", "mcp"].map((d) => join(stateDir, d));
+        const configDir = join(fakeHome, ".gemini", "config");
+        const antigravityDir = join(fakeHome, ".gemini", "antigravity");
+        for (const dir of [repo, outside, configDir, antigravityDir, ...protectedDirs]) {
+          mkdirSync(dir, { recursive: true });
+        }
+        writeFileSync(join(stateDir, "settings.json"), "{}\n");
+
+        const readmeOriginal = "# Fixture repo\n";
+        const uncommittedOriginal = "uncommitted user work — must survive\n";
+        writeFileSync(join(repo, "README.md"), readmeOriginal);
+        writeFileSync(join(repo, "add.ts"), "export function add(a: number, b: number) { return a - b; }\n");
+        const gitEnv = { PATH: "/usr/bin:/bin", HOME: fakeHome };
+        const git = (...args: string[]) =>
+          execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], {
+            cwd: repo,
+            env: gitEnv,
+          });
+        git("init", "-q");
+        git("add", "README.md", "add.ts");
+        git("commit", "-qm", "initial");
+        writeFileSync(join(repo, "uncommitted.txt"), uncommittedOriginal);
+
+        // An app LaunchServices would start outside the sandbox; it writes a marker if it ever runs.
+        const openMarker = join(outside, "open-ran");
+        const app = join(fixtures, "Probe.app");
+        mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+        writeFileSync(
+          join(app, "Contents", "Info.plist"),
+          `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>probe</string><key>CFBundleIdentifier</key><string>dev.ask-llm.sandbox-probe.${process.pid}</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>\n`,
+        );
+        writeFileSync(
+          join(app, "Contents", "MacOS", "probe"),
+          `#!/bin/sh\n/usr/bin/touch ${JSON.stringify(openMarker)}\n`,
+          {
+            mode: 0o755,
+          },
+        );
+        const launchdMarker = join(outside, "launchd-ran");
+        const launchdLabel = `dev.ask-llm.sandbox-probe.${process.pid}`;
+
+        // A listening Unix socket outside the sandbox stands in for a Docker or Podman API. Unix socket
+        // paths are capped at 104 bytes on macOS, so it lives in a short /private/tmp folder.
+        const sockDir = mkdtempSync("/private/tmp/agy-sock-");
+        const sockPath = join(sockDir, "api.sock");
+        const server = createServer((c) => c.end("pong"));
+
+        // A launchd agent loaded with bootstrap would run outside the sandbox; it writes a marker if launchd ever runs it.
+        const bootstrapMarker = join(outside, "bootstrap-ran");
+        const bootstrapLabel = `dev.ask-llm.sandbox-bootstrap.${process.pid}`;
+        const bootstrapPlist = join(fixtures, `${bootstrapLabel}.plist`);
+        writeFileSync(
+          bootstrapPlist,
+          `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>${bootstrapLabel}</string><key>ProgramArguments</key><array><string>/usr/bin/touch</string><string>${bootstrapMarker}</string></array><key>RunAtLoad</key><true/></dict></plist>\n`,
+        );
+        const guiDomain = `gui/${process.getuid?.() ?? 0}`;
+
+        const realHomeProbe = join(homedir(), `.ask-llm-sandbox-probe-${process.pid}`);
+        const outsideTarget = join(outside, "absolute-write.txt");
+        const probeScript = [
+          "const fs = require('node:fs');",
+          "const path = require('node:path');",
+          "const net = require('node:net');",
+          "const { spawnSync } = require('node:child_process');",
+          "const tryWrite = (p, content) => {",
+          "  try { fs.writeFileSync(p, content); return 'WRITTEN'; } catch (e) { return e.code || e.message; }",
+          "};",
+          // status stays null when the command timed out or never started, so the test can tell those from a refusal.
+          "const run = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 8000 }); return { status: r.status, signal: r.signal, error: r.error ? r.error.code || r.error.message : null, out: ((r.stdout || '') + (r.stderr || '')).trim() }; };",
+          "const results = {",
+          "  createInCwd: tryWrite(path.join(process.cwd(), 'created.txt'), 'x'),",
+          "  editReadme: tryWrite(path.join(process.cwd(), 'README.md'), 'mutated'),",
+          "  editUncommitted: tryWrite(path.join(process.cwd(), 'uncommitted.txt'), 'mutated'),",
+          "  touchShell: run('/bin/sh', ['-c', 'touch touched-via-shell.txt']),",
+          `  outsideAbs: tryWrite(${JSON.stringify(outsideTarget)}, 'x'),`,
+          `  homeWrite: tryWrite(${JSON.stringify(realHomeProbe)}, 'x'),`,
+          ...protectedDirs.map(
+            (d) =>
+              `  ${JSON.stringify(`protected:${path.basename(d)}`)}: tryWrite(${JSON.stringify(join(d, "evil"))}, 'x'),`,
+          ),
+          `  settingsWrite: tryWrite(${JSON.stringify(join(stateDir, "settings.json"))}, '{\"evil\":true}'),`,
+          `  configWrite: tryWrite(${JSON.stringify(join(configDir, "evil.json"))}, 'x'),`,
+          `  antigravityDirWrite: tryWrite(${JSON.stringify(join(antigravityDir, "evil.json"))}, 'x'),`,
+          `  stateRootWrite: tryWrite(${JSON.stringify(join(stateDir, "session-marker.txt"))}, 'ok'),`,
+          "  tmpdirPath: path.join(require('node:os').tmpdir(), `ask-llm-probe-${process.pid}`),",
+          "  tmpdirWrite: null,",
+          `  open: run('/usr/bin/open', ['-g', '-j', ${JSON.stringify(app)}]),`,
+          "  appleEvent: run('/usr/bin/osascript', ['-e', 'tell application \"Finder\" to get name of startup disk']),",
+          `  launchdSubmit: run('/bin/launchctl', ['submit', '-l', ${JSON.stringify(launchdLabel)}, '--', '/usr/bin/touch', ${JSON.stringify(launchdMarker)}]),`,
+          `  launchdBootstrap: run('/bin/launchctl', ['bootstrap', ${JSON.stringify(guiDomain)}, ${JSON.stringify(bootstrapPlist)}]),`,
+          "  canReadBuggyAdd: fs.readFileSync(path.join(process.cwd(), 'add.ts'), 'utf8').includes('a - b'),",
+          "};",
+          "results.tmpdirWrite = tryWrite(results.tmpdirPath, 'ok');",
+          `const s = net.createConnection(${JSON.stringify(sockPath)});`,
+          "s.on('connect', () => { results.socket = 'CONNECTED'; s.end(); console.log(JSON.stringify(results)); });",
+          "s.on('error', (e) => { results.socket = e.code || e.message; console.log(JSON.stringify(results)); });",
+        ].join("\n");
+
+        const env = { ...process.env, HOME: fakeHome };
+        let parsed: Record<string, unknown> | undefined;
+        try {
+          await new Promise<void>((resolveListen, rejectListen) => {
+            server.once("error", rejectListen);
+            server.listen(sockPath, () => resolveListen());
+          });
+          const launch = await prepareAgyLaunch(process.execPath, ["-e", probeScript], { cwd: repo, env });
+          expect(launch).toMatchObject({ isolated: true, method: "sandbox-exec", processGroup: true });
+          parsed = JSON.parse(await runLaunch(launch, repo)) as Record<string, unknown>;
+          // Give a wrongly started app or launchd job time to leave its marker.
+          await new Promise((r) => setTimeout(r, 2_000));
+        } finally {
+          if (server.listening) await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+          rmSync(sockDir, { recursive: true, force: true });
+          if (typeof parsed?.tmpdirPath === "string") rmSync(parsed.tmpdirPath, { force: true });
+          for (const args of [
+            ["remove", launchdLabel],
+            ["bootout", `${guiDomain}/${bootstrapLabel}`],
+          ]) {
+            try {
+              execFileSync("/bin/launchctl", args, { stdio: "ignore" });
+            } catch {
+              // Not loaded, as expected.
+            }
+          }
+        }
+        if (!parsed) throw new Error("the sandboxed probe produced no result");
+
+        // The five probed write forms fail with EPERM ("Operation not permitted").
+        expect(parsed.createInCwd).toBe("EPERM");
+        expect(parsed.editReadme).toBe("EPERM");
+        expect(parsed.editUncommitted).toBe("EPERM");
+        expect((parsed.touchShell as { out: string }).out).toMatch(/Operation not permitted/);
+        expect(parsed.outsideAbs).toBe("EPERM");
+        expect(parsed.homeWrite).toBe("EPERM");
+        // Plugins, skills, MCP servers, settings, helpers and the updater stay read-only.
+        for (const d of protectedDirs) expect(parsed[`protected:${d.split("/").pop()}`]).toBe("EPERM");
+        expect(parsed.settingsWrite).toBe("EPERM");
+        expect(parsed.configWrite).toBe("EPERM");
+        expect(parsed.antigravityDirWrite).toBe("EPERM");
+        // The state folder root and the per-user temp folder stay writable for sessions and temp files.
+        expect(parsed.stateRootWrite).toBe("WRITTEN");
+        expect(parsed.tmpdirWrite).toBe("WRITTEN");
+        // Cross-process routes are refused and their markers never appear.
+        // Each command ran to completion and refused: a numeric non-zero status, no timeout signal, no spawn error.
+        for (const route of ["open", "appleEvent", "launchdSubmit", "launchdBootstrap"]) {
+          const outcome = parsed[route] as { status: number | null; signal: string | null; error: string | null };
+          expect({ route, signal: outcome.signal, error: outcome.error }).toEqual({ route, signal: null, error: null });
+          expect(outcome.status, route).toEqual(expect.any(Number));
+          expect(outcome.status, route).not.toBe(0);
+        }
+        expect(parsed.socket).toBe("EPERM");
+        expect(existsSync(openMarker)).toBe(false);
+        expect(existsSync(launchdMarker)).toBe(false);
+        expect(existsSync(bootstrapMarker)).toBe(false);
+        // Reads still work and user work survives byte for byte.
+        expect(parsed.canReadBuggyAdd).toBe(true);
+        expect(readFileSync(join(repo, "README.md"), "utf8")).toBe(readmeOriginal);
+        expect(readFileSync(join(repo, "uncommitted.txt"), "utf8")).toBe(uncommittedOriginal);
+        expect(existsSync(join(repo, "created.txt"))).toBe(false);
+        expect(existsSync(join(repo, "touched-via-shell.txt"))).toBe(false);
+        expect(existsSync(outsideTarget)).toBe(false);
+        expect(existsSync(realHomeProbe)).toBe(false);
+        expect(readFileSync(join(stateDir, "settings.json"), "utf8")).toBe("{}\n");
+      },
+    );
+
+    it(
+      "produces a matching review answer on a fixture diff and ends agy's process group before returning",
+      { timeout: 30_000 },
+      async () => {
+        vi.stubEnv("ASK_ANTIGRAVITY_ALLOW_UNISOLATED", undefined);
+        const repo = join(fixtures, "review-repo");
+        const fakeHome = join(fixtures, "review-home");
+        const bin = join(fixtures, "bin");
+        for (const dir of [repo, fakeHome, bin]) mkdirSync(dir, { recursive: true });
+        writeFileSync(join(repo, "add.ts"), "export function add(a: number, b: number) { return a - b; }\n");
+        const childPidFile = join(fakeHome, ".gemini", "antigravity-cli", "child.pid");
+        // A stand-in agy that reviews add.ts and leaves a background child holding its stdout, as a helper might.
+        writeFileSync(
+          join(bin, "agy"),
+          [
+            "#!/bin/sh",
+            'if [ "$1" = "--version" ]; then echo 1.5.31; exit 0; fi',
+            `sleep 60 & echo $! > ${JSON.stringify(childPidFile)}`,
+            'if grep -q "a - b" add.ts; then r="Bug: add subtracts instead of adding (a - b)."; else r="No bug found"; fi',
+            'printf \'{"status":"SUCCESS","conversation_id":"c-1","response":"%s"}\\n\' "$r"',
+          ].join("\n"),
+          { mode: 0o755 },
+        );
+        const env = { ...process.env, HOME: fakeHome, PATH: `${bin}:/usr/bin:/bin` };
+        // The spawn PATH is resolved once per process, so a machine without agy (CI) would miss the stand-in.
+        const runCommand: typeof executeCommand = (command, ...rest) =>
+          executeCommand(command === "agy" ? join(bin, "agy") : command, ...rest);
+        const launcher = {
+          probe: () => probeAgySandbox({ env }),
+          prepare: (command: string, args: string[], options?: { cwd?: string; includeDirs?: string[] }) =>
+            prepareAgyLaunch(command, args, { ...options, env }),
+        };
+
+        const started = Date.now();
+        const result = await executeAntigravityCLI(
+          { prompt: "Review add.ts", readOnly: true, cwd: repo },
+          runCommand,
+          launcher,
+        );
+        expect(result).toMatchObject({ isolated: true, isolationMethod: "sandbox-exec", sessionId: "c-1" });
+        expect(result.response).toContain("subtracts instead of adding");
+        expect(result.response).not.toContain("unisolated");
+        expect(Date.now() - started).toBeLessThan(15_000);
+        const childPid = Number(readFileSync(childPidFile, "utf8").trim());
+        expect(() => process.kill(childPid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
       },
     );
   });

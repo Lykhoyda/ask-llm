@@ -16,6 +16,7 @@ const largeSuccessExecutorPath = fileURLToPath(
   new URL("./fixtures/machine-large-success-executor.ts", import.meta.url),
 );
 const failureExecutorPath = fileURLToPath(new URL("./fixtures/machine-failure-executor.ts", import.meta.url));
+const hangingExecutorPath = fileURLToPath(new URL("./fixtures/machine-hanging-executor.ts", import.meta.url));
 
 const request = JSON.parse(readFileSync(requestPath, "utf8")) as Record<string, unknown>;
 const successPayload = JSON.parse(readFileSync(successPayloadPath, "utf8"));
@@ -106,6 +107,36 @@ afterEach(() => {
 });
 
 describe("ask-llm-mcp machine", () => {
+  // ADR-216 adds interrupt handling only for agy on macOS; other providers keep Node's default signal exit.
+  it(
+    "still ends on SIGINT by the signal itself for a provider other than Antigravity",
+    { timeout: 15_000 },
+    async () => {
+      const marker = markerPath();
+      const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", cliPath, "machine"], {
+        env: {
+          ...process.env,
+          ASK_LLM_MACHINE_EXECUTOR_MODULE: pathToFileURL(hangingExecutorPath).href,
+          ASK_LLM_MACHINE_ALLOW_EXECUTOR_OVERRIDE: "1",
+          ASK_LLM_MACHINE_FIXTURE_LOAD_MARKER: marker,
+        },
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let stdout = "";
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+      child.stdin.end(JSON.stringify(request));
+      const closed = once(child, "close") as Promise<[number | null, NodeJS.Signals | null]>;
+      const timeout = setTimeout(() => child.kill("SIGKILL"), 10_000);
+      while (!existsSync(marker)) await new Promise((r) => setTimeout(r, 20));
+      child.kill("SIGINT");
+      const [status, signal] = await closed;
+      clearTimeout(timeout);
+      expect({ status, signal, stdout }).toEqual({ status: null, signal: "SIGINT", stdout: "" });
+    },
+  );
+
   it("writes exactly one typed success document for one stdin request", () => {
     const result = runCli(["machine"], JSON.stringify(request), { executorPath: successExecutorPath });
     const output = JSON.parse(result.stdout);

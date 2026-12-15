@@ -18,7 +18,7 @@ subscription-backed second opinion / code review from Antigravity.
 > model and lets agy pick its default; any other rejected model fails with an
 > actionable error naming `agy models`.
 
-On Linux, this package's review tool, read-only machine execution, and `/quota` probe run inside a `bubblewrap` + `xdg-dbus-proxy` OS sandbox without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`. Where the OS sandbox cannot start, calls refuse before probing `agy` naming the missing piece unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opted-in runs carry no read-only guarantee and disclose it in the response). See [What protects opted-in runs](https://lykhoyda.github.io/ask-llm/providers/antigravity#what-protects-opted-in-runs) for the OS sandbox, session-only settings overlay, and isolation limits.
+This package's review tool, read-only machine execution, and `/quota` probe run inside an OS sandbox (`bubblewrap` + `xdg-dbus-proxy` on Linux, `sandbox-exec` on macOS) without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`. Where the OS sandbox cannot start, calls refuse before probing `agy` naming the missing piece unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opted-in runs carry no read-only guarantee and disclose it in the response). See [What protects opted-in runs](https://lykhoyda.github.io/ask-llm/providers/antigravity#what-protects-opted-in-runs) for the OS sandbox, session-only settings overlay, and isolation limits.
 
 ## Prerequisites
 - A [supported agy version](https://lykhoyda.github.io/ask-llm/providers/antigravity#prerequisites) installed and on PATH (`agy --version`), and logged in once (run `agy` interactively).

@@ -2,6 +2,7 @@ import * as readline from "node:readline/promises";
 import { createSessionUsage, formatSessionUsage, Logger, type SessionUsage, type UsageStats } from "@ask-llm/shared";
 import { PROVIDERS } from "./constants.js";
 import { detectProviders, type ExecutorFn, getLoadedExecutor } from "./index.js";
+import { watchInterrupts } from "./interrupts.js";
 
 export interface ReplState {
   currentProvider: string;
@@ -116,6 +117,7 @@ export async function dispatchPrompt(
   state: ReplState,
   out: NodeJS.WritableStream,
   executorOverride?: ExecutorFn,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; error?: string; usage?: UsageStats }> {
   const executor = executorOverride ?? getLoadedExecutor(state.currentProvider);
   if (!executor) {
@@ -130,6 +132,7 @@ export async function dispatchPrompt(
     const result = await executor({
       prompt,
       sessionId,
+      ...(signal ? { signal } : {}),
       onProgress: (chunk) => {
         sawAnyChunk = true;
         out.write(chunk);
@@ -176,7 +179,18 @@ function questionOrEof(rl: readline.Interface, prompt: string): Promise<string |
   });
 }
 
-export async function runReplLoop(rl: readline.Interface, state: ReplState, out: NodeJS.WritableStream): Promise<void> {
+export interface ReplLoopOptions {
+  executor?: ExecutorFn;
+  /** Aborts the request in flight and ends the loop, as SIGTERM or SIGHUP to the REPL does. */
+  stop?: AbortSignal;
+}
+
+export async function runReplLoop(
+  rl: readline.Interface,
+  state: ReplState,
+  out: NodeJS.WritableStream,
+  options: ReplLoopOptions = {},
+): Promise<void> {
   // `closed` is NOT redundant with questionOrEof's null-on-close return: if the
   // stream closes while we're inside dispatchPrompt (between prompts),
   // questionOrEof's own "close" listener isn't registered yet, so without this
@@ -186,22 +200,48 @@ export async function runReplLoop(rl: readline.Interface, state: ReplState, out:
     closed = true;
   });
 
-  while (!closed) {
-    const line = await questionOrEof(rl, `${state.currentProvider}> `);
-    if (line === null) break;
+  // A terminal's Ctrl+C reaches readline as a key, not as a signal to the provider: agy runs in its own process
+  // group (ADR-216). Ctrl+C therefore cancels the request in flight and waits for its cleanup; at the prompt it
+  // closes the REPL, as readline does when no SIGINT listener is registered.
+  let inFlight: AbortController | undefined;
+  const onCtrlC = () => {
+    if (inFlight) inFlight.abort(new Error("Interrupted by Ctrl+C"));
+    else rl.close();
+  };
+  const onStop = () => {
+    inFlight?.abort(options.stop?.reason);
+    rl.close();
+  };
+  rl.on("SIGINT", onCtrlC);
+  options.stop?.addEventListener("abort", onStop, { once: true });
+  if (options.stop?.aborted) onStop();
 
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+  try {
+    while (!closed) {
+      const line = await questionOrEof(rl, `${state.currentProvider}> `);
+      if (line === null) break;
 
-    if (trimmed.startsWith("/")) {
-      const res = handleSlash(trimmed, state);
-      if (res.cleared) out.write("\x1b[2J\x1b[H");
-      if (res.message) out.write(`${res.message}\n`);
-      if (res.exit) break;
-      continue;
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      if (trimmed.startsWith("/")) {
+        const res = handleSlash(trimmed, state);
+        if (res.cleared) out.write("\x1b[2J\x1b[H");
+        if (res.message) out.write(`${res.message}\n`);
+        if (res.exit) break;
+        continue;
+      }
+
+      inFlight = new AbortController();
+      try {
+        await dispatchPrompt(trimmed, state, out, options.executor, inFlight.signal);
+      } finally {
+        inFlight = undefined;
+      }
     }
-
-    await dispatchPrompt(trimmed, state, out);
+  } finally {
+    rl.off("SIGINT", onCtrlC);
+    options.stop?.removeEventListener("abort", onStop);
   }
 }
 
@@ -225,12 +265,14 @@ export async function startRepl(): Promise<number> {
   process.stdout.write(`\n${formatBanner(state)}`);
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  const interrupts = watchInterrupts();
 
   try {
-    await runReplLoop(rl, state, process.stdout);
+    await runReplLoop(rl, state, process.stdout, { stop: interrupts.signal });
   } finally {
+    interrupts.dispose();
     rl.close();
   }
   process.stdout.write("\nbye.\n");
-  return 0;
+  return interrupts.exitCode() ?? 0;
 }

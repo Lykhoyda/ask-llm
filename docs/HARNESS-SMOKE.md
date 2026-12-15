@@ -97,7 +97,7 @@ The runner does **not** login/logout, approve trust, install/update tools, chang
 
 ## Optional Antigravity included-quota smoke
 
-This local command makes one fresh Antigravity model attempt through the unified MCP tool. Run it separately from `yarn prepr:harness`, after `yarn build`, from the repository root. The command uses the `agy` on the current shell's `PATH` and starts it in an empty temporary working directory (bound read-only inside the Linux `bubblewrap` sandbox when available).
+This local command makes one fresh Antigravity model attempt through the unified MCP tool. Run it separately from `yarn prepr:harness`, after `yarn build`, from the repository root. The command uses the `agy` on the current shell's `PATH` and starts it in an empty temporary working directory (kept read-only by the OS sandbox, `bubblewrap` on Linux or `sandbox-exec` on macOS, when available).
 
 Keep the checkout idle while the authorized call runs. The smoke compares the entire checkout before and after the call, so background changes from an editor's Git integration, build caches, or a parallel build can report a failure after the call has used quota.
 
@@ -112,7 +112,7 @@ ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 \
 node scripts/antigravity-smoke.ts --model gemini-4-neon --effort medium --confirm-included-only
 ```
 
-`--confirm-included-only` attests to the funding checks for that tuple and this single process invocation. Launch authorization requires the exact scenario ID. The wrapper uses `--sandbox` even when `ASK_ANTIGRAVITY_SANDBOX=0`, applies the session-only deny overlay, disables slash commands, and routes through the shared OS sandbox launcher (ADR-216). The smoke still requires `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` as part of its explicit authorization tuple and reports in its `PASS` reason whether `bubblewrap` isolation or an unisolated run was used.
+`--confirm-included-only` attests to the funding checks for that tuple and this single process invocation. Launch authorization requires the exact scenario ID. The wrapper uses `--sandbox` even when `ASK_ANTIGRAVITY_SANDBOX=0`, applies the session-only deny overlay, disables slash commands, and routes through the shared OS sandbox launcher (ADR-216). The smoke still requires `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` as part of its explicit authorization tuple and reports in its `PASS` reason which OS sandbox (`bubblewrap` or `sandbox-exec`) isolated the run, or that it was unisolated.
 
 The command reports a redacted result with the selected tuple and agy version when available. `PASS` (exit 0) verifies the wrapper path, a successful agy JSON result with a reported turn and the exact `OK` answer, and no scratch or repository changes. Funding remains user-attested, and headless billing enforcement and served model identity remain unverified. `FAIL` (exit 1) ends the attempt without retry. `SKIP_NOT_AUTHORIZED` and `SKIP_UNAVAILABLE` (exit 2) stop before any model dispatch.
 

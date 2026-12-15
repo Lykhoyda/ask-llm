@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { executeAntigravityCLI } from "@ask-llm/antigravity-mcp/executor";
 import { PROVIDERS } from "./constants.js";
+import { watchInterrupts } from "./interrupts.js";
 
 const rawArgs = process.argv.slice(2);
 const brainstormMode = rawArgs[0] === "--brainstorm";
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
   }
 
   const fullPrompt = [prompt, stdin].filter(Boolean).join("\n\n");
+  const interrupts = watchInterrupts();
 
   try {
     const result = await executeAntigravityCLI(
@@ -47,8 +49,9 @@ async function main(): Promise<void> {
             reasoningEffort: "high",
             readOnly: true,
             singleAttempt: true,
+            signal: interrupts.signal,
           }
-        : { prompt: fullPrompt },
+        : { prompt: fullPrompt, signal: interrupts.signal },
     );
     if (brainstormMode && result.isolated === false) {
       console.error(
@@ -57,6 +60,9 @@ async function main(): Promise<void> {
     }
     console.log(result.response);
   } catch (error) {
+    // The executor settles only after agy's process group is gone, so exiting here leaves nothing running.
+    const interruptedCode = interrupts.exitCode();
+    if (interruptedCode !== undefined) process.exit(interruptedCode);
     const message = error instanceof Error ? error.message : String(error);
     if (brainstormMode && isBrainstormSkipError(message)) {
       console.error(`antigravity skipped: ${message}`);

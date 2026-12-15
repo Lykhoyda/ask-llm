@@ -244,8 +244,10 @@ jobs:
     - run: yarn build
     - name: Hermetic Pi pairing and provider cancellation lifecycle
       run: |
-        yarn vitest run packages/llm-mcp/src/__tests__/pi-codex-pair.test.ts --project @ask-llm/mcp
+        yarn vitest run packages/llm-mcp/src/__tests__/pi-codex-pair.test.ts packages/llm-mcp/src/__tests__/antigravity-interrupt.test.ts --project @ask-llm/mcp
         yarn vitest run packages/shared/src/__tests__/commandExecutor.abort.test.ts --project @ask-llm/shared
+    - name: Antigravity sandbox-exec isolation (ADR-216, no provider call)
+      run: yarn vitest run packages/antigravity-mcp/src/__tests__/agySandbox.test.ts --project @ask-llm/antigravity-mcp
 
   pi-package-smoke:
     name: pi package smoke (Pi ${{ matrix.pi-version }})

@@ -46,7 +46,7 @@ Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-
 
 `/fable-review` requires a Claude Code runtime/account that exposes Fable. `/sol-review` requires an installed, authenticated Codex CLI; the plugin still bundles the Codex MCP registration used by `/sol-review` and `/codex-review`. The skill reads Claude's active MCP inventory and prefers any exact `ask-codex` leaf, then a fully pinned unified `ask-llm` call (`provider: "codex"` plus model, reasoning effort, include directories, preferred, and sandbox), then the disclosed `codex exec` fallback. Missing registration, disconnected service, and an older unified schema that cannot honor those Codex options receive different remediation; the skill never omits fields to make a stale schema succeed. If Sol falls back to Terra on quota, the result says so explicitly. `/astra-review` uses the same transport ladder and disclosure rules.
 
-`/carbon-review` uses the unified `ask-llm` tool with `provider: "antigravity"`, because the `ask-antigravity` tool has no model option. A schema without `model` or `noFallback` stops with update guidance; there is no CLI fallback. A rejected model or a rate limit ends the review with that error instead of falling back to another model. It has the same prerequisites as `/antigravity-review`, including Google's consumer-plan terms and `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`.
+`/carbon-review` uses the unified `ask-llm` tool with `provider: "antigravity"`, because the `ask-antigravity` tool has no model option. A schema without `model` or `noFallback` stops with update guidance; there is no CLI fallback. A rejected model or a rate limit ends the review with that error instead of falling back to another model. It has the same prerequisites as `/antigravity-review`, including Google's consumer-plan terms; it runs inside the OS sandbox automatically and needs `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` only where the OS sandbox cannot start.
 
 ## Provider Review Skills
 
@@ -106,7 +106,7 @@ Get a second opinion from Google's Antigravity CLI (`agy`) through the [Ask LLM 
 /antigravity-review
 ```
 
-Before using this experimental route, review Google's consumer-plan terms and confirm sign-in and credit settings. On Linux it runs automatically inside the `bubblewrap` OS sandbox; where the OS sandbox cannot start, it requires `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` and a provider transport from the [Claude Code host notes](/compatibility/claude-code#connection-details). See [Antigravity prerequisites](/providers/antigravity#prerequisites).
+Before using this experimental route, review Google's consumer-plan terms and confirm sign-in and credit settings. It runs automatically inside the OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the OS sandbox cannot start, it requires `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` and a provider transport from the [Claude Code host notes](/compatibility/claude-code#connection-details). See [Antigravity prerequisites](/providers/antigravity#prerequisites).
 
 ## Brainstorm Skills
 

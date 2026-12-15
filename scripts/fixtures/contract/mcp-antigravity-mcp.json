@@ -4,7 +4,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "includeDirs": {
-          "description": "Additional directories agy may access alongside the working directory (maps to agy `--add-dir`, repeatable). Must be relative paths (e.g., 'packages/api'). Useful in monorepos where relevant context spans sibling packages. Runs inside the Linux bubblewrap OS sandbox automatically; where the OS sandbox cannot start, ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is required (opted-in runs have no read-only guarantee).",
+          "description": "Additional directories agy may access alongside the working directory (maps to agy `--add-dir`, repeatable). Must be relative paths (e.g., 'packages/api'). Useful in monorepos where relevant context spans sibling packages. Runs inside the OS sandbox automatically (bubblewrap on Linux, sandbox-exec on macOS); where the OS sandbox cannot start, ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is required (opted-in runs have no read-only guarantee).",
           "items": {
             "type": "string"
           },

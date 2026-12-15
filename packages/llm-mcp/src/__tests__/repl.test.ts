@@ -343,3 +343,70 @@ describe("runReplLoop EOF handling", () => {
     rl.close();
   }, 3000);
 });
+
+// A terminal's Ctrl+C reaches the REPL as a readline key while agy runs in its own process group (ADR-216).
+describe("runReplLoop interruption", () => {
+  function hangingExecutor() {
+    const seen: { signal?: AbortSignal } = {};
+    let started!: () => void;
+    const startedOnce = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const executor = vi.fn(async ({ signal }: { signal?: AbortSignal }) => {
+      seen.signal = signal;
+      started();
+      await new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
+      return { response: "never" };
+    });
+    return { executor, seen, startedOnce };
+  }
+
+  it("cancels the request in flight on Ctrl+C and keeps the REPL open", async () => {
+    const input = new PassThrough();
+    const { stream: out, output } = captureWritable();
+    const rl = readline.createInterface({ input, output: out, terminal: false });
+    const { executor, seen, startedOnce } = hangingExecutor();
+
+    const loop = runReplLoop(rl, makeState(), out, { executor });
+    input.write("hello\n");
+    await startedOnce;
+    rl.emit("SIGINT");
+
+    expect(seen.signal?.aborted).toBe(true);
+    // readline drops a line that arrives before the loop asks again.
+    await vi.waitFor(() => expect(output().split("gemini> ")).toHaveLength(3));
+    input.write("/quit\n");
+    await expect(loop).resolves.toBeUndefined();
+    expect(output()).toContain("[error] Interrupted by Ctrl+C");
+    rl.close();
+  }, 3000);
+
+  it("closes the REPL on Ctrl+C at the prompt", async () => {
+    const input = new PassThrough();
+    const { stream: out } = captureWritable();
+    const rl = readline.createInterface({ input, output: out, terminal: false });
+
+    const loop = runReplLoop(rl, makeState(), out);
+    await new Promise((r) => setImmediate(r));
+    rl.emit("SIGINT");
+
+    await expect(loop).resolves.toBeUndefined();
+  }, 3000);
+
+  it("cancels the request in flight and ends the REPL when stopped", async () => {
+    const input = new PassThrough();
+    const { stream: out } = captureWritable();
+    const rl = readline.createInterface({ input, output: out, terminal: false });
+    const { executor, seen, startedOnce } = hangingExecutor();
+    const stop = new AbortController();
+
+    const loop = runReplLoop(rl, makeState(), out, { executor, stop: stop.signal });
+    input.write("hello\n");
+    await startedOnce;
+    stop.abort(new Error("Interrupted by SIGTERM"));
+
+    await expect(loop).resolves.toBeUndefined();
+    expect(seen.signal?.aborted).toBe(true);
+    expect(executor).toHaveBeenCalledTimes(1);
+  }, 3000);
+});

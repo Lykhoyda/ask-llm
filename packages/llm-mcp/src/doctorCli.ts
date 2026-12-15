@@ -20,6 +20,7 @@ import { type DetectedHost, detectHosts } from "./hosts/detect.js";
 import { type ParityRow, parityRowsFor } from "./hosts/parity.js";
 import type { HostId } from "./hosts/registry.js";
 import type { ExecutorFn } from "./index.js";
+import { watchInterrupts } from "./interrupts.js";
 import { dispatchMultiLlm } from "./multiLlm.js";
 import { buildPlan, DURABLE_SERVER_GUIDANCE, isOwnRegistration, resolveServerPath } from "./plan.js";
 import {
@@ -50,7 +51,10 @@ function withChecks(report: DiagnosticReport, added: DiagnosticCheck[]): Diagnos
   return { ...report, checks, status };
 }
 
-async function antigravityQuotaCheck(report: DiagnosticReport): Promise<DiagnosticCheck | undefined> {
+async function antigravityQuotaCheck(
+  report: DiagnosticReport,
+  signal?: AbortSignal,
+): Promise<DiagnosticCheck | undefined> {
   const provider = report.providers.find((provider) => provider.command === "agy");
   if (!provider) return undefined;
   const name = "Quota: Antigravity";
@@ -62,7 +66,7 @@ async function antigravityQuotaCheck(report: DiagnosticReport): Promise<Diagnost
     };
   }
   try {
-    const quota = await probeAntigravityQuota();
+    const quota = await probeAntigravityQuota(signal);
     return {
       name,
       status: "pass",
@@ -285,8 +289,15 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
   if (options.live) {
     report = await exerciseProviders(report, specs, loadExecutor, qaProvider === undefined ? undefined : qaModel);
     if (qaProvider === undefined) {
-      const quota = await antigravityQuotaCheck(probed);
-      if (quota) report = withChecks(report, [quota]);
+      const interrupts = watchInterrupts();
+      try {
+        const quota = await antigravityQuotaCheck(probed, interrupts.signal);
+        const interruptedCode = interrupts.exitCode();
+        if (interruptedCode !== undefined) return interruptedCode;
+        if (quota) report = withChecks(report, [quota]);
+      } finally {
+        interrupts.dispose();
+      }
     }
   }
   process.stdout.write(hosts ? formatWithHosts(report, hosts, options) : formatDoctorOutput(report, options));
