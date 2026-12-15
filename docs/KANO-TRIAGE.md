@@ -31,24 +31,21 @@ Issues are triaged on two axes (mirrors the scheme used in `rn-dev-agent`): **Ka
   - Quick wins: `gh-axi issue list --state open --label "kano:must-be" --label "effort:s"`
   - Big bets: `gh-axi issue list --state open --label "kano:attractive" --label "effort:l"`
 
-## Current triage (2026-08-23)
+## Current triage (2026-12-15)
 
-This table is the complete open, Kano-labeled delivery backlog as verified from GitHub. Empty quadrants are intentional: there are currently no open `kano:attractive`, `kano:indifferent`, or `kano:reverse` issues.
+This table is the complete open, Kano-labeled delivery backlog as verified from GitHub. Empty quadrants are intentional: there are currently no open `kano:must-be`, `kano:attractive`, `kano:indifferent`, `kano:reverse`, or `kano:needs-triage` GitHub issues (the earlier 2026-08-23 delivery items `#282`, `#280`, `#266`, `#281`, and `#268` are closed).
 
 | Issue | Kano | Effort | Evidence-based next action |
 |-------|------|--------|----------------------------|
-| [#282 — unified diagnose rejects provider enrichment](https://github.com/Lykhoyda/ask-llm/issues/282) | `must-be` | `s` | Add the promised enrichment shape to the output schema and retain the diagnostic data |
-| [#280 — CLI help/version/invalid args start the MCP server](https://github.com/Lykhoyda/ask-llm/issues/280) | `must-be` | `s` | Handle discovery and invalid arguments before server startup, with behavioral coverage |
-| [#266 — unified transport in plugin workflows](https://github.com/Lykhoyda/ask-llm/issues/266) | `must-be` | `l` | Preserve exact provider/model and all provider-specific options through the unified fallback path |
-| [#281 — codex-pair false injection findings for glyphs](https://github.com/Lykhoyda/ask-llm/issues/281) | `performance` | `m` | Reproduce legitimate glyph-heavy content separately from genuine injected instructions |
-| [#268 — agy 1.1.11 read-only diagnostics](https://github.com/Lykhoyda/ask-llm/issues/268) | `performance` | `m` | Capture the live structured payload before adopting quota/model probes |
-| [#283 — hard-isolate Antigravity reviews](https://github.com/Lykhoyda/ask-llm/issues/283) | `needs-triage` | `l` | Complete Kano classification, then compare isolation designs before implementation |
+| [#283 — hard-isolate Antigravity reviews](https://github.com/Lykhoyda/ask-llm/issues/283) | `performance` | `l` | Implement the [ADR-216](DECISIONS.md#adr-216-isolate-antigravity-reviews-with-an-os-sandbox-around-the-callers-working-copy) OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS) with write-denial and refusal/doctor tests (Linear [ASK-23](https://linear.app/qaren/issue/ASK-23)); keep `#283` open until both platform builds land |
 
 ## Open operational trackers outside Kano
 
-| Issue | Why it remains open | Merge evidence already delivered |
-|-------|---------------------|----------------------------------|
-| [#307 — release workflow failure](https://github.com/Lykhoyda/ask-llm/issues/307) | Closure requires a green main-branch publish plus external npm, MCP Registry, package-tag, and unified-release verification | ADR-156 added Yarn's token mapping; ADR-189 replaces it with OIDC and provenance; #257 is the previous closed tracker |
-| [#272 — weekly default-model tracker](https://github.com/Lykhoyda/ask-llm/issues/272) | This is the rolling issue for recurring model-watch runs, not a one-shot delivery item | [PR #275](https://github.com/Lykhoyda/ask-llm/pull/275) restored the missing routine specification that had blocked the recorded run |
+GitHub operational trackers [#307](https://github.com/Lykhoyda/ask-llm/issues/307), [#272](https://github.com/Lykhoyda/ask-llm/issues/272), and [#139](https://github.com/Lykhoyda/ask-llm/issues/139) are closed. Recurring upstream monitoring now lives in Linear and runs through the local daily upstream poll (`scripts/upstream-poll.ts`, [ADR-214](DECISIONS.md#adr-214-watch-upstream-releases-daily-from-the-maintainers-mac)):
 
-The prior 2026-06-14 snapshot is delivery history, not a live queue: its sole tracker, [#183](https://github.com/Lykhoyda/ask-llm/issues/183), is closed and shipped. Current priorities are owned by [`docs/ROADMAP.md`](ROADMAP.md); this file owns label meaning and the evidence-backed backlog view.
+| Tracker | Why it remains open | Evidence / migration note |
+|---------|---------------------|---------------------------|
+| [ASK-7 — upstream CLI/host drift tracker](https://linear.app/qaren/issue/ASK-7) | Rolling ledger for upstream CLI and host-harness release drift | Replaced closed GitHub [#139](https://github.com/Lykhoyda/ask-llm/issues/139); fed by `scripts/upstream-poll.ts` ([ADR-214](DECISIONS.md#adr-214-watch-upstream-releases-daily-from-the-maintainers-mac)) |
+| [ASK-39 — weekly default-model tracker](https://linear.app/qaren/issue/ASK-39) | Rolling ledger for recurring model-version verification | Replaced closed GitHub [#272](https://github.com/Lykhoyda/ask-llm/issues/272); folded into the local Friday sweep ([ADR-214](DECISIONS.md#adr-214-watch-upstream-releases-daily-from-the-maintainers-mac)) |
+
+The prior 2026-06-14 and 2026-08-23 snapshots are delivery history, not live queues. Current priorities are owned by [`docs/ROADMAP.md`](ROADMAP.md); this file owns label meaning and the evidence-backed backlog view.
