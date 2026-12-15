@@ -8,7 +8,7 @@ The coding assistant gathers the diff, selected files and relevant project conte
 
 ## Review boundaries
 
-Codex, Claude, Gemini, Grok and Cursor review routes use read-only controls. Antigravity runs inside a `bubblewrap` OS sandbox automatically on Linux; where the OS sandbox cannot start, it refuses execution unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opt-in has no read-only guarantee). Local Ollama inference stays on the configured server; use a local endpoint when your material must stay on your machine. A remote `OLLAMA_HOST` sends material to that endpoint.
+Codex, Claude, Gemini, Grok and Cursor review routes use read-only controls. Antigravity runs inside an OS sandbox automatically (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the OS sandbox cannot start, it refuses execution unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opt-in has no read-only guarantee). Local Ollama inference stays on the configured server; use a local endpoint when your material must stay on your machine. A remote `OLLAMA_HOST` sends material to that endpoint.
 
 Ask LLM sends no telemetry. Selected hosted providers receive your prompts and code under their own policies, and the host can retain its conversation. Grok's API route uses `store:false`; that request setting is not a guarantee about every provider retention policy.
 

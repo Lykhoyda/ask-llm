@@ -386,7 +386,7 @@ describe("doctor Antigravity quota", () => {
     const report = JSON.parse(output) as DiagnosticReport;
     const isolation = report.checks.find(({ name }) => name === "Isolation: Antigravity");
     expect(isolation).toBeDefined();
-    expect(isolation?.message).toMatch(/OS sandbox (available via bubblewrap|unavailable)/);
+    expect(isolation?.message).toMatch(/OS sandbox (available via (bubblewrap|sandbox-exec)|unavailable)/);
     expect(argv("agy")).toEqual([]);
 
     expect(

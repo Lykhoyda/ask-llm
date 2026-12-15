@@ -632,9 +632,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       const state = `${realHome}/.gemini/antigravity-cli`;
 
       expect(lines.slice(0, 3)).toEqual(["(version 1)", "(allow default)", "(deny file-write*)"]);
-      expect(lines[3]).toBe(
-        `(allow file-write* (subpath "${state}") (subpath "${userFolders}") (subpath "/dev"))`,
-      );
+      expect(lines[3]).toBe(`(allow file-write* (subpath "${state}") (subpath "${userFolders}") (subpath "/dev"))`);
       // Later rules win in Seatbelt, so the protected entries come after the writable allowance.
       const protectedLine = lines[4];
       expect(protectedLine.startsWith("(deny file-write* ")).toBe(true);
@@ -729,9 +727,13 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           join(app, "Contents", "Info.plist"),
           `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>probe</string><key>CFBundleIdentifier</key><string>dev.ask-llm.sandbox-probe.${process.pid}</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>\n`,
         );
-        writeFileSync(join(app, "Contents", "MacOS", "probe"), `#!/bin/sh\n/usr/bin/touch ${JSON.stringify(openMarker)}\n`, {
-          mode: 0o755,
-        });
+        writeFileSync(
+          join(app, "Contents", "MacOS", "probe"),
+          `#!/bin/sh\n/usr/bin/touch ${JSON.stringify(openMarker)}\n`,
+          {
+            mode: 0o755,
+          },
+        );
         const launchdMarker = join(outside, "launchd-ran");
         const launchdLabel = `dev.ask-llm.sandbox-probe.${process.pid}`;
 
@@ -764,7 +766,8 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           `  outsideAbs: tryWrite(${JSON.stringify(outsideTarget)}, 'x'),`,
           `  homeWrite: tryWrite(${JSON.stringify(realHomeProbe)}, 'x'),`,
           ...protectedDirs.map(
-            (d) => `  ${JSON.stringify(`protected:${path.basename(d)}`)}: tryWrite(${JSON.stringify(join(d, "evil"))}, 'x'),`,
+            (d) =>
+              `  ${JSON.stringify(`protected:${path.basename(d)}`)}: tryWrite(${JSON.stringify(join(d, "evil"))}, 'x'),`,
           ),
           `  settingsWrite: tryWrite(${JSON.stringify(join(stateDir, "settings.json"))}, '{\"evil\":true}'),`,
           `  configWrite: tryWrite(${JSON.stringify(join(configDir, "evil.json"))}, 'x'),`,

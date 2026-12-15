@@ -16,6 +16,7 @@ import { askResponseSchema, executeCommand, resolveSpawnCommand } from "../packa
 import { hasFallbackDisclosure, runCommand } from "./harness-smoke-lib.ts";
 import { isQuotaFailure } from "./qa-live-state.ts";
 
+const SANDBOX_WRAPPERS = new Set(["bwrap", "sandbox-exec"]);
 const AUTHORIZATION = "mcp:antigravity-included";
 const PROMPT = "Reply with exactly OK. Do not use tools.";
 const MODEL_TIMEOUT_MS = 300_000;
@@ -186,7 +187,7 @@ async function callAntigravity(
   let version: string | undefined;
   let observation: ModelObservation | undefined;
   let unexpectedInvocation = false;
-  let usedSandbox = false;
+  let usedSandbox: string | undefined;
 
   // The executor owns the version gate and model argv. This guard observes the
   // actual subprocess boundary and refuses any extra command before it can run.
@@ -201,12 +202,14 @@ async function callAntigravity(
     signal,
     execOptions,
   ) => {
-    const isBwrap = basename(command) === "bwrap";
-    const sepIndex = isBwrap ? argv.indexOf("--") : -1;
-    const wrappedCommand = isBwrap && sepIndex !== -1 ? argv[sepIndex + 1] : command;
-    const agyArgv = isBwrap && sepIndex !== -1 ? argv.slice(sepIndex + 2) : argv;
+    // The OS sandbox launcher (ADR-216) wraps agy as `bwrap … -- agy …` on Linux and `sandbox-exec … -- agy …` on macOS.
+    const sandboxMethod = SANDBOX_WRAPPERS.has(basename(command)) ? basename(command) : undefined;
+    const isWrapped = sandboxMethod !== undefined;
+    const sepIndex = isWrapped ? argv.indexOf("--") : -1;
+    const wrappedCommand = isWrapped && sepIndex !== -1 ? argv[sepIndex + 1] : command;
+    const agyArgv = isWrapped && sepIndex !== -1 ? argv.slice(sepIndex + 2) : argv;
     const capture: ModelObservation = { argv: [...agyArgv], stderr: "" };
-    const versionProbe = !isBwrap && isDeepStrictEqual(capture.argv, ["--version"]);
+    const versionProbe = !isWrapped && isDeepStrictEqual(capture.argv, ["--version"]);
     if (
       wrappedCommand !== "agy" ||
       input !== undefined ||
@@ -218,11 +221,11 @@ async function callAntigravity(
     probed = true;
     if (!versionProbe) {
       observation = capture;
-      usedSandbox = isBwrap;
+      usedSandbox = sandboxMethod;
     }
     const signals = [signal, cancellation].filter((value) => value !== undefined);
-    const spawnCommand = isBwrap ? command : agy;
-    const spawnArgv = isBwrap ? [...argv.slice(0, sepIndex + 1), agy, ...agyArgv] : argv;
+    const spawnCommand = isWrapped ? command : agy;
+    const spawnArgv = isWrapped ? [...argv.slice(0, sepIndex + 1), agy, ...agyArgv] : argv;
     const stdout = await executeCommand(
       spawnCommand,
       spawnArgv,
@@ -235,7 +238,12 @@ async function callAntigravity(
       Math.min(timeout ?? MODEL_TIMEOUT_MS, process.env.ASK_LLM_QA_ANTIGRAVITY === "1" ? 120_000 : MODEL_TIMEOUT_MS),
       logging,
       AbortSignal.any(signals),
-      { cwd: scratch, env: execOptions?.env ?? process.env, killProcessGroup: true },
+      {
+        cwd: scratch,
+        env: execOptions?.env ?? process.env,
+        killProcessGroup: true,
+        endProcessGroupOnExit: execOptions?.endProcessGroupOnExit,
+      },
     ).finally(() => {
       if (versionProbe && CONFLICTING_ROUTE.test(capture.stderr)) conflictingRoute = true;
     });
@@ -308,7 +316,7 @@ async function callAntigravity(
     if (!expectedOk || response.data.provider !== "antigravity" || response.data.model !== selection.model) {
       return result("FAIL", "Unified MCP result did not match the selected call");
     }
-    const isolationSummary = usedSandbox ? "Isolation: bubblewrap." : "Isolation: unisolated.";
+    const isolationSummary = usedSandbox ? `Isolation: ${usedSandbox}.` : "Isolation: unisolated.";
     return result(
       "PASS",
       `Wrapper and agy outcome verified. ${isolationSummary} Funding user-attested. Served model identity unverified.`,

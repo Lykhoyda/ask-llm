@@ -106,7 +106,7 @@ Get a second opinion from Google's Antigravity CLI (`agy`) through the [Ask LLM 
 /antigravity-review
 ```
 
-Before using this experimental route, review Google's consumer-plan terms and confirm sign-in and credit settings. On Linux it runs automatically inside the `bubblewrap` OS sandbox; where the OS sandbox cannot start, it requires `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` and a provider transport from the [Claude Code host notes](/compatibility/claude-code#connection-details). See [Antigravity prerequisites](/providers/antigravity#prerequisites).
+Before using this experimental route, review Google's consumer-plan terms and confirm sign-in and credit settings. It runs automatically inside the OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the OS sandbox cannot start, it requires `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` and a provider transport from the [Claude Code host notes](/compatibility/claude-code#connection-details). See [Antigravity prerequisites](/providers/antigravity#prerequisites).
 
 ## Brainstorm Skills
 

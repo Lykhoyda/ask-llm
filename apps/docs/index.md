@@ -25,7 +25,7 @@ description: Get a second opinion on your code or plan, inside your coding assis
 
 <h2 class="home-h2">Trust and cost</h2>
 
-<p>Review routes use read-only controls; your assistant remains the editor. Antigravity runs inside a bubblewrap OS sandbox automatically on Linux; where the OS sandbox cannot start, it refuses unless <code>ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1</code> is set (opt-in has no read-only guarantee). Calls follow the selected account's quota or billing. Grok's metered API is an explicit option; Ollama supports local models. Ask LLM sends no telemetry. Agreement between models is not proof of correctness.</p>
+<p>Review routes use read-only controls; your assistant remains the editor. Antigravity runs inside an OS sandbox automatically (bubblewrap on Linux, sandbox-exec on macOS); where the OS sandbox cannot start, it refuses unless <code>ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1</code> is set (opt-in has no read-only guarantee). Calls follow the selected account's quota or billing. Grok's metered API is an explicit option; Ollama supports local models. Ask LLM sends no telemetry. Agreement between models is not proof of correctness.</p>
 
 <h2 class="home-h2">Explore</h2>
 

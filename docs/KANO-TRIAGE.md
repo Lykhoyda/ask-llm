@@ -37,7 +37,7 @@ This table is the complete open, Kano-labeled delivery backlog as verified from 
 
 | Issue | Kano | Effort | Evidence-based next action |
 |-------|------|--------|----------------------------|
-| [#283 — hard-isolate Antigravity reviews](https://github.com/Lykhoyda/ask-llm/issues/283) | `performance` | `l` | Implement the [ADR-216](DECISIONS.md#adr-216-isolate-antigravity-reviews-with-an-os-sandbox-around-the-callers-working-copy) OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS) with write-denial and refusal/doctor tests (Linear [ASK-23](https://linear.app/qaren/issue/ASK-23)); keep `#283` open until both platform builds land |
+| [#283 — hard-isolate Antigravity reviews](https://github.com/Lykhoyda/ask-llm/issues/283) | `performance` | `l` | The [ADR-216](DECISIONS.md#adr-216-isolate-antigravity-reviews-with-an-os-sandbox-around-the-callers-working-copy) OS sandbox is built on Linux (`bubblewrap`) and macOS (`sandbox-exec`) with write-denial and refusal/doctor tests; close `#283` and Linear [ASK-23](https://linear.app/qaren/issue/ASK-23) once the macOS build merges |
 
 ## Open operational trackers outside Kano
 

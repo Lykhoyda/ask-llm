@@ -37,7 +37,7 @@ Run a read-only, precision-first review explicitly pinned to Gemini 4 Carbon (Hi
 This skill is **experimental** and has the same requirements as `/antigravity-review`:
 
 - A supported `agy` version signed in to the intended Google account. Confirm the account's credit settings before the first Antigravity call.
-- The Ask LLM server registered (`npm install -g @ask-llm/mcp`, then `ask-llm setup`). On Linux with `bubblewrap` and `xdg-dbus-proxy`, reviews run inside the OS sandbox without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`; where the OS sandbox cannot start, set `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` (opted-in runs have no read-only guarantee; Ask LLM still sends agy a read-only preamble and a session-only overlay that denies file writes and commands).
+- The Ask LLM server registered (`npm install -g @ask-llm/mcp`, then `ask-llm setup`). Reviews run inside the OS sandbox (`bubblewrap` and `xdg-dbus-proxy` on Linux, `sandbox-exec` on macOS) without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`; where the OS sandbox cannot start, set `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` (opted-in runs have no read-only guarantee; Ask LLM still sends agy a read-only preamble and a session-only overlay that denies file writes and commands).
 
 Google does not support third-party headless use on consumer plans and describes third-party access as a terms violation. Review Google's position before choosing this route. [Ask LLM Antigravity guide](https://lykhoyda.github.io/ask-llm/providers/antigravity)
 
