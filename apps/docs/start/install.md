@@ -24,7 +24,7 @@ Start a new session in your project or restart your assistant, then [ask for you
 
 ### Skills-only requirements
 
-Run the skills command in your project and select all the `ask-llm-*` workflows for your assistant. Keep them together: brainstorm reads `ask-llm-review/transport.md`, and Grok pairing reads the Codex pairing contract. The default list omits short-name aliases and the Claude Code plugin’s Fable reviewer.
+Preview the list with `npx skills add Lykhoyda/ask-llm --list`. When installing, select all the `ask-llm-*` workflows for your assistant. Keep them together: brainstorm reads `ask-llm-review/transport.md`, and Grok pairing reads the Codex pairing contract. The default list omits short-name aliases and the Claude Code plugin’s Fable reviewer.
 
 Skills are instructions, not provider connections. Some Codex workflows can use a signed-in Codex CLI directly. For workflows that call MCP tools, use the npm setup above or [register the server manually](/advanced/manual-configuration). Claude Code agents and hooks need the plugin, and Pi’s native tools need its extension. Setup installs the appropriate integrations for your host. Sign in to your provider separately.
 

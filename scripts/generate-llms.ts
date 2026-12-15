@@ -81,7 +81,7 @@ export function llmsFiles(): Record<string, string> {
         source
           .replace(
             /<SetupTabs\s*\/>/g,
-            "For full setup, use the npm command above. For workflow files only, run `npx skills add Lykhoyda/ask-llm`.",
+            "See the install command above; select your host, inspect the preview, and confirm.",
           )
           .replace(/<[A-Z][^>]*\/>/g, "\n"),
       )
