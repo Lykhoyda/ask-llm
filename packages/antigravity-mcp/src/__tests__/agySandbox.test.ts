@@ -135,6 +135,37 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       );
       expect(stubRun).not.toHaveBeenCalled();
     });
+
+    it("routes xdg-dbus-proxy startup failures through refusal and explicit opt-in while preserving cancellation", async () => {
+      const fakeBin = join(scratch, "failing-proxy-bin");
+      mkdirSync(fakeBin);
+      writeFileSync(join(fakeBin, "bwrap"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      writeFileSync(join(fakeBin, "xdg-dbus-proxy"), "#!/bin/sh\necho 'proxy denied' >&2\nexit 1\n", { mode: 0o755 });
+      const baseEnv = { PATH: fakeBin, DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus" };
+
+      await expect(prepareAgyLaunch("agy", ["-p", "hi"], { platform: "linux", env: baseEnv })).rejects.toThrow(
+        /OS sandbox unavailable \(xdg-dbus-proxy\)/,
+      );
+
+      const optedIn = await prepareAgyLaunch("agy", ["-p", "hi"], {
+        platform: "linux",
+        env: { ...baseEnv, ASK_ANTIGRAVITY_ALLOW_UNISOLATED: "1" },
+      });
+      expect(optedIn.isolated).toBe(false);
+      expect(optedIn.unisolatedReason).toBe("xdg-dbus-proxy");
+      expect(optedIn.command).toBe("agy");
+      expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining("read-only isolation is not guaranteed"));
+
+      const controller = new AbortController();
+      controller.abort(new Error("user cancelled"));
+      await expect(
+        prepareAgyLaunch("agy", ["-p", "hi"], {
+          platform: "linux",
+          env: { ...baseEnv, ASK_ANTIGRAVITY_ALLOW_UNISOLATED: "1" },
+          signal: controller.signal,
+        }),
+      ).rejects.toThrow("user cancelled");
+    });
   });
 
   describe("bubblewrap argument profile", () => {

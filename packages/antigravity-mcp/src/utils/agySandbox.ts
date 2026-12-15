@@ -583,33 +583,56 @@ export async function prepareAgyLaunch(
   args: string[],
   options: AgySandboxLaunchOptions = {},
 ): Promise<PreparedAgyLaunch> {
+  if (options.signal?.aborted) {
+    throw options.signal.reason instanceof Error ? options.signal.reason : new Error("Sandbox setup cancelled");
+  }
   const platform = options.platform ?? process.platform;
   const env = options.env ?? getSpawnEnv();
   const profile = SANDBOX_PROFILES[platform];
   const probe = await probeAgySandbox({ env, platform, signal: options.signal });
+  if (options.signal?.aborted) {
+    throw options.signal.reason instanceof Error ? options.signal.reason : new Error("Sandbox setup cancelled");
+  }
 
+  let failure: Extract<AgySandboxProbe, { available: false }>;
   if (probe.available && profile) {
-    return profile.prepare(command, args, { ...options, env, platform });
-  }
-
-  if (!probe.available) {
-    if (!isUnisolatedOptIn(env)) {
-      throw new Error(formatSandboxRefusal(probe));
+    try {
+      return await profile.prepare(command, args, { ...options, env, platform });
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error;
+      }
+      const detail = error instanceof Error ? error.message : String(error);
+      failure = {
+        available: false,
+        missing: detail.includes("xdg-dbus-proxy") ? "xdg-dbus-proxy" : profile.method,
+        message: detail,
+        remediation:
+          profile.method === "bubblewrap"
+            ? "Verify bubblewrap and xdg-dbus-proxy can start against your session D-Bus."
+            : `Verify ${profile.method} can start on this host.`,
+      };
     }
-    Logger.warn(
-      `Antigravity (agy): OS sandbox unavailable (${probe.missing}); ${ANTIGRAVITY.ALLOW_UNISOLATED_ENV_VAR}=1 permits execution, but read-only isolation is not guaranteed; agy may modify files, run shell commands, and access the network.`,
-    );
-    return {
-      isolated: false,
-      unisolatedReason: probe.missing,
-      command,
-      args,
-      env,
-      cleanup: async () => {},
-    };
+  } else if (!probe.available) {
+    failure = probe;
+  } else {
+    failure = unsupportedPlatformProbe(platform);
   }
 
-  throw new Error(formatSandboxRefusal(unsupportedPlatformProbe(platform)));
+  if (!isUnisolatedOptIn(env)) {
+    throw new Error(formatSandboxRefusal(failure));
+  }
+  Logger.warn(
+    `Antigravity (agy): OS sandbox unavailable (${failure.missing}); ${ANTIGRAVITY.ALLOW_UNISOLATED_ENV_VAR}=1 permits execution, but read-only isolation is not guaranteed; agy may modify files, run shell commands, and access the network.`,
+  );
+  return {
+    isolated: false,
+    unisolatedReason: failure.missing,
+    command,
+    args,
+    env,
+    cleanup: async () => {},
+  };
 }
 
 export const defaultAgySandboxLauncher: AgySandboxLauncher = {
