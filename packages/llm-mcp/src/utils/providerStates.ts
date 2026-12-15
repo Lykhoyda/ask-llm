@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { type AgySandboxProbe, isUnisolatedOptIn, probeAgySandbox } from "@ask-llm/antigravity-mcp/executor";
 import {
   type DiagnosticCheck,
   type LocalProviderStates,
@@ -53,6 +54,25 @@ export function providerDeprecationCheck(key: string, providerName: string): Dia
     status: "warn",
     message: notice.replace(/^Deprecated: /, ""),
     fix: INSTALL_HINTS.antigravity,
+  };
+}
+
+export function antigravityIsolationCheck(probe: AgySandboxProbe, env = process.env): DiagnosticCheck {
+  if (probe.available) {
+    return {
+      name: "Isolation: Antigravity",
+      status: "pass",
+      message: `OS sandbox available via ${probe.summary}.`,
+    };
+  }
+  const optInNote = isUnisolatedOptIn(env)
+    ? " ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is set (unisolated runs permitted)."
+    : "";
+  return {
+    name: "Isolation: Antigravity",
+    status: "warn",
+    message: `OS sandbox unavailable (${probe.missing}): ${probe.message}${optInNote}`,
+    fix: `${probe.remediation} Or set ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 to allow unisolated runs.`,
   };
 }
 
@@ -166,12 +186,14 @@ export async function localProviderStates(
     }
     case "ollama":
       return { installed: onPath("ollama") ? "yes" : "no", authenticated: "not-required", permitted: "yes" };
-    case "antigravity":
+    case "antigravity": {
+      const sandbox = await probeAgySandbox({ env: { ...process.env, PATH: ctx.pathEnv } });
       return {
         installed,
         authenticated: "unknown",
-        permitted: process.env.ASK_ANTIGRAVITY_ALLOW_UNISOLATED === "1" ? "yes" : "no",
+        permitted: sandbox.available || isUnisolatedOptIn() ? "yes" : "no",
       };
+    }
     default:
       return { installed, authenticated: "unknown", permitted: "unknown" };
   }

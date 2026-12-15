@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import {
@@ -189,11 +189,25 @@ async function callAntigravity(
 
   // The executor owns the version gate and model argv. This guard observes the
   // actual subprocess boundary and refuses any extra command before it can run.
-  const runAgy: typeof executeCommand = async (command, argv, _progress, onStderr, input, timeout, logging, signal) => {
-    const capture: ModelObservation = { argv: [...argv], stderr: "" };
-    const versionProbe = isDeepStrictEqual(capture.argv, ["--version"]);
+  const runAgy: typeof executeCommand = async (
+    command,
+    argv,
+    _progress,
+    onStderr,
+    input,
+    timeout,
+    logging,
+    signal,
+    execOptions,
+  ) => {
+    const isBwrap = basename(command) === "bwrap";
+    const sepIndex = isBwrap ? argv.indexOf("--") : -1;
+    const wrappedCommand = isBwrap && sepIndex !== -1 ? argv[sepIndex + 1] : command;
+    const agyArgv = isBwrap && sepIndex !== -1 ? argv.slice(sepIndex + 2) : argv;
+    const capture: ModelObservation = { argv: [...agyArgv], stderr: "" };
+    const versionProbe = !isBwrap && isDeepStrictEqual(capture.argv, ["--version"]);
     if (
-      command !== "agy" ||
+      wrappedCommand !== "agy" ||
       input !== undefined ||
       (versionProbe ? probed : !supported || observation !== undefined || !hasExactArgv(capture.argv, selection))
     ) {
@@ -203,9 +217,11 @@ async function callAntigravity(
     probed = true;
     if (!versionProbe) observation = capture;
     const signals = [signal, cancellation].filter((value) => value !== undefined);
+    const spawnCommand = isBwrap ? command : agy;
+    const spawnArgv = isBwrap ? [...argv.slice(0, sepIndex + 1), agy, ...agyArgv] : argv;
     const stdout = await executeCommand(
-      agy,
-      argv,
+      spawnCommand,
+      spawnArgv,
       undefined,
       (chunk) => {
         capture.stderr += chunk;
@@ -215,7 +231,7 @@ async function callAntigravity(
       Math.min(timeout ?? MODEL_TIMEOUT_MS, process.env.ASK_LLM_QA_ANTIGRAVITY === "1" ? 120_000 : MODEL_TIMEOUT_MS),
       logging,
       AbortSignal.any(signals),
-      { cwd: scratch, env: process.env, killProcessGroup: true },
+      { cwd: scratch, env: execOptions?.env ?? process.env, killProcessGroup: true },
     ).finally(() => {
       if (versionProbe && CONFLICTING_ROUTE.test(capture.stderr)) conflictingRoute = true;
     });
@@ -279,8 +295,9 @@ async function callAntigravity(
     if (!isCompleteAnswer(observation)) return failed("agy did not report a complete, clean OK response");
     const response = askResponseSchema.safeParse(reply.structuredContent);
     if (reply.isError || !response.success) return failed("Unified MCP result failed");
+    const normalizedResponse = response.data.response.replace(/\n\n\[Run was unisolated [^\]]+\]$/, "");
     if (
-      response.data.response !== "OK" ||
+      normalizedResponse !== "OK" ||
       response.data.provider !== "antigravity" ||
       response.data.model !== selection.model
     ) {

@@ -396,8 +396,18 @@ describe("MCP and Pi tool contract", () => {
         .fn<typeof import("@ask-llm/shared").executeCommand>()
         .mockResolvedValueOnce("agy 1.5.9")
         .mockRejectedValueOnce(new Error(failure));
+      const passThroughSandbox = {
+        probe: async () => ({ available: true as const, method: "bubblewrap" as const, summary: "test" }),
+        prepare: async (command: string, args: string[]) => ({
+          isolated: true,
+          method: "bubblewrap" as const,
+          command,
+          args,
+          cleanup: async () => {},
+        }),
+      };
       vi.mocked(executeAntigravityCLI).mockImplementation((options) =>
-        actual.executeAntigravityCLI(options, runCommand),
+        actual.executeAntigravityCLI(options, runCommand, passThroughSandbox),
       );
 
       const { client, close } = await connectMcp(await detectProviders());
