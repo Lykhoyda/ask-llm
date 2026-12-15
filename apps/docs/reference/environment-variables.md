@@ -40,7 +40,7 @@ description: Provider defaults, route selection, timeouts and execution gates.
 |----------|---------|-------------|
 | ASK_CODEX_LOAD_USER_CONFIG | unset (isolated) | By default the Codex provider passes `--ignore-user-config` + `--ignore-rules` so your `~/.codex` config, MCP servers, and hooks are NOT loaded. Set to `1` to load them. |
 | ASK_GEMINI_REQUIRE_WORKSPACE_TRUST | unset (auto-trust) | By default the Gemini provider co-emits the workspace-trust env vars so the CWD is trusted. Set to `1` to require explicit workspace trust instead (Gemini blocks untrusted dirs). |
-| ASK_ANTIGRAVITY_ALLOW_UNISOLATED | unset (refused) | See the [provider guide](https://lykhoyda.github.io/ask-llm/providers/antigravity) for the execution gate, including `/brainstorm`. |
+| ASK_ANTIGRAVITY_ALLOW_UNISOLATED | unset (isolated on Linux; refused elsewhere) | Only needed when the OS sandbox cannot start (or on platforms without a sandbox profile yet). Set to `1` to allow an unisolated run; see the [provider guide](https://lykhoyda.github.io/ask-llm/providers/antigravity). |
 | ASK_ANTIGRAVITY_SANDBOX | 1 (sandboxed) | Antigravity runs `agy` with `--sandbox` by default. Set to `0` to drop the sandbox flag. |
 
 Environment values must reach the server process, not just an unrelated terminal. Restart your host after changing its server environment. Never commit literal credentials. Model defaults are also listed under [Costs and fallbacks](/operation/costs).

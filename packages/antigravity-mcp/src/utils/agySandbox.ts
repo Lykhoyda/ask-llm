@@ -85,6 +85,14 @@ function pathExists(target: string): boolean {
   }
 }
 
+function isRegularFileOrLink(target: string): boolean {
+  try {
+    return !lstatSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function isWithinDir(target: string, parent: string): boolean {
   const rel = relative(parent, target);
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
@@ -280,8 +288,9 @@ export function buildLinuxBubblewrapArgs(params: {
   homeDir: string;
   cwd: string;
   includeDirs?: string[];
+  xauthorityPath?: string;
 }): string[] {
-  const { command, args, proxySocketPath, homeDir, cwd, includeDirs } = params;
+  const { command, args, proxySocketPath, homeDir, cwd, includeDirs, xauthorityPath } = params;
   const bwrapArgs: string[] = [
     "--ro-bind",
     "/",
@@ -350,10 +359,23 @@ export function buildLinuxBubblewrapArgs(params: {
       bwrapArgs.push("--ro-bind", subPath, subPath);
     }
   }
-  // Mask ~/.Xauthority when present so abstract X11 sockets in the shared netns cannot be authenticated.
-  const xauthorityPath = join(homeDir, ".Xauthority");
-  if (pathExists(xauthorityPath)) {
-    bwrapArgs.push("--ro-bind", "/dev/null", xauthorityPath);
+  // Mask ~/.Xauthority and any $XAUTHORITY file outside /tmp and /run so X11 MIT-MAGIC-COOKIE files
+  // cannot be read from the sandbox. Server-interpreted local-user grants (such as xhost +SI:localuser)
+  // remain outside this mask because abstract X11 sockets stay reachable in the shared network namespace.
+  const xauthTargets = new Set<string>();
+  const maybeMaskXauth = (candidate: string | undefined) => {
+    if (!candidate) return;
+    const resolved = isAbsolute(candidate) ? candidate : resolve(cwd, candidate);
+    for (const target of [resolved, safeRealpath(resolved)]) {
+      if (target && !isWithinDir(target, "/tmp") && !isWithinDir(target, "/run") && isRegularFileOrLink(target)) {
+        xauthTargets.add(target);
+      }
+    }
+  };
+  maybeMaskXauth(join(homeDir, ".Xauthority"));
+  maybeMaskXauth(xauthorityPath?.trim());
+  for (const target of xauthTargets) {
+    bwrapArgs.push("--ro-bind", "/dev/null", target);
   }
 
   // Re-bind cwd and --add-dir folders read-only if they live under /tmp, /run, or the writable state dir.
@@ -459,6 +481,7 @@ export const linuxBubblewrapProfile: AgySandboxProfile = {
       homeDir,
       cwd,
       includeDirs: options.includeDirs,
+      xauthorityPath: env.XAUTHORITY,
     });
 
     return {

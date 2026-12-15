@@ -56,6 +56,7 @@ export interface AntigravityExecutorOptions {
   onProgress?: (newOutput: string) => void;
   signal?: AbortSignal;
   singleAttempt?: boolean;
+  cwd?: string;
   outputSchema?: unknown;
   sandboxLauncher?: AgySandboxLauncher;
 }
@@ -496,11 +497,19 @@ export async function executeAntigravityCLI(
       sessionId,
     );
     const launch = await sandboxLauncher.prepare(CLI.COMMANDS.AGY, args, {
+      cwd: options.cwd,
       includeDirs: options.includeDirs,
       signal: options.signal,
     });
     const startedAt = Date.now();
     const stderrChunks: string[] = [];
+    const execOptions =
+      launch.env || options.cwd
+        ? {
+            ...(launch.env ? { env: launch.env } : {}),
+            ...(options.cwd ? { cwd: options.cwd } : {}),
+          }
+        : undefined;
     let raw: string;
     try {
       raw = await runCommand(
@@ -514,7 +523,7 @@ export async function executeAntigravityCLI(
         timeoutMs,
         commandLogging,
         options.signal,
-        launch.env ? { env: launch.env } : undefined,
+        execOptions,
       ).catch((error: unknown) => {
         // The shared sanitizer keeps only 3 stderr lines, which can drop agy's AGY_ERROR line (#335).
         // Timeouts and cancellations keep their own error; AGY_ERROR describes only agy's exit.

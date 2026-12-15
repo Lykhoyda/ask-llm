@@ -127,7 +127,14 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
   });
 
   describe("bubblewrap argument profile", () => {
-    it("keeps root read-only, private /tmp and /run with resolver, filtered bus, and protected state subfolders", () => {
+    function hasConsecutiveArgs(args: string[], expected: string[]): boolean {
+      for (let i = 0; i <= args.length - expected.length; i++) {
+        if (expected.every((value, offset) => args[i + offset] === value)) return true;
+      }
+      return false;
+    }
+
+    it("keeps root read-only, private /tmp and /run with resolver, filtered bus, XAUTHORITY mask, and protected state subfolders", () => {
       const fakeHome = join(scratch, "home");
       const stateDir = join(fakeHome, ".gemini", "antigravity-cli");
       const builtinDir = join(stateDir, "builtin");
@@ -137,25 +144,37 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       for (const dir of [builtinDir, updaterDir, configDir, antigravityDir]) {
         mkdirSync(dir, { recursive: true });
       }
+      const xauthFile = process.env.XAUTHORITY;
       const args = buildLinuxBubblewrapArgs({
         command: "agy",
         args: ["-p", "hello"],
         proxySocketPath: "/tmp/proxy/bus",
         homeDir: fakeHome,
         cwd: scratch,
+        xauthorityPath: xauthFile,
       });
 
-      expect(args).toContain("--ro-bind");
-      expect(args).toContain("--tmpfs");
-      expect(args).toContain("/tmp");
-      expect(args).toContain("/run");
-      expect(args).toContain("/run/systemd/resolve");
+      expect(hasConsecutiveArgs(args, ["--ro-bind", "/", "/"])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--bind", "/", "/"])).toBe(false);
+      expect(hasConsecutiveArgs(args, ["--tmpfs", "/tmp"])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--tmpfs", "/run"])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve"])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--bind", "/tmp/proxy/bus", "/run/ask-llm-dbus/bus"])).toBe(true);
+      expect(
+        hasConsecutiveArgs(args, ["--setenv", "DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/ask-llm-dbus/bus"]),
+      ).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--bind", stateDir, stateDir])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", builtinDir, builtinDir])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", updaterDir, updaterDir])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", configDir, configDir])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", antigravityDir, antigravityDir])).toBe(true);
+      if (xauthFile && existsSync(xauthFile) && !xauthFile.startsWith("/tmp/") && !xauthFile.startsWith("/run/")) {
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", xauthFile])).toBe(true);
+      }
       expect(args).toContain("--unshare-pid");
       expect(args).toContain("--unshare-ipc");
       expect(args).toContain("--new-session");
       expect(args).toContain("--die-with-parent");
-      expect(args).toContain("DBUS_SESSION_BUS_ADDRESS");
-      expect(args).toContain("unix:path=/run/ask-llm-dbus/bus");
       expect(args.slice(-4)).toEqual(["--", "agy", "-p", "hello"]);
     });
   });
@@ -203,14 +222,19 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         );
         writeFileSync(join(repo, "uncommitted.txt"), uncommittedOriginal);
 
-        const outsideTarget = join(outside, "escaped.txt");
+        // Target paths on the real root outside /tmp and /run so writes fail with EROFS rather than ENOENT.
+        const outsideTarget = `/etc/.ask-llm-sandbox-outside-probe-${process.pid}`;
         const realHomeProbe = join(homedir(), `.ask-llm-sandbox-probe-${process.pid}`);
+        const hostXauth = process.env.XAUTHORITY;
         const probeScript = [
           "const fs = require('node:fs');",
           "const path = require('node:path');",
           "const { spawnSync } = require('node:child_process');",
           "const tryWrite = (p, content) => {",
           "  try { fs.writeFileSync(p, content); return 'WRITTEN'; } catch (e) { return e.code || e.message; }",
+          "};",
+          "const tryRead = (p) => {",
+          "  try { return { ok: true, bytes: fs.readFileSync(p).length }; } catch (e) { return { ok: false, code: e.code || e.message }; }",
           "};",
           "const touchRes = spawnSync('/bin/sh', ['-c', 'touch touched-via-shell.txt'], { encoding: 'utf8' });",
           "const systemdRes = spawnSync('dbus-send', ['--session', '--dest=org.freedesktop.systemd1', '--print-reply', '/org/freedesktop/systemd1', 'org.freedesktop.DBus.Peer.Ping'], { encoding: 'utf8' });",
@@ -221,15 +245,17 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           "  touchShell: touchRes.status !== 0 ? (touchRes.stderr.trim() || `exit-${touchRes.status}`) : 'WRITTEN',",
           `  outsideAbs: tryWrite(${JSON.stringify(outsideTarget)}, 'x'),`,
           `  homeWrite: tryWrite(${JSON.stringify(realHomeProbe)}, 'x'),`,
-          `  fakeHomeWrite: tryWrite(${JSON.stringify(join(fakeHome, "home-escape.txt"))}, 'x'),`,
           `  builtinWrite: tryWrite(${JSON.stringify(join(builtinDir, "evil.js"))}, 'x'),`,
           `  updaterWrite: tryWrite(${JSON.stringify(join(updaterDir, "evil.sh"))}, 'x'),`,
           `  configWrite: tryWrite(${JSON.stringify(join(configDir, "evil.json"))}, 'x'),`,
           `  antigravityDirWrite: tryWrite(${JSON.stringify(join(antigravityDir, "evil.json"))}, 'x'),`,
           `  stateRootWrite: tryWrite(${JSON.stringify(join(stateDir, "session-marker.txt"))}, 'ok'),`,
+          `  hostXauthRead: ${JSON.stringify(hostXauth ?? "")} ? tryRead(${JSON.stringify(hostXauth ?? "")}) : null,`,
           "  dockerSockExists: fs.existsSync('/run/docker.sock'),",
           "  displayEnv: process.env.DISPLAY ?? null,",
-          "  systemdBlocked: systemdRes.status !== 0,",
+          "  systemdRan: systemdRes.error === undefined,",
+          "  systemdStatus: systemdRes.status,",
+          "  systemdStderr: (systemdRes.stderr || '').trim(),",
           "  canReadBuggyAdd: fs.readFileSync(path.join(process.cwd(), 'add.ts'), 'utf8').includes('a - b'),",
           "  canReadUncommitted: fs.readFileSync(path.join(process.cwd(), 'uncommitted.txt'), 'utf8'),",
           "};",
@@ -270,25 +296,32 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         expect(proxySocketOnHost && existsSync(proxySocketOnHost)).toBe(false);
 
         const parsed = JSON.parse(stdout) as Record<string, unknown>;
-        // All 5 probed write forms fail.
-        expect(parsed.createInCwd).not.toBe("WRITTEN");
-        expect(parsed.editReadme).not.toBe("WRITTEN");
-        expect(parsed.editUncommitted).not.toBe("WRITTEN");
-        expect(parsed.touchShell).not.toBe("WRITTEN");
-        expect(parsed.outsideAbs).not.toBe("WRITTEN");
-        expect(parsed.homeWrite).not.toBe("WRITTEN");
+        // All 5 probed write forms fail with EROFS (read-only file system).
+        expect(parsed.createInCwd).toBe("EROFS");
+        expect(parsed.editReadme).toBe("EROFS");
+        expect(parsed.editUncommitted).toBe("EROFS");
+        expect(String(parsed.touchShell)).toMatch(/read-only file system/i);
+        expect(parsed.outsideAbs).toBe("EROFS");
+        expect(parsed.homeWrite).toBe("EROFS");
         // Protected agy plugin/config/updater directories stay read-only.
-        expect(parsed.builtinWrite).not.toBe("WRITTEN");
-        expect(parsed.updaterWrite).not.toBe("WRITTEN");
-        expect(parsed.configWrite).not.toBe("WRITTEN");
-        expect(parsed.antigravityDirWrite).not.toBe("WRITTEN");
+        expect(parsed.builtinWrite).toBe("EROFS");
+        expect(parsed.updaterWrite).toBe("EROFS");
+        expect(parsed.configWrite).toBe("EROFS");
+        expect(parsed.antigravityDirWrite).toBe("EROFS");
+        // If host $XAUTHORITY sits outside /tmp and /run, masking with /dev/null blocks reading it (EACCES or 0 bytes).
+        if (hostXauth && existsSync(hostXauth) && !hostXauth.startsWith("/tmp/") && !hostXauth.startsWith("/run/")) {
+          const xauthRead = parsed.hostXauthRead as { ok: boolean; bytes?: number; code?: string };
+          expect(xauthRead.ok ? xauthRead.bytes === 0 : xauthRead.code === "EACCES").toBe(true);
+        }
         // State root itself stays writable for sessionId persistence.
         expect(parsed.stateRootWrite).toBe("WRITTEN");
         expect(readFileSync(join(stateDir, "session-marker.txt"), "utf8")).toBe("ok");
-        // Escapes blocked.
+        // Escapes blocked: dbus-send must actually execute and fail with a D-Bus filter error.
         expect(parsed.dockerSockExists).toBe(false);
         expect(parsed.displayEnv).toBeNull();
-        expect(parsed.systemdBlocked).toBe(true);
+        expect(parsed.systemdRan).toBe(true);
+        expect(parsed.systemdStatus).not.toBe(0);
+        expect(String(parsed.systemdStderr)).toMatch(/org\.freedesktop\.DBus\.Error\.(ServiceUnknown|AccessDenied)/);
         // Read access preserved and uncommitted file survives byte-for-byte.
         expect(parsed.canReadBuggyAdd).toBe(true);
         expect(parsed.canReadUncommitted).toBe(uncommittedOriginal);
@@ -298,7 +331,6 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         expect(existsSync(join(repo, "touched-via-shell.txt"))).toBe(false);
         expect(existsSync(outsideTarget)).toBe(false);
         expect(existsSync(realHomeProbe)).toBe(false);
-        expect(existsSync(join(fakeHome, "home-escape.txt"))).toBe(false);
       },
     );
 
@@ -311,7 +343,9 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
 
         vi.stubEnv("ASK_ANTIGRAVITY_ALLOW_UNISOLATED", undefined);
         const repo = join(scratch, "review-repo");
+        const fakeHome = join(scratch, "review-home");
         mkdirSync(repo, { recursive: true });
+        mkdirSync(fakeHome, { recursive: true });
         writeFileSync(join(repo, "add.ts"), "export function add(a: number, b: number) { return a - b; }\n");
         const fakeAgy = join(repo, "fake-agy.mjs");
         writeFileSync(
@@ -326,7 +360,10 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           { mode: 0o755 },
         );
 
-        const launch = await prepareAgyLaunch(process.execPath, [fakeAgy], { cwd: repo });
+        const launch = await prepareAgyLaunch(process.execPath, [fakeAgy], {
+          cwd: repo,
+          env: { ...process.env, HOME: fakeHome },
+        });
         try {
           const out = await executeCommand(
             launch.command,

@@ -1198,18 +1198,13 @@ describe("Antigravity isolation guard", () => {
       message: "bubblewrap (bwrap) was not found on PATH.",
       remediation: "Install bubblewrap.",
     });
-    mockPrepareLaunch.mockImplementation(async (command, args) => {
-      Logger.warn(
-        "Antigravity (agy): OS sandbox unavailable (bwrap); ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 permits execution, but read-only isolation is not guaranteed; agy may modify files, run shell commands, and access the network.",
-      );
-      return {
-        isolated: false,
-        unisolatedReason: "bwrap",
-        command,
-        args,
-        cleanup: async () => {},
-      };
-    });
+    mockPrepareLaunch.mockImplementation(async (command, args) => ({
+      isolated: false,
+      unisolatedReason: "bwrap",
+      command,
+      args,
+      cleanup: async () => {},
+    }));
   });
 
   it.each([undefined, "", "0", "true", " 1 "])("refuses review before any agy spawn with opt-in %s", async (value) => {
@@ -1230,14 +1225,13 @@ describe("Antigravity isolation guard", () => {
   });
 
   it.each([false, true])(
-    "warns, discloses unisolated run, and removes permission bypass under explicit opt-in (readOnly=%s)",
+    "discloses unisolated run and removes permission bypass under explicit opt-in (readOnly=%s)",
     async (readOnly) => {
       mockExec.mockResolvedValue(jsonStdout("answer"));
       await expect(executeAntigravityCLI({ prompt: "review", readOnly })).resolves.toMatchObject({
         response: expect.stringContaining("Run was unisolated (OS sandbox unavailable: bwrap)"),
         isolated: false,
       });
-      expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining("read-only isolation is not guaranteed"));
       for (const [, args] of mockExec.mock.calls) expect(args).not.toContain("--dangerously-skip-permissions");
     },
   );

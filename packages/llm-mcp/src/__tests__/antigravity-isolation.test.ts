@@ -68,9 +68,6 @@ describe("Antigravity tool and machine isolation", { timeout: 5_000 }, () => {
           `Antigravity (agy) execution refused: OS sandbox unavailable (${probe.missing}). ${probe.message} ${probe.remediation} To explicitly allow an unisolated run that may modify files, run shell commands, and access the network, set ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1.`,
         );
       }
-      Logger.warn(
-        `Antigravity (agy): OS sandbox unavailable (${probe.missing}); ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 permits execution, but read-only isolation is not guaranteed; agy may modify files, run shell commands, and access the network.`,
-      );
       return {
         isolated: false,
         unisolatedReason: probe.missing,
@@ -192,7 +189,6 @@ describe("Antigravity tool and machine isolation", { timeout: 5_000 }, () => {
         expect(overlay).toEqual({ agentMode: "", permissions: { deny: ["write_file(*)", "command(*)"] } });
         expect(args).not.toContain("--mode");
       }
-      expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining("read-only isolation is not guaranteed"));
     },
   );
 });

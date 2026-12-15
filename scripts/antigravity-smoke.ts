@@ -186,6 +186,7 @@ async function callAntigravity(
   let version: string | undefined;
   let observation: ModelObservation | undefined;
   let unexpectedInvocation = false;
+  let usedSandbox = false;
 
   // The executor owns the version gate and model argv. This guard observes the
   // actual subprocess boundary and refuses any extra command before it can run.
@@ -215,7 +216,10 @@ async function callAntigravity(
       throw new Error("Unexpected Antigravity invocation");
     }
     probed = true;
-    if (!versionProbe) observation = capture;
+    if (!versionProbe) {
+      observation = capture;
+      usedSandbox = isBwrap;
+    }
     const signals = [signal, cancellation].filter((value) => value !== undefined);
     const spawnCommand = isBwrap ? command : agy;
     const spawnArgv = isBwrap ? [...argv.slice(0, sepIndex + 1), agy, ...agyArgv] : argv;
@@ -262,8 +266,11 @@ async function callAntigravity(
     ) {
       throw new Error("Unexpected Antigravity request options");
     }
-    // The smoke always requests the sandbox, including when ASK_ANTIGRAVITY_SANDBOX=0.
-    return executeAntigravityCLI({ ...options, reasoningEffort: options.reasoningEffort, readOnly: true }, runAgy);
+    // The smoke always requests the sandbox and pins cwd to the empty scratch folder.
+    return executeAntigravityCLI(
+      { ...options, reasoningEffort: options.reasoningEffort, readOnly: true, cwd: scratch },
+      runAgy,
+    );
   });
   const client = new Client({ name: "antigravity-included-smoke", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -295,15 +302,17 @@ async function callAntigravity(
     if (!isCompleteAnswer(observation)) return failed("agy did not report a complete, clean OK response");
     const response = askResponseSchema.safeParse(reply.structuredContent);
     if (reply.isError || !response.success) return failed("Unified MCP result failed");
-    const normalizedResponse = response.data.response.replace(/\n\n\[Run was unisolated [^\]]+\]$/, "");
-    if (
-      normalizedResponse !== "OK" ||
-      response.data.provider !== "antigravity" ||
-      response.data.model !== selection.model
-    ) {
+    const expectedOk = usedSandbox
+      ? response.data.response === "OK"
+      : /^OK(?:\n\n\[Run was unisolated [^\]]+\])?$/.test(response.data.response);
+    if (!expectedOk || response.data.provider !== "antigravity" || response.data.model !== selection.model) {
       return result("FAIL", "Unified MCP result did not match the selected call");
     }
-    return result("PASS", "Wrapper and agy outcome verified. Funding user-attested. Served model identity unverified.");
+    const isolationSummary = usedSandbox ? "Isolation: bubblewrap." : "Isolation: unisolated.";
+    return result(
+      "PASS",
+      `Wrapper and agy outcome verified. ${isolationSummary} Funding user-attested. Served model identity unverified.`,
+    );
   } finally {
     await Promise.all([client.close(), server.close()]);
   }
