@@ -65,7 +65,7 @@ This reviewer uses an isolated Opus coordinator to request `gpt-6.2-sol` explici
 
 #### `astra-reviewer`
 
-This reviewer follows the same transport ladder as `sol-reviewer` with an explicit `gpt-6.2-astra` pin at high reasoning. Invoke it with `/astra-review` for code changes or a named plan. A quota fallback is reported as a Terra result.
+This reviewer follows the same transport ladder as `sol-reviewer` with an explicit `gpt-6.3-astra` pin at high reasoning. Invoke it with `/astra-review` for code changes or a named plan. A quota fallback is reported as a Terra result.
 
 #### `carbon-reviewer`
 

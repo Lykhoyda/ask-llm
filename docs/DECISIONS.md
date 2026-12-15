@@ -231,6 +231,8 @@ Cursor CLI 2026.12.04 has no supported switch to skip plugin and MCP loading whi
 
 **Consequences:** Split MCP, unified MCP and Pi expose the same factory default. The Cursor brainstorm example uses `gpt-6.2-sol-high` and requires verification against the user's Cursor catalog. The model watch records refreshed and bundled Codex catalogs separately.
 
+**Follow-up (2026-12-15):** `/astra-review` and `astra-reviewer` now pin `gpt-6.3-astra` at `high` effort, matching `/brainstorm` after Codex CLI 0.177.3 ranked `gpt-6.3-astra` first in its model catalog. Factory default, `codex-pair`, `/sol-review` (`gpt-6.2-sol`) and quota fallback (`gpt-6.1-terra`) are unchanged.
+
 ## ADR-198: Resume Antigravity conversations with the session-only deny overlay
 
 **Status:** Accepted (2026-11-18). Closes ADR-141's headless-resume follow-up; preserves ADR-194's permission controls.

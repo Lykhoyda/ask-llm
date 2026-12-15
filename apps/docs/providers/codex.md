@@ -34,7 +34,7 @@ Setup registers the unified Ask LLM server, which consults Codex through the `as
 
 `ask-codex`, `ask-codex-write`, and `ask-codex-edit` return both human-readable text and a structured `AskResponse` (provider, response, model, sessionId, usage) via MCP `outputSchema`. Calls are ephemeral by default for privacy: a Thread ID from a call that omitted `sessionId` is not resumable. To opt into continuity, pass `sessionId: ""` on the first call; its returned Thread ID is the same value as `structuredContent.sessionId`, and can be passed back on later calls.
 
-`ask-codex` and unified `ask-llm` with Codex show an attribution line before the answer, for example **Codex CLI · selected gpt-6.2-astra · reasoning effort configured high**. The structured `model` and `reasoningEffort` fields reflect the configuration of the successful attempt, including a successful fallback. A cached answer is labelled **cached** and carries its original configuration with no fresh usage stats. These fields describe Ask LLM's selection and configuration. Independent backend model and reasoning effort are unverified.
+`ask-codex` and unified `ask-llm` with Codex show an attribution line before the answer, for example **Codex CLI · selected gpt-6.3-astra · reasoning effort configured high**. The structured `model` and `reasoningEffort` fields reflect the configuration of the successful attempt, including a successful fallback. A cached answer is labelled **cached** and carries its original configuration with no fresh usage stats. These fields describe Ask LLM's selection and configuration. Independent backend model and reasoning effort are unverified.
 
 For read-only Codex calls, set `noFallback: true` to bypass the response cache and make one model attempt with the exact `model` or the normal default. This also bypasses any preferred model even if `preferred: true` was supplied. The attempt must exit successfully with a completed turn and a nonempty answer. This option is available on `ask-codex` and on unified `ask-llm` with `provider: "codex"`.
 
@@ -64,7 +64,7 @@ Schema calls bypass the response cache. Pass the schema on each turn that needs 
 
 - **Default:** `gpt-6.2-sol`
 - **codex-pair:** `gpt-6.2-sol` (GPT-6.2 Sol) at `high` effort. Quota fallback stays Terra
-- **Explicit Astra:** `gpt-6.2-astra`, also used by `/astra-review` at `high` effort
+- **Explicit Astra:** `gpt-6.3-astra`, also used by `/astra-review` at `high` effort
 - **Quota fallback:** `gpt-6.1-terra`, the cheaper, faster GPT-6.1 tier
 - **Overrides:** `ASK_CODEX_MODEL`, `ASK_CODEX_FALLBACK_MODEL`, or the per-call `model` parameter
 

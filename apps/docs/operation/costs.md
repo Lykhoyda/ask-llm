@@ -85,7 +85,7 @@ Use the unified `ask-llm` tool with `provider: "antigravity"`. For model and eff
 | Provider | Context window | Cost model |
 |---|---|---|
 | Gemini CLI | Depends on available model | Existing, eligible Gemini Code Assist Standard or Enterprise seat |
-| Codex GPT-6.2 Astra / GPT-6.2 Sol | Per OpenAI's published context window | Your authenticated account’s quota/billing |
+| Codex GPT-6.3 Astra / GPT-6.2 Sol | Per OpenAI's published context window | Your authenticated account’s quota/billing |
 | Grok 4.7 | 500k tokens on xAI API | API is metered; Grok CLI follows its authenticated plan |
 | Cursor Agent harness | Per selected catalog model | Included usage/on-demand spend follows the user's Cursor plan; Ask LLM never changes spend settings |
 | Codex GPT-6.1 Terra | Per OpenAI's published context window | Cheaper, faster fallback target |

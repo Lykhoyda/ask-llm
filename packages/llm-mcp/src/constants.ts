@@ -91,8 +91,8 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
 // that scripts/check-docs-drift.ts accepts as current, so a skill cannot keep naming a
 // model after its pin moves. Effort-tier forms (`<pin>-high`) are accepted from the base pin.
 export const WORKFLOW_MODEL_PINS = {
-  // /astra-review and the astra-reviewer agent (ADR-199).
-  astraReview: "gpt-6.2-astra",
+  // /astra-review and the astra-reviewer agent (ADR-199 follow-up).
+  astraReview: "gpt-6.3-astra",
   // The /brainstorm frontier panel's Astra participant.
   brainstormAstra: "gpt-6.3-astra",
   // Gemini CLI brainstorm participant; agy lists only tiered ids, so /carbon-review sends gemini-4-carbon-high.
