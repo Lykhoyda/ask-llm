@@ -23,10 +23,14 @@ export const SERVER_ENTRIES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 // Each CLI runner entry inside the @ask-llm/mcp package (invoked as `run <runner> [args...]`).
+// A runner is named after its package bin without the `ask-` prefix: `gemini-run` is `ask-gemini-run`.
 export const RUNNER_ENTRIES: Readonly<Record<string, string>> = Object.freeze({
   "antigravity-run": "dist/antigravity-run.js",
-  "grok-run": "dist/grok-run.js",
   "brainstorm-run": "dist/brainstorm-run.js",
+  "codex-run": "dist/codex-run.js",
+  "gemini-run": "dist/run.js",
+  "grok-run": "dist/grok-run.js",
+  "ollama-run": "dist/ollama-run.js",
 });
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;

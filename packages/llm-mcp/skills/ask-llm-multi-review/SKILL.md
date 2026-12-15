@@ -114,13 +114,15 @@ Keep the brief tiny for simple diffs. Escalate detail when the diff is over 50KB
 
 > `antigravity-reviewer` requires `agy` installed + logged in and the Antigravity MCP server registered. If it's unavailable it will say so — present the codex-only result and note "antigravity skipped (agy not available)" rather than failing the whole review. To include Gemini instead/as well, also launch the `gemini-reviewer` agent.
 
-**Fallback when reviewer agents are unavailable** (e.g., plugin not installed in this Claude Code session): dispatch directly via the project's `dist/antigravity-run.js` and `dist/codex-run.js` runner binaries using the **ADR-050 dispatch pattern** (single foreground blocking Bash call, direct backgrounding, per-PID `wait`, 25-min timeout):
+**Fallback when reviewer agents are unavailable** (e.g., plugin not installed in this Claude Code session): dispatch directly via the `antigravity-run` and `codex-run` runners through the plugin's launcher, `scripts/plugin-mcp-server.mjs run <runner>`, using the **ADR-050 dispatch pattern** (single foreground blocking Bash call, direct backgrounding, per-PID `wait`, 25-min timeout). The launcher takes each runner from the plugin's pinned `@ask-llm/mcp` release: the plugin's own build when it has one, otherwise the per-version cache, installed once on first use. A marketplace install has no `dist/` folder, so never call `${CLAUDE_PLUGIN_ROOT}/dist/*.js` directly:
 
 ```bash
-GMCPT_TIMEOUT_MS=1500000 node ${CLAUDE_PLUGIN_ROOT}/dist/antigravity-run.js "$REVIEW_PROMPT" < diff.patch > /tmp/mr-antigravity.out 2> /tmp/mr-antigravity.err &
+launcher="${CLAUDE_PLUGIN_ROOT}/scripts/plugin-mcp-server.mjs"
+
+GMCPT_TIMEOUT_MS=1500000 node "$launcher" run antigravity-run -- "$REVIEW_PROMPT" < diff.patch > /tmp/mr-antigravity.out 2> /tmp/mr-antigravity.err &
 agy_pid=$!
 
-GMCPT_TIMEOUT_MS=1500000 node ${CLAUDE_PLUGIN_ROOT}/dist/codex-run.js "$REVIEW_PROMPT" < diff.patch > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
+GMCPT_TIMEOUT_MS=1500000 node "$launcher" run codex-run -- "$REVIEW_PROMPT" < diff.patch > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
 codex_pid=$!
 
 agy_rc=0; wait $agy_pid || agy_rc=$?
@@ -129,7 +131,7 @@ codex_rc=0; wait $codex_pid || codex_rc=$?
 
 Set the Bash tool's `timeout` parameter to **600000ms** (10-min max). For diffs > 50KB, expect both providers to take real wall time — this is normal.
 
-Do NOT use raw `agy -p`, `gemini -p`, or `codex exec` — those bypass the project's quota/recovery handling, Codex stdin handling (ADR-042), and PATH resolution (ADR-047). Use the runner binaries.
+Do NOT use raw `agy -p`, `gemini -p`, or `codex exec` — those bypass the project's quota/recovery handling, Codex stdin handling (ADR-042), and PATH resolution (ADR-047). Use the runners through the launcher.
 
 ### Phase 3: Verify each finding before presenting
 

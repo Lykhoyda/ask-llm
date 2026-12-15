@@ -1,11 +1,11 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { PROVIDERS } from "../constants.js";
-import { readFile } from "./_helpers.js";
+import { marketplacePlugin, readFile, SKILL_SHELLS as shells, SYSTEM_PATH, shellFlags } from "./_helpers.js";
 
 const SKIP_FLAG = "--dangerously-skip-permissions";
 const PLUGIN_ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -19,13 +19,6 @@ function antigravitySnippet(): string {
   expect(end).toBeGreaterThan(start);
   return coordinator.slice(start, end + endMarker.length);
 }
-
-const SYSTEM_PATH = "/usr/bin:/bin";
-// Bash's -p also disables BASH_ENV, which --noprofile and --norc do not cover.
-const shellFlags = (shell: string) => [shell === "zsh" ? "-f" : "-p", "-c"];
-const shells = ["bash", "zsh"].filter(
-  (shell) => spawnSync(shell, [...shellFlags(shell), "true"], { env: { PATH: SYSTEM_PATH } }).status === 0,
-);
 
 it("runs every shell leg when required instead of filtering a missing shell out", () => {
   if (process.env.ASK_LLM_REQUIRE_ALL_SHELLS === "1") expect(shells).toEqual(["bash", "zsh"]);
@@ -161,18 +154,7 @@ describe.each(shells)("brainstorm antigravity participant under %s", (shell) => 
   });
 
   it("runs from a marketplace-style plugin root without dist/ via the cached package launcher", () => {
-    const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf-8")) as { version: string };
-    const pluginDir = fs.mkdtempSync(path.join(tmp, "marketplace-plugin-"));
-    const cacheRoot = fs.mkdtempSync(path.join(tmp, "server-cache-"));
-    fs.mkdirSync(path.join(pluginDir, "scripts"), { recursive: true });
-    fs.copyFileSync(
-      path.join(PLUGIN_ROOT, "scripts", "plugin-mcp-server.mjs"),
-      path.join(pluginDir, "scripts", "plugin-mcp-server.mjs"),
-    );
-    fs.copyFileSync(path.join(PLUGIN_ROOT, "package.json"), path.join(pluginDir, "package.json"));
-    const cachedPkgParent = path.join(cacheRoot, `mcp@${pkg.version}`, "node_modules", "@ask-llm");
-    fs.mkdirSync(cachedPkgParent, { recursive: true });
-    fs.symlinkSync(PLUGIN_ROOT, path.join(cachedPkgParent, "mcp"));
+    const { pluginDir, cacheRoot } = marketplacePlugin(tmp);
 
     const workdir = fs.mkdtempSync(path.join(tmp, "work-marketplace-"));
     const argvFile = path.join(workdir, "agy-argv");
