@@ -12,18 +12,15 @@ export interface InterruptWatch {
 /**
  * Turns Ctrl+C, SIGTERM and SIGHUP into an abort of the provider call. Providers that run in their own process
  * group (agy, ADR-216) no longer receive the terminal's Ctrl+C, so the CLI must cancel them and wait for their
- * cleanup instead of exiting and leaving them running. A second signal exits at once.
+ * cleanup instead of exiting and leaving them running. Later signals are absorbed: the cleanup is bounded (TERM,
+ * then KILL about a second later), and exiting during it would leave a helper that ignores TERM running.
  */
 export function watchInterrupts(): InterruptWatch {
   const controller = new AbortController();
   let received: NodeJS.Signals | undefined;
 
   const onSignal = (signal: NodeJS.Signals) => {
-    if (received) {
-      dispose();
-      process.kill(process.pid, signal);
-      return;
-    }
+    if (received) return;
     received = signal;
     controller.abort(new Error(`Interrupted by ${signal}`));
   };
