@@ -10,8 +10,34 @@ import {
   SESSION_SETTINGS_OVERLAY,
 } from "../constants.js";
 import { assertSupportedAgyVersion, isVersionAtLeast } from "./agyVersion.js";
+import {
+  type AgySandboxLauncher,
+  type AgySandboxMethod,
+  defaultAgySandboxLauncher,
+  formatSandboxRefusal,
+  formatUnisolatedNotice,
+  isUnisolatedOptIn,
+} from "./agySandbox.js";
 
 export { assessAgyVersion, isVersionAtLeast, probeAgySupport } from "./agyVersion.js";
+export {
+  type AgySandboxLauncher,
+  type AgySandboxLaunchOptions,
+  type AgySandboxMethod,
+  type AgySandboxProbe,
+  type AgySandboxProbeOptions,
+  type AgySandboxProfile,
+  buildLinuxBubblewrapArgs,
+  defaultAgySandboxLauncher,
+  discoverListeningPathSockets,
+  formatSandboxRefusal,
+  formatUnisolatedNotice,
+  isUnisolatedOptIn,
+  linuxBubblewrapProfile,
+  type PreparedAgyLaunch,
+  prepareAgyLaunch,
+  probeAgySandbox,
+} from "./agySandbox.js";
 export { ANTIGRAVITY_REASONING_EFFORTS } from "../constants.js";
 export const DOCTOR_QUOTA_MIN_VERSION = ANTIGRAVITY.QUOTA_COMMAND_MIN_VERSION;
 
@@ -31,6 +57,9 @@ export interface AntigravityExecutorOptions {
   onProgress?: (newOutput: string) => void;
   signal?: AbortSignal;
   singleAttempt?: boolean;
+  cwd?: string;
+  outputSchema?: unknown;
+  sandboxLauncher?: AgySandboxLauncher;
 }
 
 export interface AntigravityExecutorResult {
@@ -38,6 +67,9 @@ export interface AntigravityExecutorResult {
   model: string;
   sessionId: string | undefined;
   usage: UsageStats | undefined;
+  isolated?: boolean;
+  isolationMethod?: AgySandboxMethod;
+  unisolatedReason?: string;
 }
 
 export function buildArgs(
@@ -198,8 +230,12 @@ function parseStdoutJson(raw: string, detectLegacyTruncation: boolean): StdoutPa
 }
 
 // Sandboxed /quota answered without a turn or quota use on agy 1.2.13 (https://github.com/Lykhoyda/ask-llm/pull/366).
-// Both doctor --live and rate-limit recovery gate on QUOTA_COMMAND_MIN_VERSION (ADR-194).
-export async function probeAntigravityQuota(signal?: AbortSignal, runCommand = executeCommand): Promise<string> {
+// Both doctor --live and rate-limit recovery gate on QUOTA_COMMAND_MIN_VERSION (ADR-194) and share the OS sandbox launcher (ADR-216).
+export async function probeAntigravityQuota(
+  signal?: AbortSignal,
+  runCommand = executeCommand,
+  sandboxLauncher: AgySandboxLauncher = defaultAgySandboxLauncher,
+): Promise<string> {
   const args = [
     CLI.FLAGS.PRINT,
     ANTIGRAVITY.QUOTA_COMMAND,
@@ -209,16 +245,23 @@ export async function probeAntigravityQuota(signal?: AbortSignal, runCommand = e
     CLI.FLAGS.SETTINGS,
     SESSION_SETTINGS_OVERLAY,
   ];
-  const raw = await runCommand(
-    CLI.COMMANDS.AGY,
-    args,
-    undefined,
-    undefined,
-    undefined,
-    ANTIGRAVITY.VERSION_CHECK_TIMEOUT_MS,
-    undefined,
-    signal,
-  );
+  const launch = await sandboxLauncher.prepare(CLI.COMMANDS.AGY, args, { signal });
+  let raw: string;
+  try {
+    raw = await runCommand(
+      launch.command,
+      launch.args,
+      undefined,
+      undefined,
+      undefined,
+      ANTIGRAVITY.VERSION_CHECK_TIMEOUT_MS,
+      undefined,
+      signal,
+      launch.env ? { env: launch.env } : undefined,
+    );
+  } finally {
+    await launch.cleanup();
+  }
   const parsed = parseStdoutJson(raw, true);
   if (parsed.kind !== "answer") throw new Error("agy /quota returned no quota answer");
   if (parsed.incompleteReason === "print_timeout") throw new Error("agy /quota returned truncated output");
@@ -235,9 +278,10 @@ export async function probeAntigravityQuota(signal?: AbortSignal, runCommand = e
 async function describeQuota(
   signal: AbortSignal | undefined,
   runCommand: typeof executeCommand,
+  sandboxLauncher: AgySandboxLauncher,
 ): Promise<string | undefined> {
   try {
-    return await probeAntigravityQuota(signal, runCommand);
+    return await probeAntigravityQuota(signal, runCommand, sandboxLauncher);
   } catch (error) {
     if (signal?.aborted) throw error;
     return undefined;
@@ -379,9 +423,12 @@ function modelUnavailableMessage(model: string, detail: string, source: ModelSou
 export async function executeAntigravityCLI(
   options: AntigravityExecutorOptions,
   runCommand = executeCommand,
+  sandboxLauncher: AgySandboxLauncher = options.sandboxLauncher ?? defaultAgySandboxLauncher,
 ): Promise<AntigravityExecutorResult> {
-  if (process.env[ANTIGRAVITY.ALLOW_UNISOLATED_ENV_VAR] !== "1") {
-    throw new Error(ERROR_MESSAGES.UNISOLATED_REFUSED);
+  // Refuse before spawning agy (including --version) when OS isolation is unavailable and opt-in is unset (ADR-177/216).
+  const sandboxProbe = await sandboxLauncher.probe({ signal: options.signal });
+  if (!sandboxProbe.available && !isUnisolatedOptIn()) {
+    throw new Error(formatSandboxRefusal(sandboxProbe));
   }
 
   const optionModel = options.model?.trim();
@@ -402,9 +449,6 @@ export async function executeAntigravityCLI(
   }
   const hasCallSelection = options.modelFromCall || options.reasoningEffort !== undefined;
 
-  Logger.warn(
-    "Antigravity (agy): ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 permits execution, but read-only isolation is not guaranteed; agy may modify files, run shell commands, and access the network.",
-  );
   const agyVersion = await assertSupportedAgyVersion(options.signal, runCommand);
   const disableSlashCommands = isVersionAtLeast(agyVersion, ANTIGRAVITY.SLASH_COMMANDS_FLAG_MIN_VERSION);
   const sandbox = process.env[ANTIGRAVITY.SANDBOX_ENV_VAR] !== "0";
@@ -431,7 +475,7 @@ export async function executeAntigravityCLI(
 
   const rateLimitedError = async (): Promise<Error> => {
     const quota = isVersionAtLeast(agyVersion, ANTIGRAVITY.QUOTA_COMMAND_MIN_VERSION)
-      ? await describeQuota(options.signal, runCommand)
+      ? await describeQuota(options.signal, runCommand, sandboxLauncher)
       : undefined;
     return new Error(
       quota ? `${ERROR_MESSAGES.RATE_LIMITED} Current agy quota: ${quota}` : ERROR_MESSAGES.RATE_LIMITED,
@@ -453,45 +497,63 @@ export async function executeAntigravityCLI(
       disableSlashCommands,
       sessionId,
     );
+    const launch = await sandboxLauncher.prepare(CLI.COMMANDS.AGY, args, {
+      cwd: options.cwd,
+      includeDirs: options.includeDirs,
+      signal: options.signal,
+    });
     const startedAt = Date.now();
     const stderrChunks: string[] = [];
-    const raw = await runCommand(
-      CLI.COMMANDS.AGY,
-      args,
-      undefined,
-      (chunk) => {
-        stderrChunks.push(chunk);
-      },
-      undefined,
-      timeoutMs,
-      commandLogging,
-      options.signal,
-    ).catch((error: unknown) => {
-      // The shared sanitizer keeps only 3 stderr lines, which can drop agy's AGY_ERROR line (#335).
-      // Timeouts and cancellations keep their own error; AGY_ERROR describes only agy's exit.
-      if (!(error instanceof Error) || options.signal?.aborted || error.message.startsWith("Command timed out")) {
-        throw error;
-      }
-      const stderr = stderrChunks.join("");
-      if (rejectsMissingConversation && sessionId) {
-        const diagnostic = `conversation "${sessionId}" not found`;
-        if (hasDiagnostic(stderr, diagnostic) || hasDiagnostic(error.message, diagnostic)) {
-          throw new MissingConversationError(
-            "agy could not find the requested conversation. Omit sessionId to start a fresh conversation.",
-          );
+    const execOptions =
+      launch.env || options.cwd
+        ? {
+            ...(launch.env ? { env: launch.env } : {}),
+            ...(options.cwd ? { cwd: options.cwd } : {}),
+          }
+        : undefined;
+    let raw: string;
+    try {
+      raw = await runCommand(
+        launch.command,
+        launch.args,
+        undefined,
+        (chunk) => {
+          stderrChunks.push(chunk);
+        },
+        undefined,
+        timeoutMs,
+        commandLogging,
+        options.signal,
+        execOptions,
+      ).catch((error: unknown) => {
+        // The shared sanitizer keeps only 3 stderr lines, which can drop agy's AGY_ERROR line (#335).
+        // Timeouts and cancellations keep their own error; AGY_ERROR describes only agy's exit.
+        if (!(error instanceof Error) || options.signal?.aborted || error.message.startsWith("Command timed out")) {
+          throw error;
         }
-      }
-      const agyError = findAgyErrorLine(stderr);
-      if (agyError) {
-        // Drop the raw line the sanitizer may have kept so only the compacted fields are classified.
-        const rest = error.message
-          .split("\n")
-          .filter((line) => !line.trimStart().startsWith(ANTIGRAVITY.STRUCTURED_ERROR_PREFIX))
-          .join("\n");
-        throw new Error(`${agyError}\n${rest}`);
-      }
-      throw error;
-    });
+        const stderr = stderrChunks.join("");
+        if (rejectsMissingConversation && sessionId) {
+          const diagnostic = `conversation "${sessionId}" not found`;
+          if (hasDiagnostic(stderr, diagnostic) || hasDiagnostic(error.message, diagnostic)) {
+            throw new MissingConversationError(
+              "agy could not find the requested conversation. Omit sessionId to start a fresh conversation.",
+            );
+          }
+        }
+        const agyError = findAgyErrorLine(stderr);
+        if (agyError) {
+          // Drop the raw line the sanitizer may have kept so only the compacted fields are classified.
+          const rest = error.message
+            .split("\n")
+            .filter((line) => !line.trimStart().startsWith(ANTIGRAVITY.STRUCTURED_ERROR_PREFIX))
+            .join("\n");
+          throw new Error(`${agyError}\n${rest}`);
+        }
+        throw error;
+      });
+    } finally {
+      await launch.cleanup();
+    }
     const durationMs = Date.now() - startedAt;
     const reportedModel = model ?? MODELS.AGY_DEFAULT_LABEL;
     const stderr = stderrChunks.join("");
@@ -512,6 +574,16 @@ export async function executeAntigravityCLI(
       );
     }
 
+    const unisolatedNotice =
+      !launch.isolated && !options.outputSchema
+        ? formatUnisolatedNotice(launch.unisolatedReason ?? "OS sandbox unavailable")
+        : undefined;
+    const isolationMeta = {
+      isolated: launch.isolated,
+      ...(launch.method ? { isolationMethod: launch.method } : {}),
+      ...(launch.unisolatedReason ? { unisolatedReason: launch.unisolatedReason } : {}),
+    };
+
     if (parsed.kind === "answer") {
       Logger.debug("antigravity: response from stdout-json");
       // agy 1.5.10 warns and starts fresh when --conversation cannot be found.
@@ -519,12 +591,16 @@ export async function executeAntigravityCLI(
       if (legacyReset) Logger.warn(`antigravity: ${SESSION_RESET_NOTICE}`);
       return {
         response: appendDeniedNotice(
-          appendDeniedNotice(parsed.response, parsed.deniedNotice),
-          resetSession || legacyReset ? SESSION_RESET_NOTICE : undefined,
+          appendDeniedNotice(
+            appendDeniedNotice(parsed.response, parsed.deniedNotice),
+            resetSession || legacyReset ? SESSION_RESET_NOTICE : undefined,
+          ),
+          unisolatedNotice,
         ),
         model: reportedModel,
         sessionId: parsed.sessionId,
         usage: buildUsageStats(parsed.usage, reportedModel, durationMs, fellBack),
+        ...isolationMeta,
       };
     }
     if (parsed.kind === "not-json") {
@@ -532,10 +608,14 @@ export async function executeAntigravityCLI(
       if (plain) {
         Logger.debug("antigravity: response from stdout-plain");
         return {
-          response: appendDeniedNotice(plain, resetSession ? SESSION_RESET_NOTICE : undefined),
+          response: appendDeniedNotice(
+            appendDeniedNotice(plain, resetSession ? SESSION_RESET_NOTICE : undefined),
+            unisolatedNotice,
+          ),
           model: reportedModel,
           sessionId: undefined,
           usage: undefined,
+          ...isolationMeta,
         };
       }
     }

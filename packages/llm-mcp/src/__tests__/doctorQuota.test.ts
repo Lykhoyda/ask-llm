@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { DiagnosticReport } from "@ask-llm/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { runDoctorCli } from "../doctorCli.js";
+import { antigravityIsolationCheck } from "../utils/providerStates.js";
 
 // Pinned literally: the session-only overlay every agy spawn carries (ADR-194).
 const SESSION_SETTINGS_OVERLAY = '{"agentMode":"","permissions":{"deny":["write_file(*)","command(*)"]}}';
@@ -22,6 +23,25 @@ const GOOGLE_SIGNALS = [
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof import("node:child_process")>();
   return { ...actual, spawn: vi.fn(actual.spawn) };
+});
+
+vi.mock("@ask-llm/antigravity-mcp/executor", async (original) => {
+  const actual = await original<typeof import("@ask-llm/antigravity-mcp/executor")>();
+  const passThroughSandbox: import("@ask-llm/antigravity-mcp/executor").AgySandboxLauncher = {
+    probe: actual.probeAgySandbox,
+    prepare: async (command, args) => ({
+      isolated: true,
+      method: "bubblewrap",
+      command,
+      args,
+      cleanup: async () => {},
+    }),
+  };
+  return {
+    ...actual,
+    probeAntigravityQuota: (signal?: AbortSignal, runCommand?: typeof import("@ask-llm/shared").executeCommand) =>
+      actual.probeAntigravityQuota(signal, runCommand, passThroughSandbox),
+  };
 });
 
 vi.mock("../utils/providerSpecs.js", async (original) => {
@@ -359,5 +379,43 @@ describe("doctor Antigravity quota", () => {
     expect(argv("codex").filter((arg) => arg === "exec")).toEqual(["exec"]);
     expect(argv("agy")).toEqual(["--version", "--version", ...QUOTA_ARGS]);
     expect(argv("gemini")).toEqual(["--version", "--version"]);
+  });
+
+  it("reports Antigravity isolation method or missing piece without starting agy (ADR-216)", async () => {
+    await runDoctorCli(["--json"], "/nonexistent/ask-llm.js");
+    const report = JSON.parse(output) as DiagnosticReport;
+    const isolation = report.checks.find(({ name }) => name === "Isolation: Antigravity");
+    expect(isolation).toBeDefined();
+    expect(isolation?.message).toMatch(/OS sandbox (available via bubblewrap|unavailable)/);
+    expect(argv("agy")).toEqual([]);
+
+    expect(
+      antigravityIsolationCheck({
+        available: true,
+        method: "bubblewrap",
+        summary: "bubblewrap (bwrap + xdg-dbus-proxy)",
+      }),
+    ).toEqual({
+      name: "Isolation: Antigravity",
+      status: "pass",
+      message: "OS sandbox available via bubblewrap (bwrap + xdg-dbus-proxy).",
+    });
+
+    expect(
+      antigravityIsolationCheck(
+        {
+          available: false,
+          missing: "xdg-dbus-proxy",
+          message: "xdg-dbus-proxy was not found on PATH.",
+          remediation: "Install xdg-dbus-proxy.",
+        },
+        {},
+      ),
+    ).toMatchObject({
+      name: "Isolation: Antigravity",
+      status: "warn",
+      message: expect.stringContaining("OS sandbox unavailable (xdg-dbus-proxy)"),
+      fix: expect.stringContaining("Install xdg-dbus-proxy."),
+    });
   });
 });

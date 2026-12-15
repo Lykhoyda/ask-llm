@@ -75,7 +75,8 @@ export const PROVIDER_DOCS: Record<ProviderId, ProviderDoc> = {
     defaultEffort: "high",
     status: "experimental",
     tier: "supporting",
-    tagline: "Antigravity CLI with local opt-in. Google does not support third-party headless use on consumer plans.",
+    tagline:
+      "Antigravity CLI (OS-sandboxed on Linux; opt-in required where unavailable). Google does not support third-party headless use on consumer plans.",
     tools: ["ask-antigravity", "get-usage-stats", "ping"],
     docPath: "/providers/antigravity",
   },

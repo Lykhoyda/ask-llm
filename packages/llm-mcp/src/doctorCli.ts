@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DOCTOR_QUOTA_MIN_VERSION, isVersionAtLeast, probeAntigravityQuota } from "@ask-llm/antigravity-mcp/executor";
+import {
+  DOCTOR_QUOTA_MIN_VERSION,
+  isVersionAtLeast,
+  probeAgySandbox,
+  probeAntigravityQuota,
+} from "@ask-llm/antigravity-mcp/executor";
 import {
   type DiagnosticCheck,
   type DiagnosticReport,
@@ -28,7 +33,7 @@ import {
 } from "./toonDoctor.js";
 import { loadProviderModule } from "./utils/providerModules.js";
 import { buildProviderSpecs } from "./utils/providerSpecs.js";
-import { googleRouteCheck, providerDeprecationCheck } from "./utils/providerStates.js";
+import { antigravityIsolationCheck, googleRouteCheck, providerDeprecationCheck } from "./utils/providerStates.js";
 
 const LIVE_PROMPT = "Reply with exactly: OK";
 const LIVE_TIMEOUT_MS = 120_000;
@@ -272,6 +277,10 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
       ? [providerDeprecationCheck(key, name), googleRouteCheck(key, name)].filter((check) => check !== undefined)
       : [],
   );
+  if (installed.has("Antigravity")) {
+    const sandboxProbe = await probeAgySandbox({ env: { ...process.env, PATH: probed.environment.resolvedPath } });
+    routeChecks.push(antigravityIsolationCheck(sandboxProbe));
+  }
   let report = withChecks(probed, routeChecks);
   if (options.live) {
     report = await exerciseProviders(report, specs, loadExecutor, qaProvider === undefined ? undefined : qaModel);

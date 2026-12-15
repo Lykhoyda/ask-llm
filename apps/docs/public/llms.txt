@@ -10,7 +10,7 @@ Install on Linux or macOS with Node.js 24+, then select your host and confirm th
 npm i -g @ask-llm/mcp && ask-llm setup
 ```
 
-Install and sign in to the provider separately. Then ask: “Ask Codex to review my staged changes for bugs and missing error handling.” Choose a reviewer from a different vendor. Calls consume account quota or billing; Grok's metered API is explicit. Local Ollama models are supported. Antigravity refuses by default and opt-in has no read-only guarantee. Ask LLM sends no telemetry. Agreement between models is not proof of correctness.
+Install and sign in to the provider separately. Then ask: “Ask Codex to review my staged changes for bugs and missing error handling.” Choose a reviewer from a different vendor. Calls consume account quota or billing; Grok's metered API is explicit. Local Ollama models are supported. Antigravity runs inside a bubblewrap OS sandbox automatically on Linux; where the OS sandbox cannot start, it refuses unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is set (opt-in has no read-only guarantee). Ask LLM sends no telemetry. Agreement between models is not proof of correctness.
 
 ## Start
 

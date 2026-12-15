@@ -99,6 +99,9 @@ export type ExecutorFn = (options: {
   transcriptPath?: string;
   provider?: ProviderName;
   harness?: "xai-api" | "grok-cli" | "cursor-agent";
+  isolated?: boolean;
+  isolationMethod?: string;
+  unisolatedReason?: string;
 }>;
 
 export { getEligibleProviderKeys } from "./constants.js";

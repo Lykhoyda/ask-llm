@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ANTIGRAVITY, MODELS, SESSION_SETTINGS_OVERLAY } from "../constants.js";
+import { probeAgySandbox } from "../utils/agySandbox.js";
 import { assertSupportedAgyVersion, isVersionAtLeast } from "../utils/agyVersion.js";
 import { buildArgs, executeAntigravityCLI } from "../utils/antigravityExecutor.js";
 
@@ -94,7 +95,8 @@ describe.skipIf(!SMOKE)("Antigravity (agy) CLI integration", () => {
 
   it.skipIf(process.env.ASK_ANTIGRAVITY_ALLOW_UNISOLATED === "1")(
     "refuses without explicit unisolated opt-in before any agy spawn",
-    async () => {
+    async (ctx) => {
+      if ((await probeAgySandbox()).available) ctx.skip();
       await expect(executeAntigravityCLI({ prompt: "Review fixture", readOnly: true })).rejects.toThrow(
         "ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1",
       );
@@ -104,7 +106,8 @@ describe.skipIf(!SMOKE)("Antigravity (agy) CLI integration", () => {
 
   it.skipIf(process.env.ASK_ANTIGRAVITY_ALLOW_UNISOLATED !== "1")(
     "reviews a disposable fixture under explicit unisolated opt-in with best-effort flags",
-    async () => {
+    async (ctx) => {
+      if ((await probeAgySandbox()).available) ctx.skip();
       const beforeHash = hashTree(fixtureDir);
       let result: Awaited<ReturnType<typeof executeAntigravityCLI>>;
       try {

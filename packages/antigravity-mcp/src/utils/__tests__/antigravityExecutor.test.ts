@@ -27,7 +27,24 @@ vi.mock("../agyVersion.js", async (importOriginal) => {
   };
 });
 
+// Keep formatting helpers real; stub the OS sandbox launcher for unit tests.
+vi.mock("../agySandbox.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../agySandbox.js")>();
+  const mockProbe = vi.fn<typeof actual.probeAgySandbox>();
+  const mockPrepare = vi.fn<typeof actual.prepareAgyLaunch>();
+  return {
+    ...actual,
+    probeAgySandbox: mockProbe,
+    prepareAgyLaunch: mockPrepare,
+    defaultAgySandboxLauncher: {
+      probe: mockProbe,
+      prepare: mockPrepare,
+    },
+  };
+});
+
 import { executeCommand, Logger } from "@ask-llm/shared";
+import { probeAgySandbox, prepareAgyLaunch } from "../agySandbox.js";
 import { assertSupportedAgyVersion } from "../agyVersion.js";
 import {
   buildArgs,
@@ -42,6 +59,8 @@ import {
 
 const mockExec = vi.mocked(executeCommand);
 const mockAssertSupportedAgyVersion = vi.mocked(assertSupportedAgyVersion);
+const mockProbeSandbox = vi.mocked(probeAgySandbox);
+const mockPrepareLaunch = vi.mocked(prepareAgyLaunch);
 const QUOTA_ARGS = ["-p", "/quota", "--output-format", "json", "--sandbox", "--settings", SESSION_SETTINGS_OVERLAY];
 // Model spawns only; supported agy (>=1.5.9) also runs the /quota probe on a final rate limit.
 const modelSpawns = () => mockExec.mock.calls.filter(([, args]) => !args.includes("/quota"));
@@ -86,6 +105,18 @@ beforeEach(() => {
   delete process.env[ANTIGRAVITY.MODEL_ENV_VAR];
   delete process.env[ANTIGRAVITY.EFFORT_ENV_VAR];
   mockAssertSupportedAgyVersion.mockResolvedValue(ANTIGRAVITY.MINIMUM_AGY_VERSION);
+  mockProbeSandbox.mockResolvedValue({
+    available: true,
+    method: "bubblewrap",
+    summary: "bubblewrap (bwrap + xdg-dbus-proxy)",
+  });
+  mockPrepareLaunch.mockImplementation(async (command, args) => ({
+    isolated: true,
+    method: "bubblewrap",
+    command,
+    args,
+    cleanup: async () => {},
+  }));
   mockExec.mockResolvedValue("");
 });
 
@@ -337,9 +368,17 @@ describe("session settings overlay (ADR-194)", () => {
     for (const args of calls) expectOverlay(args);
   });
 
-  it("refuses before any spawn without the exact opt-in, overlay or not", async () => {
+  it("refuses before any spawn when sandbox is unavailable and opt-in is unset, overlay or not", async () => {
+    mockProbeSandbox.mockResolvedValue({
+      available: false,
+      missing: "bwrap",
+      message: "bubblewrap (bwrap) was not found on PATH.",
+      remediation: "Install bubblewrap.",
+    });
     vi.stubEnv("ASK_ANTIGRAVITY_ALLOW_UNISOLATED", "");
-    await expect(executeAntigravityCLI({ prompt: "q" })).rejects.toThrow(ERROR_MESSAGES.UNISOLATED_REFUSED);
+    await expect(executeAntigravityCLI({ prompt: "q" })).rejects.toThrow(
+      /OS sandbox unavailable \(bwrap\).*ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1/s,
+    );
     expect(mockAssertSupportedAgyVersion).not.toHaveBeenCalled();
     expect(mockExec).not.toHaveBeenCalled();
   });
@@ -586,7 +625,6 @@ describe("executeAntigravityCLI rate-limit fallback", () => {
       expect((error as Error).message).toBe(
         `${ERROR_MESSAGES.RATE_LIMITED} Current agy quota: Gemini Models Five Hour Limit Remaining: 0% (resets 2026-09-27T20:10:40Z)`,
       );
-      expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining("read-only isolation is not guaranteed"));
       expect(Logger.warn).toHaveBeenCalledWith(
         `Antigravity rate limited on "${MODELS.DEFAULT}". Falling back to "${MODELS.FALLBACK}".`,
       );
@@ -598,6 +636,7 @@ describe("executeAntigravityCLI rate-limit fallback", () => {
         undefined,
         undefined,
         ANTIGRAVITY.VERSION_CHECK_TIMEOUT_MS,
+        undefined,
         undefined,
         undefined,
       ]);
@@ -639,7 +678,6 @@ describe("executeAntigravityCLI rate-limit fallback", () => {
       const error = await executeAntigravityCLI({ prompt: "q" }).catch((err: unknown) => err);
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toBe(ERROR_MESSAGES.RATE_LIMITED);
-      expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining("read-only isolation is not guaranteed"));
       expect(mockExec).toHaveBeenCalledTimes(2);
       expect(mockExec.mock.calls.every(([, args]) => !args.includes("/quota"))).toBe(true);
     },
@@ -1153,6 +1191,22 @@ describe("executeAntigravityCLI finished_reason", () => {
 });
 
 describe("Antigravity isolation guard", () => {
+  beforeEach(() => {
+    mockProbeSandbox.mockResolvedValue({
+      available: false,
+      missing: "bwrap",
+      message: "bubblewrap (bwrap) was not found on PATH.",
+      remediation: "Install bubblewrap.",
+    });
+    mockPrepareLaunch.mockImplementation(async (command, args) => ({
+      isolated: false,
+      unisolatedReason: "bwrap",
+      command,
+      args,
+      cleanup: async () => {},
+    }));
+  });
+
   it.each([undefined, "", "0", "true", " 1 "])("refuses review before any agy spawn with opt-in %s", async (value) => {
     vi.stubEnv("ASK_ANTIGRAVITY_ALLOW_UNISOLATED", value);
     mockExec.mockResolvedValue(jsonStdout("answer"));
@@ -1164,20 +1218,20 @@ describe("Antigravity isolation guard", () => {
   it("refuses read-only machine execution before any agy spawn", async () => {
     vi.stubEnv("ASK_ANTIGRAVITY_ALLOW_UNISOLATED", undefined);
     await expect(executeAntigravityCLI({ prompt: "review", readOnly: true })).rejects.toThrow(
-      "read-only isolation is not guaranteed",
+      /OS sandbox unavailable \(bwrap\)/,
     );
     expect(mockAssertSupportedAgyVersion).not.toHaveBeenCalled();
     expect(mockExec).not.toHaveBeenCalled();
   });
 
   it.each([false, true])(
-    "warns and removes permission bypass under explicit opt-in (readOnly=%s)",
+    "discloses unisolated run and removes permission bypass under explicit opt-in (readOnly=%s)",
     async (readOnly) => {
       mockExec.mockResolvedValue(jsonStdout("answer"));
       await expect(executeAntigravityCLI({ prompt: "review", readOnly })).resolves.toMatchObject({
-        response: "answer",
+        response: expect.stringContaining("Run was unisolated (OS sandbox unavailable: bwrap)"),
+        isolated: false,
       });
-      expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining("read-only isolation is not guaranteed"));
       for (const [, args] of mockExec.mock.calls) expect(args).not.toContain("--dangerously-skip-permissions");
     },
   );
@@ -1373,10 +1427,16 @@ describe("Antigravity conversation resume", () => {
     expect(mockExec.mock.calls.slice(1).map(([, args]) => args.includes("--conversation"))).toEqual([false, false]);
   });
 
-  it("still refuses a resumed call before probing agy without the opt-in", async () => {
+  it("still refuses a resumed call before probing agy when sandbox is unavailable without the opt-in", async () => {
+    mockProbeSandbox.mockResolvedValue({
+      available: false,
+      missing: "bwrap",
+      message: "bubblewrap (bwrap) was not found on PATH.",
+      remediation: "Install bubblewrap.",
+    });
     vi.stubEnv("ASK_ANTIGRAVITY_ALLOW_UNISOLATED", undefined);
     await expect(executeAntigravityCLI({ prompt: "q", sessionId: "conversation-1" })).rejects.toThrow(
-      ERROR_MESSAGES.UNISOLATED_REFUSED,
+      /OS sandbox unavailable \(bwrap\)/,
     );
     expect(mockExec).not.toHaveBeenCalled();
     expect(mockAssertSupportedAgyVersion).not.toHaveBeenCalled();

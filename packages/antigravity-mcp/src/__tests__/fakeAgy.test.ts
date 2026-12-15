@@ -3,7 +3,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ERROR_MESSAGES, MODELS, SESSION_SETTINGS_OVERLAY } from "../constants.js";
-import { executeAntigravityCLI } from "../utils/antigravityExecutor.js";
+import {
+  type AgySandboxLauncher,
+  executeAntigravityCLI as rawExecuteAntigravityCLI,
+} from "../utils/antigravityExecutor.js";
+
+// Protocol-level fake agy writes argv.txt into tmpdir; pass-through sandbox keeps it platform-independent.
+// Real Linux bubblewrap + xdg-dbus-proxy isolation is tested in agySandbox.test.ts.
+const passThroughSandbox: AgySandboxLauncher = {
+  probe: async () => ({ available: true, method: "bubblewrap", summary: "test" }),
+  prepare: async (command, args) => ({
+    isolated: true,
+    method: "bubblewrap",
+    command,
+    args,
+    cleanup: async () => {},
+  }),
+};
+
+const executeAntigravityCLI = (options: Parameters<typeof rawExecuteAntigravityCLI>[0]) =>
+  rawExecuteAntigravityCLI({ ...options, sandboxLauncher: passThroughSandbox });
 
 // Envelopes and stderr live-captured from agy 1.2.12 unless noted; the fake reports the 1.5.9 floor.
 const envelope = (response: string, usage: Record<string, number>) =>

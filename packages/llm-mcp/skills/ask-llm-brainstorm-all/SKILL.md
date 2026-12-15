@@ -28,7 +28,7 @@ The existing detailed workflow below is the Claude Code adapter. Its Agent, MCP,
 
 # Multi-LLM Brainstorm (All Providers)
 
-Request all four external providers (Codex, Grok, Ollama, Antigravity) while Claude Opus performs its own independent research, then synthesize the participants that answered. The coordinator reports Antigravity as skipped unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`.
+Request all four external providers (Codex, Grok, Ollama, Antigravity) while Claude Opus performs its own independent research, then synthesize the participants that answered. On Linux with `bubblewrap` and `xdg-dbus-proxy`, Antigravity runs inside the OS sandbox automatically; where the OS sandbox cannot start, the coordinator reports Antigravity as skipped unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`.
 
 ## Instructions
 
