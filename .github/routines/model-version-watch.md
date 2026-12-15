@@ -15,7 +15,7 @@ never send them a prompt.
 Ownership: this routine owns **default/fallback model version drift** — whether
 the model ids this repo pins are still current, still available, and still what
 each provider ships as its default. The upstream-CLI drift lane in
-`docs/ROUTINES.md` (rolling tracker #139) owns CLI flag/output/auth drift, and
+`docs/ROUTINES.md` (rolling tracker Linear `ASK-7`) owns CLI flag/output/auth drift, and
 its host-harness lane owns skill, plugin, hook and MCP config changes; do not
 duplicate their findings.
 
@@ -29,7 +29,7 @@ is removed; never propose bumping them.
 
 - Read-only investigation. The ONLY mutable surfaces are: comments on the
   rolling tracker issue, maintaining the `State` section in its body, and — only
-  on an actionable finding — one new GitHub issue per finding.
+  on an actionable finding — one new Linear issue in team `ASK` per finding.
 - Never modify code, never open PRs, never edit provider/model defaults.
   Adopting a new model version always goes through the repository's review
   path: a triaged issue → a human-reviewed PR → an ADR in `docs/DECISIONS.md`
@@ -39,17 +39,13 @@ is removed; never propose bumping them.
 
 ## Step 1 — Locate the rolling tracker (continuity rule)
 
-Maintain exactly one rolling tracker issue titled exactly
-`LLM default model versions - weekly tracker`.
+Use the single rolling tracker issue in Linear: `ASK-39`
+(`LLM default model versions - weekly tracker`, team `ASK`). Do not search,
+reopen, or create a GitHub tracker issue (the former GitHub tracker `#272` is
+closed).
 
-1. Search OPEN issues for that exact title. If found, use it.
-2. Otherwise search CLOSED issues for that exact title. If found, reopen it and
-   use it (a closed tracker hides the run log).
-3. Only if neither exists, create it with that exact title and a body
-   containing a `State` section (last-checked baseline per provider).
-
-If the tracker cannot be located or created (API failure), stop: report the
-error in the final message and write nothing else.
+If `ASK-39` cannot be read (API failure), stop: report the error in the final
+message and write nothing else.
 
 ## Step 2 — Read baseline state
 
@@ -133,7 +129,7 @@ UNVERIFIED for this run.
 
 ## Step 6 — Dedup before filing
 
-Search open issues (including tracker #139 and its recent comments) for each
+Search open Linear issues in team `ASK` (including tracker `ASK-7` and its recent comments) for each
 IMPROVEMENT / BREAKING-RISK finding. If a matching open issue or thread exists,
 comment the new delta there — do NOT open a duplicate. Open a NEW issue only
 for an actionable finding with no existing home.
@@ -167,5 +163,4 @@ waits for a maintainer to choose whether to adopt the new model.
   this routine) · the skills and agent files that name the affected model id,
   found with `git grep -n -F '<model id>' -- packages/llm-mcp/skills packages/llm-mcp/agents packages/llm-mcp/pi`
   (write "none" when the search finds nothing).
-- Labels: `kano:needs-triage` + an `effort:s|m|l` estimate (per
-  `docs/KANO-TRIAGE.md`).
+- Labels: Linear team `ASK` labels — `Bug` for a `BREAKING-RISK` finding, `Improvement` for an `IMPROVEMENT` finding (record effort estimate `s|m|l` in the body).
