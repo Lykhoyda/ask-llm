@@ -77,7 +77,7 @@ See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts)
 | [Codex](https://lykhoyda.github.io/ask-llm/providers/codex) | Your authenticated Codex CLI/account |
 | [Claude](https://lykhoyda.github.io/ask-llm/providers/claude) | Your authenticated Claude Code account; consult it from a host other than Claude Code |
 | [Grok](https://lykhoyda.github.io/ask-llm/providers/grok) | Authenticated Grok Build, an exact Cursor model, or the explicit metered xAI API option |
-| [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Unified `ask-llm` with `provider: "antigravity"` and explicit local opt-in. Google does not support third-party headless use on consumer plans. |
+| [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically on Linux with `bubblewrap` + `xdg-dbus-proxy`, or refused where the OS sandbox cannot start unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`). Google does not support third-party headless use on consumer plans. |
 | [Ollama](https://lykhoyda.github.io/ask-llm/providers/ollama) | Local models on your machine |
 | [Gemini](https://lykhoyda.github.io/ask-llm/providers/gemini) | Deprecated and removed in the next major release; use Antigravity for Google models. Until then, an existing, eligible Gemini Code Assist Standard or Enterprise seat |
 
@@ -85,7 +85,7 @@ Cursor Agent can also consult exact models from your Cursor catalog. It is a con
 
 ## Trust and cost
 
-Review runs use read-only provider controls; the assistant you work in remains the editor. Antigravity refuses execution until explicitly enabled and cannot guarantee read-only access after opt-in. Review only material you are allowed to share with the selected provider.
+Review runs use read-only provider controls; the assistant you work in remains the editor. Antigravity runs inside a `bubblewrap` OS sandbox automatically on Linux; where the OS sandbox cannot start, it refuses execution unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opt-in has no read-only guarantee). Review only material you are allowed to share with the selected provider.
 
 Calls consume your existing provider plan's quota or follow that account's billing. Grok's xAI API is a separate, metered option requiring an API key; Ask LLM never enables billing or overage for you. Ollama supports local inference. Ask LLM sends no telemetry; provider and host data policies still apply.
 

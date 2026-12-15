@@ -1,6 +1,6 @@
 ---
 name: antigravity-reviewer
-description: Reviews code changes through Google's Antigravity CLI with explicit local opt-in, confidence-based filtering, and source verification.
+description: Reviews code changes through Google's Antigravity CLI with OS-sandbox isolation on Linux, confidence-based filtering, and source verification.
 model: opus
 color: cyan
 tools:

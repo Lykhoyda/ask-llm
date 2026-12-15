@@ -1,5 +1,5 @@
 ---
-description: Consult Google's Antigravity CLI (agy) through the unified Ask LLM tool with explicit local opt-in. Google does not support consumer-plan use through third-party agents.
+description: Consult Google's Antigravity CLI (agy) through the unified Ask LLM tool (isolated automatically on Linux with bubblewrap). Google does not support consumer-plan use through third-party agents.
 ---
 
 # Antigravity

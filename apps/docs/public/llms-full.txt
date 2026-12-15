@@ -10,7 +10,7 @@ Install on Linux or macOS with Node.js 24+, then select your host and confirm th
 npm i -g @ask-llm/mcp && ask-llm setup
 ```
 
-Install and sign in to the provider separately. Then ask: “Ask Codex to review my staged changes for bugs and missing error handling.” Choose a reviewer from a different vendor. Calls consume account quota or billing; Grok's metered API is explicit. Local Ollama models are supported. Antigravity refuses by default and opt-in has no read-only guarantee. Ask LLM sends no telemetry. Agreement between models is not proof of correctness.
+Install and sign in to the provider separately. Then ask: “Ask Codex to review my staged changes for bugs and missing error handling.” Choose a reviewer from a different vendor. Calls consume account quota or billing; Grok's metered API is explicit. Local Ollama models are supported. Antigravity runs inside a bubblewrap OS sandbox automatically on Linux; where the OS sandbox cannot start, it refuses unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is set (opt-in has no read-only guarantee). Ask LLM sends no telemetry. Agreement between models is not proof of correctness.
 
 ## Start
 
@@ -390,7 +390,7 @@ Sends code changes to OpenAI Codex (GPT-6.2 Sol) for review. Automatic fallback 
 
 #### `antigravity-reviewer`
 
-Sends code changes to Google's Antigravity CLI (`agy`) for review with explicit local opt-in. See the [Ask LLM route, Google's consumer-plan terms, and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity).
+Sends code changes to Google's Antigravity CLI (`agy`) for review (isolated automatically on Linux, or with explicit opt-in where the OS sandbox cannot start). See the [Ask LLM route, Google's consumer-plan terms, and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity).
 
 #### `grok-reviewer`
 
@@ -726,7 +726,7 @@ The coding assistant gathers the diff, selected files and relevant project conte
 
 ## Review boundaries
 
-Codex, Claude, Gemini, Grok and Cursor review routes use read-only controls. Antigravity refuses execution by default; enabling it does not give a read-only guarantee. Local Ollama inference stays on the configured server; use a local endpoint when your material must stay on your machine. A remote `OLLAMA_HOST` sends material to that endpoint.
+Codex, Claude, Gemini, Grok and Cursor review routes use read-only controls. Antigravity runs inside a `bubblewrap` OS sandbox automatically on Linux; where the OS sandbox cannot start, it refuses execution unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opt-in has no read-only guarantee). Local Ollama inference stays on the configured server; use a local endpoint when your material must stay on your machine. A remote `OLLAMA_HOST` sends material to that endpoint.
 
 Ask LLM sends no telemetry. Selected hosted providers receive your prompts and code under their own policies, and the host can retain its conversation. Grok's API route uses `store:false`; that request setting is not a guarantee about every provider retention policy.
 
@@ -797,7 +797,7 @@ Different providers excel at different things. Pick by what you're doing, not by
 | Claude second opinion while working in Codex | **Claude** | Opus 5.5 (`opus`) review through Claude Code CLI, with native session continuation and read-only file access |
 | Grok 4.7 independent critique | **Grok** | Exact model selection, configurable reasoning depth, structured JSON Schema output |
 | Private / air-gapped analysis | **Ollama** | Runs locally, nothing leaves your machine |
-| Antigravity second opinion | **Antigravity** | Unified `ask-llm` with `provider: "antigravity"` and local opt-in. See [Google's consumer-plan terms and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity). |
+| Antigravity second opinion | **Antigravity** | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically on Linux, or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start). See [Google's consumer-plan terms and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity). |
 | Gemini CLI review | **Gemini** | An [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini). Access to the pinned models is unverified. |
 | "What do they all think?" comparison | **Multi-LLM** (`multi-llm` tool or `/ask-llm-compare` skill) | Parallel dispatch, see all responses side-by-side |
 | Code review with verified findings | **`/ask-llm-multi-review` skill** | Antigravity + Codex in parallel, then verifies each finding against source |
