@@ -15,6 +15,16 @@ import {
 } from "../../scripts/lib/stop-gate.mjs";
 import { PLUGIN_ROOT } from "./_helpers.js";
 
+// Non-recursive rmSync raises ERR_FS_EISDIR on directory symlinks on macOS Node 24;
+// unlinkSync removes the link without following it and ignores ENOENT if setup failed first.
+function removeSymlink(target: string): void {
+  try {
+    fs.unlinkSync(target);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
+}
+
 describe("selectReviewEntries", () => {
   it("keeps hashed reviews newest first per file and tolerates blank/garbage lines", () => {
     const log = [
@@ -234,8 +244,11 @@ describe("acks state helpers", () => {
         .map((line) => JSON.parse(line).file);
       expect(files).toEqual([join(real, "a.ts"), join(alias, "missing.ts")]);
     } finally {
-      rmSync(alias, { force: true });
-      rmSync(dir, { recursive: true, force: true });
+      try {
+        removeSymlink(alias);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     }
   });
 });
@@ -583,7 +596,7 @@ describe("codex-pair-stop-gate.mjs — runtime (pending drain + in-flight block)
       expect(out.decision).toBe("block");
       expect(out.reason).toMatch(/H-current/);
     } finally {
-      fs.rmSync(alias, { force: true });
+      removeSymlink(alias);
     }
   });
 
