@@ -1,5 +1,27 @@
 # @ask-llm/mcp
 
+## 1.12.0
+
+### Minor Changes
+
+- [#516](https://github.com/Lykhoyda/ask-llm/pull/516) [`1f32515`](https://github.com/Lykhoyda/ask-llm/commit/1f32515921daf20b13634473a49784e6f01cf959) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Deprecate the Gemini CLI provider in favor of Antigravity (`agy`); it will be removed in the next major release. Calls that name `gemini` keep working, and each answer starts with a deprecation notice. `multi-llm` without a provider list, `/brainstorm-all` and `/compare` leave Gemini out unless you name it, and `ask-llm doctor` warns when the `gemini` CLI is installed. Use `provider: "antigravity"`, `/antigravity-review` or `/carbon-review` for Google models.
+
+- [#518](https://github.com/Lykhoyda/ask-llm/pull/518) [`c5d256f`](https://github.com/Lykhoyda/ask-llm/commit/c5d256ffb213ebbeab536aec5fac9c02bb10e4e9) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Replace `ask-llm setup`'s per-item `[y/N]` prompts with a single built-in host picker, a one-line backup/credentials notice, a quiet one-line-per-host summary with numbered manual steps, and a new `--verbose` flag that restores the full command and backup-path detail. Deprecated Gemini CLI is omitted from the picker and default runs unless `--host gemini` is passed explicitly, and Antigravity's packaged `ask-llm-*` skills are now copied and verified directly by setup.
+
+### Patch Changes
+
+- [#522](https://github.com/Lykhoyda/ask-llm/pull/522) [`ebfa32d`](https://github.com/Lykhoyda/ask-llm/commit/ebfa32d8f602cc0f001f349f6279eab052382c3f) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - `/astra-review` and the `astra-reviewer` agent now pin GPT-6.3 Astra (`gpt-6.3-astra`) instead of GPT-6.2 Astra.
+
+- [#513](https://github.com/Lykhoyda/ask-llm/pull/513) [`df2af0c`](https://github.com/Lykhoyda/ask-llm/commit/df2af0c7ddb7289a27d6bf55c2f1f0a140b2f0da) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Brainstorm now consults GPT-6.3 Astra (`gpt-6.3-astra`) instead of GPT-6.2 Astra.
+
+- [#514](https://github.com/Lykhoyda/ask-llm/pull/514) [`c95ab43`](https://github.com/Lykhoyda/ask-llm/commit/c95ab435263c9700372d47de5f773577ee8ac36b) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - The codex-image skill's sample reply names the current Codex default (`gpt-6.2-sol`) instead of the retired `gpt-6-sol`.
+
+- [#509](https://github.com/Lykhoyda/ask-llm/pull/509) [`62a03b4`](https://github.com/Lykhoyda/ask-llm/commit/62a03b4a710594524386248904b68e0dd87bafbf) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Replace deprecated `gemini-4-argon` with `gemini-4-neon` for general Gemini calls and Gemini code review. When you select Gemini for brainstorming, the workflow requests `gemini-4-carbon`. Keep explicit model overrides for general calls and reviews, and keep the canonical `gemini-3.8-flash` quota fallback.
+
+- [#521](https://github.com/Lykhoyda/ask-llm/pull/521) [`f7cc09a`](https://github.com/Lykhoyda/ask-llm/commit/f7cc09a12f0469288125170935b7d420f378d69b) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Show only portable workflows by default in the skills CLI. The Claude Code plugin still includes the short names and Fable review. The Codex pairing reference no longer links outside the installed skills.
+
+- [#510](https://github.com/Lykhoyda/ask-llm/pull/510) [`3f5eb36`](https://github.com/Lykhoyda/ask-llm/commit/3f5eb369fc0b0642f166405a7c8139e47e730e43) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Recover from missing Antigravity conversations on agy 1.5.20 and later. Ask LLM retries once without the missing ID, keeps the selected model and settings, and reports the reset and new session ID. `noFallback` still makes only one attempt. A conversation ID containing `429` no longer looks like a rate limit.
+
 ## 1.11.1
 
 ### Patch Changes
