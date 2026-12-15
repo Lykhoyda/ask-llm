@@ -20,6 +20,7 @@ describe("isLegacyAstraModel", () => {
   it("matches only the legacy gpt-6-astra slug", () => {
     expect(isLegacyAstraModel("gpt-6-astra")).toBe(true);
     expect(isLegacyAstraModel("gpt-6.2-astra")).toBe(false);
+    expect(isLegacyAstraModel("gpt-6.3-astra")).toBe(false);
     expect(isLegacyAstraModel("gpt-6.2-sol")).toBe(false);
     expect(isLegacyAstraModel("gpt-5.6-terra")).toBe(false);
     expect(isLegacyAstraModel("gpt-6-astra-wm")).toBe(false);
@@ -68,6 +69,7 @@ describe("assertCodexSupportsModel", () => {
   it("skips the legacy version probe for GPT-6.2 and other models", async () => {
     await expect(assertCodexSupportsModel("gpt-6.2-sol")).resolves.toBeUndefined();
     await expect(assertCodexSupportsModel("gpt-6.2-astra")).resolves.toBeUndefined();
+    await expect(assertCodexSupportsModel("gpt-6.3-astra")).resolves.toBeUndefined();
     await expect(assertCodexSupportsModel("gpt-5.6-terra")).resolves.toBeUndefined();
     expect(mockExec).not.toHaveBeenCalled();
   });

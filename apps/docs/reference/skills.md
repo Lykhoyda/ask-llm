@@ -30,7 +30,7 @@ Run the same independent review contract with an isolated coordinator that expli
 
 ### `/astra-review`
 
-Run the same contract pinned to `gpt-6.2-astra` at high reasoning. It reviews the current diff or a plan you name, read-only, and reports only source-verified findings.
+Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews the current diff or a plan you name, read-only, and reports only source-verified findings.
 
 ```text
 /astra-review

@@ -71,7 +71,7 @@ Codex calls are ephemeral when `sessionId` is omitted. Pass `sessionId: ""` on t
 
 | Model | Use Case |
 |-------|----------|
-| `gpt-6.2-astra` | Explicit model option and `/astra-review` pin at `high` effort |
+| `gpt-6.3-astra` | Explicit model option and `/astra-review` pin at `high` effort |
 | `gpt-6.2-sol` | Default for Codex consultations and `codex-pair` (`high` effort for pairing). Also the `/sol-review` and direct Codex brainstorm pin. For Cursor catalog IDs, see [Brainstorm](https://lykhoyda.github.io/ask-llm/workflows/brainstorm). |
 | `gpt-6.1-terra` | Automatic cheaper, faster fallback on quota errors |
 

@@ -399,7 +399,7 @@ describe("sol-review CLI fallback", () => {
 
     const result = await runCliFallback({ prompt: "review", model: ASTRA_MODEL, execute });
 
-    expect(ASTRA_MODEL).toBe("gpt-6.2-astra");
+    expect(ASTRA_MODEL).toBe("gpt-6.3-astra");
     expect(execute).toHaveBeenNthCalledWith(1, { command: "codex", model: ASTRA_MODEL, prompt: "review" });
     expect(execute).toHaveBeenNthCalledWith(2, { command: "codex", model: TERRA_MODEL, prompt: "review" });
     expect(result).toMatchObject({ model: TERRA_MODEL, fellBack: true });
