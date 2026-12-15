@@ -74,9 +74,15 @@ describe.runIf(process.platform === "darwin")("Ctrl+C on CLIs that run agy under
     throw new Error("the stand-in agy never started");
   }
 
-  async function interruptAndObserve(args: string[], stdin: string) {
+  async function interruptAndObserve(args: string[], stdin: string | string[], signal: NodeJS.Signals = "SIGINT") {
     const cli = spawn(process.execPath, args, { cwd: work, env, stdio: ["pipe", "pipe", "pipe"] });
-    cli.stdin.end(stdin);
+    if (typeof stdin === "string") cli.stdin.end(stdin);
+    // readline drops lines that arrive before it asks, so the REPL gets one line per prompt.
+    else
+      for (const line of stdin) {
+        cli.stdin.write(`${line}\n`);
+        await sleep(300);
+      }
     let stdout = "";
     cli.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
@@ -88,10 +94,10 @@ describe.runIf(process.platform === "darwin")("Ctrl+C on CLIs that run agy under
     // "exit" can precede the last stdout data; parse only after the streams close.
     const closed = new Promise<void>((resolve) => cli.on("close", () => resolve()));
     pids = await pidsOnceStarted();
-    cli.kill("SIGINT");
-    // A second Ctrl+C lands inside the cleanup's TERM grace period and must not cut it short.
+    cli.kill(signal);
+    // A second interrupt lands inside the cleanup's TERM grace period and must not cut it short.
     await sleep(300);
-    cli.kill("SIGINT");
+    cli.kill(signal);
     const outcome = await exited;
     await closed;
     return { ...outcome, stdout };
@@ -122,6 +128,19 @@ describe.runIf(process.platform === "darwin")("Ctrl+C on CLIs that run agy under
       const outcome = await interruptAndObserve([mainCli, "machine"], JSON.stringify(request));
       expect(outcome).toMatchObject({ code: 130, agyAlive: false, childAlive: false });
       expect(JSON.parse(outcome.stdout)).toMatchObject({ requestId: "agy-interrupt", status: "failed" });
+    },
+  );
+
+  it(
+    "ask-llm-mcp repl exits 143 on SIGTERM only after agy and its child are gone, even on a second SIGTERM",
+    { timeout: 20_000 },
+    async () => {
+      const outcome = await interruptAndObserve(
+        [mainCli, "repl"],
+        ["/provider antigravity", "Review add.ts"],
+        "SIGTERM",
+      );
+      expect(outcome).toMatchObject({ code: 143, agyAlive: false, childAlive: false });
     },
   );
 });
