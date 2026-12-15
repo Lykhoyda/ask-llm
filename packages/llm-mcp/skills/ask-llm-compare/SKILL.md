@@ -101,7 +101,7 @@ dump_provider antigravity "$antigravity_rc"
 
 Set the Bash tool's `timeout` parameter to **600000ms** (10 minutes, the max). Default 2-minute Bash timeouts will SIGKILL the providers mid-response — this is the same bug class that ADR-050 fixed for the brainstorm-coordinator.
 
-Each leg runs its runner through the plugin's launcher, `scripts/plugin-mcp-server.mjs run <runner>`, which takes it from the plugin's pinned `@ask-llm/mcp` release: the plugin's own build when it has one, otherwise the per-version cache, installed once on first use. A marketplace install has no `dist/` folder, so never call `${CLAUDE_PLUGIN_ROOT}/dist/*.js` directly. The `--` keeps a prompt that starts with dashes intact.
+Each leg runs its runner through the plugin's launcher, `scripts/plugin-mcp-server.mjs run <runner>`, which takes it from the plugin's pinned `@ask-llm/mcp` release: the plugin's own build when it has one, otherwise the per-version cache, installed once on first use. A marketplace install has no `dist/` folder, so never call `${CLAUDE_PLUGIN_ROOT}/dist/*.js` directly. The `--` separates the launcher's own arguments from the prompt.
 
 Unless the user named Gemini, drop the Gemini dispatch, wait and `dump_provider` lines. If the user asked for a subset of providers (e.g., "compare codex and antigravity"), drop the dispatch lines for excluded providers and their corresponding wait and `dump_provider` lines.
 
