@@ -393,33 +393,29 @@ export function buildLinuxBubblewrapArgs(params: {
       bwrapArgs.push("--ro-bind", subPath, subPath);
     }
   }
-  // Mask ~/.Xauthority, any $XAUTHORITY file outside /tmp and /run, and every listening path socket
-  // outside the private /tmp and /run mounts (e.g. ~/.cache/ibus) so a read-only bind cannot connect()
-  // to them or read X11 MIT-MAGIC-COOKIE files. Server-interpreted local-user grants on abstract X11
-  // sockets remain outside this mask because abstract sockets live in the shared network namespace.
+  // Mask ~/.Xauthority, any $XAUTHORITY file, and every listening path socket on their resolved real paths
+  // when they lie outside the private /tmp and /run mounts (e.g. ~/.cache/ibus), never masking the sandbox's
+  // own xdg-dbus-proxy socket. Binding only resolved real paths prevents bwrap from failing when a symlink
+  // points into the hidden /run or /tmp. Server-interpreted local-user grants on abstract X11 sockets remain
+  // outside this mask because abstract sockets live in the shared network namespace.
+  const proxyRealPath = safeRealpath(proxySocketPath) ?? proxySocketPath;
   const maskedTargets = new Set<string>();
-  const maybeMaskFile = (candidate: string | undefined) => {
+  const maybeMaskRealFile = (candidate: string | undefined) => {
     if (!candidate) return;
     const resolved = isAbsolute(candidate) ? candidate : resolve(cwd, candidate);
-    for (const target of [resolved, safeRealpath(resolved)]) {
-      if (
-        target &&
-        !isWithinDir(target, "/tmp") &&
-        !isWithinDir(target, "/run") &&
-        !isWithinDir(target, "/dev") &&
-        !isWithinDir(target, "/proc") &&
-        isRegularFileOrLink(target)
-      ) {
-        maskedTargets.add(target);
-      }
+    const real = safeRealpath(resolved);
+    if (!real || real === proxyRealPath || isInsidePrivateOrVirtualFs(real) || !isRegularFileOrLink(real)) {
+      return;
     }
+    maskedTargets.add(real);
   };
-  maybeMaskFile(join(homeDir, ".Xauthority"));
-  maybeMaskFile(xauthorityPath?.trim());
+  maybeMaskRealFile(join(homeDir, ".Xauthority"));
+  maybeMaskRealFile(xauthorityPath?.trim());
   for (const sock of maskedSockets ?? []) {
-    if (sock.startsWith("/") && !isInsidePrivateOrVirtualFs(sock)) {
-      maskedTargets.add(sock);
-    }
+    if (!sock.startsWith("/")) continue;
+    const real = safeRealpath(sock) ?? sock;
+    if (real === proxyRealPath || isInsidePrivateOrVirtualFs(real)) continue;
+    maskedTargets.add(real);
   }
   for (const target of maskedTargets) {
     bwrapArgs.push("--ro-bind", "/dev/null", target);

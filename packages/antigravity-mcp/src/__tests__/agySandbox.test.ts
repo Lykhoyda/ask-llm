@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -146,7 +155,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       for (const dir of [builtinDir, updaterDir, configDir, antigravityDir]) {
         mkdirSync(dir, { recursive: true });
       }
-      const xauthFile = process.env.XAUTHORITY;
+      const explicitXauthFile = realpathSync(process.execPath);
       const sampleSocket = "/home/user/.cache/ibus/bus";
       const args = buildLinuxBubblewrapArgs({
         command: "agy",
@@ -154,8 +163,8 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         proxySocketPath: "/tmp/proxy/bus",
         homeDir: fakeHome,
         cwd: scratch,
-        xauthorityPath: xauthFile,
-        maskedSockets: [sampleSocket, "/tmp/ignored.sock", "/run/ignored.sock"],
+        xauthorityPath: explicitXauthFile,
+        maskedSockets: [sampleSocket, "/tmp/ignored.sock", "/run/ignored.sock", "/tmp/proxy/bus"],
       });
 
       expect(hasConsecutiveArgs(args, ["--ro-bind", "/", "/"])).toBe(true);
@@ -172,17 +181,38 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       expect(hasConsecutiveArgs(args, ["--ro-bind", updaterDir, updaterDir])).toBe(true);
       expect(hasConsecutiveArgs(args, ["--ro-bind", configDir, configDir])).toBe(true);
       expect(hasConsecutiveArgs(args, ["--ro-bind", antigravityDir, antigravityDir])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", explicitXauthFile])).toBe(true);
       expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", sampleSocket])).toBe(true);
       expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/tmp/ignored.sock"])).toBe(false);
       expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/run/ignored.sock"])).toBe(false);
-      if (xauthFile && existsSync(xauthFile) && !xauthFile.startsWith("/tmp/") && !xauthFile.startsWith("/run/")) {
-        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", xauthFile])).toBe(true);
-      }
+      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/tmp/proxy/bus"])).toBe(false);
       expect(args).toContain("--unshare-pid");
       expect(args).toContain("--unshare-ipc");
       expect(args).toContain("--new-session");
       expect(args).toContain("--die-with-parent");
       expect(args.slice(-4)).toEqual(["--", "agy", "-p", "hello"]);
+    });
+
+    it("adds no bind when XAUTHORITY is a symlink pointing into /run (f11-xauth-symlink)", () => {
+      const symlinkDir = mkdtempSync(join(process.cwd(), ".tmp-xauth-symlink-"));
+      try {
+        const fakeHome = join(scratch, "home-symlink");
+        mkdirSync(fakeHome, { recursive: true });
+        const xauthSymlink = join(symlinkDir, "Xauthority");
+        symlinkSync("/run/user/999999/gdm/Xauthority", xauthSymlink);
+        const args = buildLinuxBubblewrapArgs({
+          command: "agy",
+          args: ["-p", "hello"],
+          proxySocketPath: "/tmp/proxy/bus",
+          homeDir: fakeHome,
+          cwd: scratch,
+          xauthorityPath: xauthSymlink,
+        });
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", xauthSymlink])).toBe(false);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/run/user/999999/gdm/Xauthority"])).toBe(false);
+      } finally {
+        rmSync(symlinkDir, { recursive: true, force: true });
+      }
     });
   });
 
