@@ -29,6 +29,7 @@ export {
   type AgySandboxProfile,
   buildLinuxBubblewrapArgs,
   defaultAgySandboxLauncher,
+  discoverListeningPathSockets,
   formatSandboxRefusal,
   formatUnisolatedNotice,
   isUnisolatedOptIn,

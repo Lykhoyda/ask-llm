@@ -1,5 +1,5 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { getSpawnEnv, Logger, resolveSpawnCommand } from "@ask-llm/shared";
@@ -91,6 +91,39 @@ function isRegularFileOrLink(target: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isInsidePrivateOrVirtualFs(target: string): boolean {
+  const candidates = [target, safeRealpath(target)].filter((p): p is string => Boolean(p));
+  return candidates.some(
+    (p) =>
+      isWithinDir(p, "/tmp") ||
+      isWithinDir(p, "/run") ||
+      isWithinDir(p, "/var/run") ||
+      isWithinDir(p, "/dev") ||
+      isWithinDir(p, "/proc"),
+  );
+}
+
+export function discoverListeningPathSockets(procNetUnixPath = "/proc/net/unix"): string[] {
+  let content: string;
+  try {
+    content = readFileSync(procNetUnixPath, "utf8");
+  } catch {
+    return [];
+  }
+  const sockets = new Set<string>();
+  for (const line of content.split("\n").slice(1)) {
+    const parts = line.trim().split(/\s+/);
+    // /proc/net/unix columns: Num RefCount Protocol Flags Type St Inode Path
+    // State "01" (SS_UNCONNECTED) covers listening SOCK_STREAM/SOCK_SEQPACKET and bound SOCK_DGRAM sockets.
+    if (parts.length < 8 || parts[5] !== "01") continue;
+    const socketPath = parts.slice(7).join(" ");
+    if (!socketPath.startsWith("/")) continue;
+    if (isInsidePrivateOrVirtualFs(socketPath)) continue;
+    if (isRegularFileOrLink(socketPath)) sockets.add(socketPath);
+  }
+  return [...sockets].sort();
 }
 
 function isWithinDir(target: string, parent: string): boolean {
@@ -289,8 +322,9 @@ export function buildLinuxBubblewrapArgs(params: {
   cwd: string;
   includeDirs?: string[];
   xauthorityPath?: string;
+  maskedSockets?: string[];
 }): string[] {
-  const { command, args, proxySocketPath, homeDir, cwd, includeDirs, xauthorityPath } = params;
+  const { command, args, proxySocketPath, homeDir, cwd, includeDirs, xauthorityPath, maskedSockets } = params;
   const bwrapArgs: string[] = [
     "--ro-bind",
     "/",
@@ -359,22 +393,35 @@ export function buildLinuxBubblewrapArgs(params: {
       bwrapArgs.push("--ro-bind", subPath, subPath);
     }
   }
-  // Mask ~/.Xauthority and any $XAUTHORITY file outside /tmp and /run so X11 MIT-MAGIC-COOKIE files
-  // cannot be read from the sandbox. Server-interpreted local-user grants (such as xhost +SI:localuser)
-  // remain outside this mask because abstract X11 sockets stay reachable in the shared network namespace.
-  const xauthTargets = new Set<string>();
-  const maybeMaskXauth = (candidate: string | undefined) => {
+  // Mask ~/.Xauthority, any $XAUTHORITY file outside /tmp and /run, and every listening path socket
+  // outside the private /tmp and /run mounts (e.g. ~/.cache/ibus) so a read-only bind cannot connect()
+  // to them or read X11 MIT-MAGIC-COOKIE files. Server-interpreted local-user grants on abstract X11
+  // sockets remain outside this mask because abstract sockets live in the shared network namespace.
+  const maskedTargets = new Set<string>();
+  const maybeMaskFile = (candidate: string | undefined) => {
     if (!candidate) return;
     const resolved = isAbsolute(candidate) ? candidate : resolve(cwd, candidate);
     for (const target of [resolved, safeRealpath(resolved)]) {
-      if (target && !isWithinDir(target, "/tmp") && !isWithinDir(target, "/run") && isRegularFileOrLink(target)) {
-        xauthTargets.add(target);
+      if (
+        target &&
+        !isWithinDir(target, "/tmp") &&
+        !isWithinDir(target, "/run") &&
+        !isWithinDir(target, "/dev") &&
+        !isWithinDir(target, "/proc") &&
+        isRegularFileOrLink(target)
+      ) {
+        maskedTargets.add(target);
       }
     }
   };
-  maybeMaskXauth(join(homeDir, ".Xauthority"));
-  maybeMaskXauth(xauthorityPath?.trim());
-  for (const target of xauthTargets) {
+  maybeMaskFile(join(homeDir, ".Xauthority"));
+  maybeMaskFile(xauthorityPath?.trim());
+  for (const sock of maskedSockets ?? []) {
+    if (sock.startsWith("/") && !isInsidePrivateOrVirtualFs(sock)) {
+      maskedTargets.add(sock);
+    }
+  }
+  for (const target of maskedTargets) {
     bwrapArgs.push("--ro-bind", "/dev/null", target);
   }
 
@@ -482,6 +529,7 @@ export const linuxBubblewrapProfile: AgySandboxProfile = {
       cwd,
       includeDirs: options.includeDirs,
       xauthorityPath: env.XAUTHORITY,
+      maskedSockets: discoverListeningPathSockets(),
     });
 
     return {

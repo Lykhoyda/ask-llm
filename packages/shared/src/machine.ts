@@ -156,6 +156,15 @@ export const normalizedProviderFailureSchema = z
   })
   .strict();
 
+export const machineIsolationSchema = z
+  .object({
+    isolated: z.boolean(),
+    method: nonBlankStringSchema.optional(),
+    reason: nonBlankStringSchema.optional(),
+  })
+  .strict();
+export type MachineIsolation = z.infer<typeof machineIsolationSchema>;
+
 const resultEnvelopeShape = {
   schemaVersion: z.literal(1),
   requestId: requestIdSchema,
@@ -170,6 +179,7 @@ const resultEnvelopeShape = {
   fallback: fallbackSchema,
   session: sessionLocatorSchema.nullable(),
   quotaSignal: quotaSignalSchema,
+  isolation: machineIsolationSchema.optional(),
 };
 
 const brainstormSuccessResultSchema = z

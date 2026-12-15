@@ -25,8 +25,41 @@ export const SERVER_ENTRIES = Object.freeze({
     codex: "dist/codex-mcp.js",
     "ask-llm": "dist/cli.js",
 });
+// Each CLI runner entry inside the @ask-llm/mcp package (invoked as `run <runner> [args...]`).
+export const RUNNER_ENTRIES = Object.freeze({
+    "antigravity-run": "dist/antigravity-run.js",
+    "grok-run": "dist/grok-run.js",
+    "brainstorm-run": "dist/brainstorm-run.js",
+});
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-export function parseLaunchArgs(argv) {
+function readPluginVersion(pluginRoot) {
+    for (const rel of ["package.json", join(".claude-plugin", "plugin.json")]) {
+        try {
+            const parsed = JSON.parse(readFileSync(join(pluginRoot, rel), "utf8"));
+            if (typeof parsed.version === "string" && EXACT_VERSION.test(parsed.version))
+                return parsed.version;
+        }
+        catch {
+            // Try next manifest path.
+        }
+    }
+    throw new Error(`cannot read exact ${PACKAGE_NAME} version from ${pluginRoot}`);
+}
+export function parseLaunchArgs(argv, pluginRoot) {
+    if (argv[0] === "run") {
+        const runner = argv[1];
+        if (!runner) {
+            throw new Error(`usage: ${LAUNCHER_FILE} run <${Object.keys(RUNNER_ENTRIES).join("|")}> [args...]`);
+        }
+        const entry = Object.hasOwn(RUNNER_ENTRIES, runner) ? RUNNER_ENTRIES[runner] : undefined;
+        if (!entry)
+            throw new Error(`unknown runner "${runner}"`);
+        const root = pluginRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), "..");
+        const version = readPluginVersion(root);
+        const rest = argv.slice(2);
+        const runnerArgs = rest[0] === "--" ? rest.slice(1) : rest;
+        return { server: runner, version, entry, runnerArgs };
+    }
     if (argv.length !== 2)
         throw new Error(`usage: ${LAUNCHER_FILE} <${Object.keys(SERVER_ENTRIES).join("|")}> <version>`);
     const [server, version] = argv;
@@ -131,9 +164,10 @@ export function installRelease(request, cacheRoot, env = process.env) {
     }
 }
 async function main() {
+    const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     let request;
     try {
-        request = parseLaunchArgs(process.argv.slice(2));
+        request = parseLaunchArgs(process.argv.slice(2), pluginRoot);
     }
     catch (error) {
         process.stderr.write(`ask-llm: ${error.message}\n`);
@@ -141,15 +175,16 @@ async function main() {
     }
     const cacheRoot = defaultCacheRoot();
     const resolved = resolveServerEntry(request, {
-        pluginRoot: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
+        pluginRoot,
         cacheRoot,
     });
     if ("error" in resolved) {
-        process.stderr.write(`ask-llm: cannot start the ${request.server} server: ${resolved.error}.\n`);
+        const kind = request.runnerArgs ? "runner" : "server";
+        process.stderr.write(`ask-llm: cannot start the ${request.server} ${kind}: ${resolved.error}.\n`);
         process.exit(1);
     }
-    // The server reads its own arguments; it must see none but its entry.
-    process.argv = [process.execPath, resolved.entry];
+    // Servers read no extra arguments; runners receive only their forwarded arguments.
+    process.argv = [process.execPath, resolved.entry, ...(request.runnerArgs ?? [])];
     await import(__rewriteRelativeImportExtension(pathToFileURL(resolved.entry).href));
 }
 function isMainModule() {

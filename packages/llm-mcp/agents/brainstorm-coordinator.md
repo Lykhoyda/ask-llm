@@ -148,7 +148,7 @@ cat > "$workdir/prompt.md" <<'PROMPT_EOF'
 PROMPT_EOF
 
 runner_flags=() # Set to (--no-fallback) when the caller froze that flag.
-node "${CLAUDE_PLUGIN_ROOT}/dist/brainstorm-run.js" "${runner_flags[@]}" \
+node "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-mcp-server.mjs" run brainstorm-run "${runner_flags[@]}" \
   --participant 'grok@cursor-agent:grok-4.7-high' \
   --participant 'codex@cursor-agent:gpt-6.2-sol-high' \
   < "$workdir/prompt.md" > "$workdir/panel.json" 2> "$workdir/panel.err"
@@ -187,7 +187,7 @@ PROMPT_EOF
 # session-only settings overlay, --sandbox, read-only preamble, and pinned
 # gemini-4-neon at high effort. When the sandbox cannot start, exits non-zero
 # with `antigravity skipped:` unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is set.
-node "${CLAUDE_PLUGIN_ROOT}/dist/antigravity-run.js" --brainstorm < "$workdir/prompt.md" > "$workdir/antigravity.out" 2> "$workdir/antigravity.err" &
+node "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-mcp-server.mjs" run antigravity-run --brainstorm < "$workdir/prompt.md" > "$workdir/antigravity.out" 2> "$workdir/antigravity.err" &
 pid_antigravity=$!
 
 # Only include this line if gemini was requested:
@@ -232,7 +232,7 @@ pid_codex=$!
 # Only include this block if grok was requested. The canonical runner preserves
 # explicit API-vs-CLI harness selection, key redaction, timeout/cancellation,
 # served-model attribution, and the no-fallback contract.
-node "${CLAUDE_PLUGIN_ROOT}/dist/grok-run.js" "$(cat "$workdir/prompt.md")" > "$workdir/grok.out" 2> "$workdir/grok.err" &
+node "${CLAUDE_PLUGIN_ROOT}/scripts/plugin-mcp-server.mjs" run grok-run "$(cat "$workdir/prompt.md")" > "$workdir/grok.out" 2> "$workdir/grok.err" &
 pid_grok=$!
 
 # Only include this line if ollama was requested:

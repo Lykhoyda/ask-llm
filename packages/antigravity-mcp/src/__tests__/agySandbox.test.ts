@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeCommand, Logger } from "@ask-llm/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLinuxBubblewrapArgs,
+  discoverListeningPathSockets,
   executeAntigravityCLI,
   formatSandboxRefusal,
   prepareAgyLaunch,
@@ -145,6 +147,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         mkdirSync(dir, { recursive: true });
       }
       const xauthFile = process.env.XAUTHORITY;
+      const sampleSocket = "/home/user/.cache/ibus/bus";
       const args = buildLinuxBubblewrapArgs({
         command: "agy",
         args: ["-p", "hello"],
@@ -152,6 +155,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         homeDir: fakeHome,
         cwd: scratch,
         xauthorityPath: xauthFile,
+        maskedSockets: [sampleSocket, "/tmp/ignored.sock", "/run/ignored.sock"],
       });
 
       expect(hasConsecutiveArgs(args, ["--ro-bind", "/", "/"])).toBe(true);
@@ -168,6 +172,9 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       expect(hasConsecutiveArgs(args, ["--ro-bind", updaterDir, updaterDir])).toBe(true);
       expect(hasConsecutiveArgs(args, ["--ro-bind", configDir, configDir])).toBe(true);
       expect(hasConsecutiveArgs(args, ["--ro-bind", antigravityDir, antigravityDir])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", sampleSocket])).toBe(true);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/tmp/ignored.sock"])).toBe(false);
+      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/run/ignored.sock"])).toBe(false);
       if (xauthFile && existsSync(xauthFile) && !xauthFile.startsWith("/tmp/") && !xauthFile.startsWith("/run/")) {
         expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", xauthFile])).toBe(true);
       }
@@ -381,6 +388,59 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
           expect(envelope.response).toContain("subtracts instead of adding");
         } finally {
           await launch.cleanup();
+        }
+      },
+    );
+
+    it(
+      "masks listening path sockets outside /tmp and /run so the sandbox cannot connect to them",
+      { timeout: 20_000 },
+      async () => {
+        const probe = await probeAgySandbox();
+        if (!probe.available) return;
+        if (process.cwd().startsWith("/tmp/") || process.cwd().startsWith("/run/")) return;
+
+        const sockDir = mkdtempSync(join(process.cwd(), ".tmp-agy-sock-"));
+        const sockPath = join(sockDir, "listener.sock");
+        const fakeHome = join(scratch, "sock-home");
+        mkdirSync(fakeHome, { recursive: true });
+        const server = createServer();
+        await new Promise<void>((resolveListen, rejectListen) => {
+          server.once("error", rejectListen);
+          server.listen(sockPath, () => resolveListen());
+        });
+        try {
+          expect(discoverListeningPathSockets()).toContain(sockPath);
+          const probeCode = `
+          const net = require("node:net");
+          const s = net.createConnection(${JSON.stringify(sockPath)});
+          s.on("connect", () => { console.log("CONNECTED"); s.end(); });
+          s.on("error", (err) => { console.log(err.code || err.message); });
+        `;
+          const launch = await prepareAgyLaunch(process.execPath, ["-e", probeCode], {
+            cwd: scratch,
+            env: { ...process.env, HOME: fakeHome },
+          });
+          try {
+            const out = await executeCommand(
+              launch.command,
+              launch.args,
+              undefined,
+              undefined,
+              undefined,
+              10_000,
+              undefined,
+              undefined,
+              { env: launch.env },
+            );
+            expect(out.trim()).not.toBe("CONNECTED");
+            expect(out.trim()).toMatch(/EACCES|ECONNREFUSED|ENOTSOCK/);
+          } finally {
+            await launch.cleanup();
+          }
+        } finally {
+          await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+          rmSync(sockDir, { recursive: true, force: true });
         }
       },
     );

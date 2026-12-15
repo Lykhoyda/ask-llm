@@ -159,4 +159,52 @@ describe.each(shells)("brainstorm antigravity participant under %s", (shell) => 
     expect(result.err).toContain("1.5.9");
     expect(result.out).toBe("");
   });
+
+  it("runs from a marketplace-style plugin root without dist/ via the cached package launcher", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf-8")) as { version: string };
+    const pluginDir = fs.mkdtempSync(path.join(tmp, "marketplace-plugin-"));
+    const cacheRoot = fs.mkdtempSync(path.join(tmp, "server-cache-"));
+    fs.mkdirSync(path.join(pluginDir, "scripts"), { recursive: true });
+    fs.copyFileSync(
+      path.join(PLUGIN_ROOT, "scripts", "plugin-mcp-server.mjs"),
+      path.join(pluginDir, "scripts", "plugin-mcp-server.mjs"),
+    );
+    fs.copyFileSync(path.join(PLUGIN_ROOT, "package.json"), path.join(pluginDir, "package.json"));
+    const cachedPkgParent = path.join(cacheRoot, `mcp@${pkg.version}`, "node_modules", "@ask-llm");
+    fs.mkdirSync(cachedPkgParent, { recursive: true });
+    fs.symlinkSync(PLUGIN_ROOT, path.join(cachedPkgParent, "mcp"));
+
+    const workdir = fs.mkdtempSync(path.join(tmp, "work-marketplace-"));
+    const argvFile = path.join(workdir, "agy-argv");
+    const env: NodeJS.ProcessEnv = {
+      HOME: tmp,
+      ZDOTDIR: tmp,
+      BASH_ENV: path.join(tmp, ".bashenv"),
+      PATH: `${bin}:${path.dirname(process.execPath)}:${SYSTEM_PATH}`,
+      ASK_LLM_PATH: bin,
+      ASK_LLM_SERVER_CACHE: cacheRoot,
+      CLAUDE_PLUGIN_ROOT: pluginDir,
+      ASK_ANTIGRAVITY_ALLOW_UNISOLATED: "1",
+      AGY_ARGV_FILE: argvFile,
+      AGY_TEST_VERSION: "agy version 1.5.9",
+      AGY_TEST_VERSION_EXIT: "0",
+    };
+    const script = [
+      "set +e",
+      "workdir=$PWD",
+      `printf 'review this\\n' > "$workdir/prompt.md"`,
+      antigravitySnippet(),
+      'wait "$pid_antigravity" 2>/dev/null; echo "rc=$?"',
+    ].join("\n");
+    const stdout = execFileSync(shell, [...shellFlags(shell), script], {
+      cwd: workdir,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      encoding: "utf-8",
+      timeout: 20_000,
+    });
+    expect(Number(/rc=(\d+)/.exec(stdout)?.[1])).toBe(0);
+    expect(fs.existsSync(path.join(pluginDir, "dist"))).toBe(false);
+    expect(fs.readFileSync(path.join(workdir, "antigravity.out"), "utf-8")).toContain("fake agy answer");
+  });
 });

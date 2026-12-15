@@ -260,6 +260,17 @@ function durationMs(value: number): number {
   return Math.max(0, Math.round(value));
 }
 
+function isolationFor(result: ExecutorResult | undefined) {
+  if (typeof result?.isolated !== "boolean") return undefined;
+  const method = nonEmptyString(result.isolationMethod) ?? undefined;
+  const reason = nonEmptyString(result.unisolatedReason) ?? undefined;
+  return {
+    isolated: result.isolated,
+    ...(method ? { method } : {}),
+    ...(reason ? { reason } : {}),
+  };
+}
+
 function resultEnvelope(
   request: MachineRequest,
   result: ExecutorResult | undefined,
@@ -267,6 +278,7 @@ function resultEnvelope(
   rawResponseSha256: string | null,
   effectiveRequestedModel: string,
 ) {
+  const isolation = isolationFor(result);
   return {
     schemaVersion: 1 as const,
     requestId: request.requestId,
@@ -278,6 +290,7 @@ function resultEnvelope(
     fallback: fallbackFor(request, result, effectiveRequestedModel),
     session: sessionFor(request, result),
     quotaSignal: { kind: "runtime_proxy_required" as const },
+    ...(isolation ? { isolation } : {}),
   };
 }
 

@@ -117,7 +117,11 @@ describe("Antigravity tool and machine isolation", { timeout: 5_000 }, () => {
     const toolResult = await askAntigravityTool.execute({ prompt: "Review fixture" });
     expect(toolResult.structuredContent).toMatchObject({ response: JSON.stringify(payload) });
     expect(toolResult.text).not.toContain("unisolated");
-    expect(await runMachine()).toMatchObject({ status: "success", payload });
+    expect(await runMachine()).toMatchObject({
+      status: "success",
+      payload,
+      isolation: { isolated: true, method: "bubblewrap" },
+    });
     expect(Logger.warn).not.toHaveBeenCalled();
   });
 
@@ -175,7 +179,11 @@ describe("Antigravity tool and machine isolation", { timeout: 5_000 }, () => {
           response: expect.stringContaining("Run was unisolated (OS sandbox unavailable: bwrap)"),
         });
       } else {
-        expect(await runMachine()).toMatchObject({ status: "success", payload });
+        expect(await runMachine()).toMatchObject({
+          status: "success",
+          payload,
+          isolation: { isolated: false, reason: "bwrap" },
+        });
       }
       const argv = mockExec.mock.calls.flatMap(([, args]) => args);
       expect(argv).toContain("--version");
