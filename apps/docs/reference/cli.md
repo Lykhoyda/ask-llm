@@ -88,15 +88,16 @@ A valid dispatch returns a typed success or provider-failure envelope:
     "actualModel": "<redacted model>"
   },
   "session": { "sessionId": "<redacted session>", "transcriptPath": null },
+  "isolation": { "isolated": true, "method": "bubblewrap" },
   "payload": { "summary": "<redacted>", "findings": [] },
   "quotaSignal": { "kind": "runtime_proxy_required" },
   "failure": null
 }
 ```
 
-The complete envelope also records model, fallback, duration, token, response-hash, and session provenance. Provider-level failures use the same strict result contract and still exit successfully so controllers can parse and classify them.
+The complete envelope also records model, fallback, duration, token, response-hash, session provenance, and (when reported by the provider, such as Antigravity) an optional `isolation` object (`{ isolated, method?, reason? }`). Provider-level failures use the same strict result contract and still exit successfully so controllers can parse and classify them.
 
-All machine dispatches request `readOnly: true` and pass read-only options to the provider adapter. The interface supports Codex, Claude, and Antigravity; it does not provide a write path. Antigravity refuses execution by default because its read-only options do not guarantee isolation; see the [provider guide](/providers/antigravity). Subscription usage percentages remain unknown unless the provider exposes them, and the dispatcher never infers a percentage from token counts.
+All machine dispatches request `readOnly: true` and pass read-only options to the provider adapter. The interface supports Codex, Claude, and Antigravity; it does not provide a write path. On Linux, Antigravity runs automatically inside the `bubblewrap` OS sandbox without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`; where the OS sandbox cannot start, it refuses unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (and discloses `{ isolated: false, reason }` in the result envelope); see the [provider guide](/providers/antigravity). Subscription usage percentages remain unknown unless the provider exposes them, and the dispatcher never infers a percentage from token counts.
 
 | Exit code | Meaning | Stdout |
 |-----------|---------|--------|

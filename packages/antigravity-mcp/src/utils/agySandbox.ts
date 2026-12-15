@@ -85,9 +85,17 @@ function pathExists(target: string): boolean {
   }
 }
 
-function isRegularFileOrLink(target: string): boolean {
+function isRegularFile(target: string): boolean {
   try {
-    return !lstatSync(target).isDirectory();
+    return lstatSync(target).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isUnixSocket(target: string): boolean {
+  try {
+    return lstatSync(target).isSocket();
   } catch {
     return false;
   }
@@ -120,8 +128,9 @@ export function discoverListeningPathSockets(procNetUnixPath = "/proc/net/unix")
     if (parts.length < 8 || parts[5] !== "01") continue;
     const socketPath = parts.slice(7).join(" ");
     if (!socketPath.startsWith("/")) continue;
-    if (isInsidePrivateOrVirtualFs(socketPath)) continue;
-    if (isRegularFileOrLink(socketPath)) sockets.add(socketPath);
+    const real = safeRealpath(socketPath);
+    if (!real || isInsidePrivateOrVirtualFs(real) || !isUnixSocket(real)) continue;
+    sockets.add(real);
   }
   return [...sockets].sort();
 }
@@ -404,7 +413,7 @@ export function buildLinuxBubblewrapArgs(params: {
     if (!candidate) return;
     const resolved = isAbsolute(candidate) ? candidate : resolve(cwd, candidate);
     const real = safeRealpath(resolved);
-    if (!real || real === proxyRealPath || isInsidePrivateOrVirtualFs(real) || !isRegularFileOrLink(real)) {
+    if (!real || real === proxyRealPath || isInsidePrivateOrVirtualFs(real) || !isRegularFile(real)) {
       return;
     }
     maskedTargets.add(real);
@@ -413,8 +422,8 @@ export function buildLinuxBubblewrapArgs(params: {
   maybeMaskRealFile(xauthorityPath?.trim());
   for (const sock of maskedSockets ?? []) {
     if (!sock.startsWith("/")) continue;
-    const real = safeRealpath(sock) ?? sock;
-    if (real === proxyRealPath || isInsidePrivateOrVirtualFs(real)) continue;
+    const real = safeRealpath(sock);
+    if (!real || real === proxyRealPath || isInsidePrivateOrVirtualFs(real) || !isUnixSocket(real)) continue;
     maskedTargets.add(real);
   }
   for (const target of maskedTargets) {

@@ -145,7 +145,7 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       return false;
     }
 
-    it("keeps root read-only, private /tmp and /run with resolver, filtered bus, XAUTHORITY mask, and protected state subfolders", () => {
+    it("keeps root read-only, private /tmp and /run with resolver, filtered bus, XAUTHORITY mask, and protected state subfolders", async () => {
       const fakeHome = join(scratch, "home");
       const stateDir = join(fakeHome, ".gemini", "antigravity-cli");
       const builtinDir = join(stateDir, "builtin");
@@ -156,41 +156,81 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
         mkdirSync(dir, { recursive: true });
       }
       const explicitXauthFile = realpathSync(process.execPath);
-      const sampleSocket = "/home/user/.cache/ibus/bus";
-      const args = buildLinuxBubblewrapArgs({
-        command: "agy",
-        args: ["-p", "hello"],
-        proxySocketPath: "/tmp/proxy/bus",
-        homeDir: fakeHome,
-        cwd: scratch,
-        xauthorityPath: explicitXauthFile,
-        maskedSockets: [sampleSocket, "/tmp/ignored.sock", "/run/ignored.sock", "/tmp/proxy/bus"],
+      const fixtureDir = mkdtempSync(join(process.cwd(), ".tmp-agy-profile-"));
+      const realSockPath = join(fixtureDir, "ibus.sock");
+      const regularFile = join(fixtureDir, "not-a-socket.txt");
+      writeFileSync(regularFile, "plain file\n");
+      const symlinkToRun = join(fixtureDir, "run-link.sock");
+      symlinkSync("/run/user/999999/missing.sock", symlinkToRun);
+      const server = createServer();
+      await new Promise<void>((resolveListen, rejectListen) => {
+        server.once("error", rejectListen);
+        server.listen(realSockPath, () => resolveListen());
       });
+      try {
+        const resolvedSock = realpathSync(realSockPath);
+        const args = buildLinuxBubblewrapArgs({
+          command: "agy",
+          args: ["-p", "hello"],
+          proxySocketPath: "/tmp/proxy/bus",
+          homeDir: fakeHome,
+          cwd: scratch,
+          xauthorityPath: explicitXauthFile,
+          maskedSockets: [
+            realSockPath,
+            regularFile,
+            symlinkToRun,
+            "/tmp/ignored.sock",
+            "/run/ignored.sock",
+            "/tmp/proxy/bus",
+          ],
+        });
 
-      expect(hasConsecutiveArgs(args, ["--ro-bind", "/", "/"])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--bind", "/", "/"])).toBe(false);
-      expect(hasConsecutiveArgs(args, ["--tmpfs", "/tmp"])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--tmpfs", "/run"])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve"])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--bind", "/tmp/proxy/bus", "/run/ask-llm-dbus/bus"])).toBe(true);
-      expect(
-        hasConsecutiveArgs(args, ["--setenv", "DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/ask-llm-dbus/bus"]),
-      ).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--bind", stateDir, stateDir])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", builtinDir, builtinDir])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", updaterDir, updaterDir])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", configDir, configDir])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", antigravityDir, antigravityDir])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", explicitXauthFile])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", sampleSocket])).toBe(true);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/tmp/ignored.sock"])).toBe(false);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/run/ignored.sock"])).toBe(false);
-      expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/tmp/proxy/bus"])).toBe(false);
-      expect(args).toContain("--unshare-pid");
-      expect(args).toContain("--unshare-ipc");
-      expect(args).toContain("--new-session");
-      expect(args).toContain("--die-with-parent");
-      expect(args.slice(-4)).toEqual(["--", "agy", "-p", "hello"]);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/", "/"])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--bind", "/", "/"])).toBe(false);
+        expect(hasConsecutiveArgs(args, ["--tmpfs", "/tmp"])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--tmpfs", "/run"])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve"])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--bind", "/tmp/proxy/bus", "/run/ask-llm-dbus/bus"])).toBe(true);
+        expect(
+          hasConsecutiveArgs(args, ["--setenv", "DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/ask-llm-dbus/bus"]),
+        ).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--bind", stateDir, stateDir])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", builtinDir, builtinDir])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", updaterDir, updaterDir])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", configDir, configDir])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", antigravityDir, antigravityDir])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", explicitXauthFile])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", resolvedSock])).toBe(true);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", regularFile])).toBe(false);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", symlinkToRun])).toBe(false);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/tmp/ignored.sock"])).toBe(false);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/run/ignored.sock"])).toBe(false);
+        expect(hasConsecutiveArgs(args, ["--ro-bind", "/dev/null", "/tmp/proxy/bus"])).toBe(false);
+        expect(args).toContain("--unshare-pid");
+        expect(args).toContain("--unshare-ipc");
+        expect(args).toContain("--new-session");
+        expect(args).toContain("--die-with-parent");
+        expect(args.slice(-4)).toEqual(["--", "agy", "-p", "hello"]);
+
+        // discoverListeningPathSockets must resolve real paths and reject regular files or /run symlinks.
+        const fakeProcNetUnix = join(scratch, "proc-net-unix");
+        writeFileSync(
+          fakeProcNetUnix,
+          [
+            "Num       RefCount Protocol Flags    Type St Inode Path",
+            `0000000000000001: 00000002 00000000 00010000 0001 01 10001 ${realSockPath}`,
+            `0000000000000002: 00000002 00000000 00010000 0001 01 10002 ${regularFile}`,
+            `0000000000000003: 00000002 00000000 00010000 0001 01 10003 ${symlinkToRun}`,
+            "0000000000000004: 00000002 00000000 00010000 0001 01 10004 @/tmp/.X11-unix/X0",
+          ].join("\n"),
+        );
+        const discovered = discoverListeningPathSockets(fakeProcNetUnix);
+        expect(discovered).toEqual([resolvedSock]);
+      } finally {
+        await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+        rmSync(fixtureDir, { recursive: true, force: true });
+      }
     });
 
     it("adds no bind when XAUTHORITY is a symlink pointing into /run (f11-xauth-symlink)", () => {
