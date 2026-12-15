@@ -76,13 +76,6 @@ describe.runIf(process.platform === "darwin")("Ctrl+C on CLIs that run agy under
 
   async function interruptAndObserve(args: string[], stdin: string | string[], signal: NodeJS.Signals = "SIGINT") {
     const cli = spawn(process.execPath, args, { cwd: work, env, stdio: ["pipe", "pipe", "pipe"] });
-    if (typeof stdin === "string") cli.stdin.end(stdin);
-    // readline drops lines that arrive before it asks, so the REPL gets one line per prompt.
-    else
-      for (const line of stdin) {
-        cli.stdin.write(`${line}\n`);
-        await sleep(300);
-      }
     let stdout = "";
     cli.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
@@ -93,6 +86,13 @@ describe.runIf(process.platform === "darwin")("Ctrl+C on CLIs that run agy under
     });
     // "exit" can precede the last stdout data; parse only after the streams close.
     const closed = new Promise<void>((resolve) => cli.on("close", () => resolve()));
+    if (typeof stdin === "string") cli.stdin.end(stdin);
+    // readline drops a line that arrives before it asks, so the REPL gets each line only after its prompt.
+    else
+      for (const [index, line] of stdin.entries()) {
+        for (let i = 0; i < 500 && stdout.split("> ").length <= index + 1; i++) await sleep(20);
+        cli.stdin.write(`${line}\n`);
+      }
     pids = await pidsOnceStarted();
     cli.kill(signal);
     // A second interrupt lands inside the cleanup's TERM grace period and must not cut it short.
