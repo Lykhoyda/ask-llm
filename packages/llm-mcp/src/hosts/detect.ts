@@ -421,6 +421,7 @@ async function findBinary(spec: HostSpec): Promise<string | undefined> {
 interface HostDetectionOptions {
   skipVersionFor?: HostId[];
   skipRegistrationFor?: HostId[];
+  platform?: NodeJS.Platform;
 }
 
 async function detectHost(
@@ -460,5 +461,7 @@ export async function detectHosts(
   options: HostDetectionOptions = {},
 ): Promise<DetectedHost[]> {
   const spawnEnv = { ...env, PATH: getSpawnEnv().PATH };
-  return Promise.all(hostSpecs(env).map((spec) => detectHost(spec, { ...spawnEnv, ...spec.env }, options)));
+  return Promise.all(
+    hostSpecs(env, options.platform).map((spec) => detectHost(spec, { ...spawnEnv, ...spec.env }, options)),
+  );
 }

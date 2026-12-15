@@ -90,6 +90,14 @@ export function hostSpecs(env: NodeJS.ProcessEnv = process.env, platform = proce
   const opencodeConfig = join(opencodeHome, "opencode.json");
   // skills@1.7.0 installs every "universal" agent (Codex, Cursor, Gemini CLI, OpenCode) into this one folder.
   const sharedSkills = join(home, ".agents", "skills");
+  // Allow overriding macOS /Applications so hermetic tests and custom installs do not probe the host's real apps.
+  const systemAppsDir =
+    env.ASK_LLM_APPLICATIONS_DIR === undefined ? "/Applications" : env.ASK_LLM_APPLICATIONS_DIR.trim();
+  const appDirs =
+    platform === "darwin"
+      ? [...(systemAppsDir ? [systemAppsDir] : []), ...(home ? [join(home, "Applications")] : [])]
+      : [];
+  const macApps = (bundle: string) => appDirs.map((dir) => join(dir, bundle));
   const serverKey = ["mcpServers", SERVER_NAME];
 
   return [
@@ -186,7 +194,7 @@ export function hostSpecs(env: NodeJS.ProcessEnv = process.env, platform = proce
       id: "cursor",
       name: "Cursor",
       binaries: ["agent", "cursor-agent"],
-      apps: platform === "darwin" ? ["/Applications/Cursor.app", join(home, "Applications", "Cursor.app")] : [],
+      apps: macApps("Cursor.app"),
       configHome: join(home, ".cursor"),
       configFile: cursorConfig,
       registration: { kind: "json", file: cursorConfig, edit: cursor },
@@ -199,7 +207,7 @@ export function hostSpecs(env: NodeJS.ProcessEnv = process.env, platform = proce
       id: "claude-desktop",
       name: "Claude Desktop",
       binaries: ["claude-desktop"],
-      apps: platform === "darwin" ? ["/Applications/Claude.app", join(home, "Applications", "Claude.app")] : [],
+      apps: macApps("Claude.app"),
       configHome: desktopHome,
       configFile: desktopConfig,
       registration: { kind: "json", file: desktopConfig, edit: claudeDesktop },

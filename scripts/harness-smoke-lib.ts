@@ -530,8 +530,10 @@ async function treeFingerprint(root: string): Promise<string> {
 async function runSetupPreview(scenario: Scenario, root: string, tempRoot: string): Promise<ScenarioResult> {
   const home = join(tempRoot, "setup-home");
   const bin = join(tempRoot, "setup-bin");
+  const apps = join(tempRoot, "setup-apps");
   await mkdir(home, { recursive: true });
   await mkdir(bin, { recursive: true });
+  await mkdir(apps, { recursive: true });
   await writeFile(
     join(bin, "claude"),
     '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.284 (Claude Code)"; exit 0; fi\nexit 9\n',
@@ -541,7 +543,11 @@ async function runSetupPreview(scenario: Scenario, root: string, tempRoot: strin
   const run = await runCommand(
     process.execPath,
     [join(root, "packages/llm-mcp/dist/ask-llm.js"), "setup", "--dry-run", "--json"],
-    { cwd: home, env: { HOME: home, PATH: bin, ASK_LLM_PATH: bin }, timeoutMs: 30_000 },
+    {
+      cwd: home,
+      env: { HOME: home, PATH: bin, ASK_LLM_PATH: bin, ASK_LLM_APPLICATIONS_DIR: apps },
+      timeoutMs: 30_000,
+    },
   );
   const mutated = before !== (await treeFingerprint(home));
   const server = await realpath(join(root, "packages/llm-mcp/dist/cli.js"));
