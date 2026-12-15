@@ -113,7 +113,7 @@ Give the reviewer the change's purpose and constraints. Ask your assistant to in
 
 The portable `ask-llm-review` workflow gathers staged and unstaged changes, reads project conventions, consults Codex and filters findings by confidence. Claude Code retains `/codex-review`; Pi uses `/skill:ask-llm-review`. Other hosts expose portable names through their skills menu. See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts).
 
-For independent parallel review, use `ask-llm-multi-review`. The assistant validates candidate findings against source and separates supported findings, false positives and claims requiring runtime evidence. Antigravity is skipped unless its execution gate is explicitly enabled; that opt-in has no read-only guarantee. Partial results disclose failed providers.
+For independent parallel review, use `ask-llm-multi-review`. The assistant validates candidate findings against source and separates supported findings, false positives and claims requiring runtime evidence. Antigravity runs inside the OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the sandbox cannot start it is skipped unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set, and that opt-in has no read-only guarantee. Partial results disclose failed providers.
 
 ## Keep the review useful
 
@@ -533,7 +533,7 @@ Native tools (Pi has no MCP client, so the extension registers them with the MCP
 | `multi-llm` | the MCP `multi-llm` schema and report; omitted `providers` means every detected provider |
 | `ask-cursor-agent` | the MCP schema: model-neutral Cursor harness with separate provider + exact account model ID, safe relative `includeDirs`, and optional returned/resumed Cursor `sessionId`; the exact ID is echoed as `model`, Cursor's label stays separate as `reportedModel`, and read-only ask mode never falls back |
 
-For `provider: "antigravity"`, use `reasoningEffort` with a compatible base model and `noFallback: true` for a single attempt. See [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity#tools) for supported tiers and the required execution opt-in.
+For `provider: "antigravity"`, use `reasoningEffort` with a compatible base model and `noFallback: true` for a single attempt. See [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity#tools) for supported tiers and for OS sandbox isolation, which runs automatically and needs the unisolated opt-in only where the sandbox cannot start.
 
 Deprecated aliases, kept for existing skills and prompts:
 

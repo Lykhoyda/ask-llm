@@ -16,7 +16,7 @@ Give the reviewer the change's purpose and constraints. Ask your assistant to in
 
 The portable `ask-llm-review` workflow gathers staged and unstaged changes, reads project conventions, consults Codex and filters findings by confidence. Claude Code retains `/codex-review`; Pi uses `/skill:ask-llm-review`. Other hosts expose portable names through their skills menu. See [host compatibility](/compatibility/hosts).
 
-For independent parallel review, use `ask-llm-multi-review`. The assistant validates candidate findings against source and separates supported findings, false positives and claims requiring runtime evidence. Antigravity is skipped unless its execution gate is explicitly enabled; that opt-in has no read-only guarantee. Partial results disclose failed providers.
+For independent parallel review, use `ask-llm-multi-review`. The assistant validates candidate findings against source and separates supported findings, false positives and claims requiring runtime evidence. Antigravity runs inside the OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the sandbox cannot start it is skipped unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set, and that opt-in has no read-only guarantee. Partial results disclose failed providers.
 
 ## Keep the review useful
 
