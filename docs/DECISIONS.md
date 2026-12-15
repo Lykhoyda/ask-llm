@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-218: Expose the portable workflows to the skills CLI from the repository root
+
+**Status:** Accepted (2026-12-15). Complements ADR-183.
+
+**Context:** `npx skills add Lykhoyda/ask-llm` found the packaged skills by recursive fallback. With `skills@1.11.0`, putting one existing workflow in a standard `skills/` folder reduced discovery from 40 entries to that one workflow.
+
+**Decision:** Declare `./packages/llm-mcp/skills` in the root [`skills.sh.json`](../skills.sh.json) using the [CLI’s custom discovery paths](https://github.com/vercel-labs/skills/blob/main/docs/creating-skills.md#custom-discovery-paths). Keep one copy of each workflow. Mark short-name pointers and the Claude-only Fable reviewer with `metadata.internal: "true"` so default discovery matches `portableSkills()` without changing plugin manifests or setup’s pinned CLI.
+
+**Consequences:** Direct installs follow the repository rather than the installed npm version. Install the portable set together because some workflows share instructions across folders. The skills CLI does not provide MCP registration, plugin agents, hooks or provider access. The plugin retains its aliases; `INSTALL_INTERNAL_SKILLS=1` also exposes them and Fable to the skills CLI.
+
 ## ADR-217: Replace per-item setup prompts with a grouped host picker and quiet summary
 
 **Status:** Accepted (2026-12-14). Updates ADR-183 (Antigravity skill installation) and ADR-215 (Gemini CLI setup default).

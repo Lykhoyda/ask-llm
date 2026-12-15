@@ -1,17 +1,14 @@
 <template>
   <div class="setup-tabs-container">
     <div class="setup-tabs">
-      <div class="tab-panel panel-inner">
-        <p class="config-hint">Run in your terminal:</p>
+      <div v-for="option in options" :key="option.command" class="tab-panel panel-inner">
+        <p class="config-hint"><strong>{{ option.label }}</strong></p>
         <div class="language-bash">
-          <button type="button" title="Copy Code" class="copy" @click="copyCommand"></button>
+          <button type="button" :title="`Copy ${option.label} command`" class="copy" @click="copyCommand(option.command)"></button>
           <span class="lang">bash</span>
-          <pre class="shiki"><code><span class="line">{{ command }}</span></code></pre>
+          <pre class="shiki"><code><span class="line">{{ option.command }}</span></code></pre>
         </div>
-        <p class="config-hint after-install">
-          Choose your coding assistant, inspect the preview, and confirm the changes.
-          Then start a new session and ask for a review.
-        </p>
+        <p class="config-hint after-install">{{ option.hint }}</p>
       </div>
     </div>
   </div>
@@ -20,8 +17,19 @@
 <script setup lang="ts">
 // Old provider pages still pass this prop; every provider now uses the same setup.
 defineProps<{ provider?: string }>();
-const command = "npm i -g @ask-llm/mcp && ask-llm setup";
-async function copyCommand() {
+const options = [
+  {
+    label: "Full setup",
+    command: "npm i -g @ask-llm/mcp && ask-llm setup",
+    hint: "Choose your assistant, follow any manual steps, then start a new session.",
+  },
+  {
+    label: "Skills only",
+    command: "npx skills add Lykhoyda/ask-llm",
+    hint: "Already connected? Select the full set of workflows for your assistant. This skips CLI installation, MCP registration, plugins, hooks and provider sign-in.",
+  },
+];
+async function copyCommand(command: string) {
   await navigator.clipboard.writeText(command);
 }
 </script>
@@ -40,6 +48,7 @@ async function copyCommand() {
   overflow: hidden;
 }
 .panel-inner { padding: var(--space-6); }
+.panel-inner + .panel-inner { border-top: 1px solid var(--noir-border); }
 .config-hint {
   font-size: 14px;
   color: var(--noir-text-2);

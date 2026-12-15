@@ -29,6 +29,16 @@ In Codex, setup installs the workflows and prints the registration command for y
 codex mcp add ask-llm -- "$(npm prefix -g)/bin/ask-llm-mcp"
 ```
 
+### Skills only
+
+If your assistant already has the tools it needs, run this in your project instead of setup:
+
+```bash
+npx skills add Lykhoyda/ask-llm
+```
+
+Choose the full `ask-llm-*` set for your assistant. Some skills read files from their neighbors, such as the review instructions used by brainstorm. The skills CLI installs workflow files only. It does not install the Ask LLM CLI, register an MCP server, add plugins or hooks, or sign you in. For those integrations, use the npm setup above and sign in to your provider separately. See [skills-only requirements](https://lykhoyda.github.io/ask-llm/start/install#skills-only-requirements).
+
 ## Your first review
 
 With both Claude Code and Codex installed and signed in, open Claude Code in your project and ask:

@@ -1,6 +1,8 @@
 ---
 name: ask-llm-fable-review
 description: Request a review of the current code changes from the Fable model. Use when the user asks for a Fable review, says "review with Fable", wants Fable's independent perspective on a diff, or invokes /fable-review.
+metadata:
+  internal: "true"
 ---
 
 <!-- PORTABLE-CONTRACT:START -->
