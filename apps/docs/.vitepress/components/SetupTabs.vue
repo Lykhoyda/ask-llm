@@ -4,7 +4,7 @@
       <div v-for="option in options" :key="option.command" class="tab-panel panel-inner">
         <p class="config-hint"><strong>{{ option.label }}</strong></p>
         <div class="language-bash">
-          <button type="button" :title="`Copy ${option.label} command`" class="copy" @click="copyCommand(option.command)"></button>
+          <button type="button" :title="`Copy ${option.label} command`" class="copy"></button>
           <span class="lang">bash</span>
           <pre class="shiki"><code><span class="line">{{ option.command }}</span></code></pre>
         </div>
@@ -29,9 +29,6 @@ const options = [
     hint: "Already connected? Select the full set of workflows for your assistant. This skips CLI installation, MCP registration, plugins, hooks and provider sign-in.",
   },
 ];
-async function copyCommand(command: string) {
-  await navigator.clipboard.writeText(command);
-}
 </script>
 
 <style scoped>
