@@ -46,7 +46,7 @@
   "engines": {
     "node": ">=24.0.0"
   },
-  "packageManager": "yarn@4.18.1",
+  "packageManager": "yarn@4.19.0",
   "resolutions": {
     "@earendil-works/pi-coding-agent@npm:0.84.2/undici": "^8.12.2",
     "tar": "^8.1.8",

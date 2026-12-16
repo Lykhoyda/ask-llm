@@ -4,6 +4,7 @@ import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { version as typescriptVersion } from "typescript";
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 import antigravityConfig from "../packages/antigravity-mcp/tsdown.config.js";
 import claudeConfig from "../packages/claude-mcp/tsdown.config.js";
 import codexConfig from "../packages/codex-mcp/tsdown.config.js";
@@ -45,6 +46,21 @@ interface PackageManifest {
   packageManager?: string;
   devDependencies?: Record<string, string>;
   engines?: { node?: string };
+  resolutions?: Record<string, string>;
+}
+
+interface LockfileEntry {
+  version?: string;
+}
+
+function readLockfileVersion(lockfile: Record<string, LockfileEntry>, descriptor: string): string {
+  for (const [key, entry] of Object.entries(lockfile)) {
+    const descriptors = key.split(", ").map((part) => part.trim());
+    if (descriptors.includes(descriptor) && typeof entry?.version === "string") {
+      return entry.version;
+    }
+  }
+  throw new Error(`Missing yarn.lock resolution for ${descriptor}`);
 }
 
 interface TsConfig {
@@ -92,7 +108,7 @@ describe("TypeScript 7 toolchain contract", () => {
   it("uses TypeScript-7-compatible package and declaration build tooling", () => {
     const rootManifest = readJson<PackageManifest>("package.json");
     expect(rootManifest.packageManager).toMatch(/^yarn@4\./);
-    expect(isAtLeast(rootManifest.packageManager ?? "", "4.18.0"), rootManifest.packageManager).toBe(true);
+    expect(isAtLeast(rootManifest.packageManager ?? "", "4.19.0"), rootManifest.packageManager).toBe(true);
 
     for (const packagePath of TSDOWN_PACKAGES) {
       const manifest = readJson<PackageManifest>(`${packagePath}/package.json`);
@@ -161,5 +177,54 @@ describe("Node 24 LTS runtime contract", () => {
     for (const [index, config] of TSDOWN_CONFIGS.entries()) {
       expect(config, TSDOWN_PACKAGES[index]).toMatchObject({ target: "node24" });
     }
+  });
+
+  it("keeps Yarn 4 security resolutions and compatible dev/docs lockfile floors (issue #530)", () => {
+    const rootManifest = readJson<PackageManifest>("package.json");
+    const docsManifest = readJson<PackageManifest>("apps/docs/package.json");
+    const lockfile = parseYaml(readFileSync(new URL("yarn.lock", ROOT), "utf8")) as Record<string, LockfileEntry>;
+
+    expect(rootManifest.resolutions).toMatchObject({
+      "@earendil-works/pi-coding-agent@npm:0.84.2/undici": "^8.12.2",
+      tar: "^8.1.8",
+      glob: "^14.0.9",
+      "cross-spawn": "^7.1.2",
+      minimatch: "^11.0.13",
+      katex: "^0.18.2",
+      "vite@npm:^5.4.14": "^6.4.6",
+    });
+
+    const typesNodeVersion = readLockfileVersion(
+      lockfile,
+      `@types/node@npm:${rootManifest.devDependencies?.["@types/node"]}`,
+    );
+    expect(typesNodeVersion).toMatch(/^24\./);
+    expect(isAtLeast(typesNodeVersion, "24.19.5"), typesNodeVersion).toBe(true);
+
+    const changesetsCliVersion = readLockfileVersion(
+      lockfile,
+      `@changesets/cli@npm:${rootManifest.devDependencies?.["@changesets/cli"]}`,
+    );
+    expect(changesetsCliVersion).toMatch(/^3\./);
+    expect(isAtLeast(changesetsCliVersion, "3.2.0"), changesetsCliVersion).toBe(true);
+
+    const changelogGithubVersion = readLockfileVersion(
+      lockfile,
+      `@changesets/changelog-github@npm:${rootManifest.devDependencies?.["@changesets/changelog-github"]}`,
+    );
+    expect(changelogGithubVersion).toMatch(/^1\./);
+    expect(isAtLeast(changelogGithubVersion, "1.0.1"), changelogGithubVersion).toBe(true);
+
+    const tsxVersion = readLockfileVersion(lockfile, `tsx@npm:${rootManifest.devDependencies?.tsx}`);
+    expect(tsxVersion).toMatch(/^4\./);
+    expect(isAtLeast(tsxVersion, "4.23.16"), tsxVersion).toBe(true);
+
+    const yamlVersion = readLockfileVersion(lockfile, `yaml@npm:${rootManifest.devDependencies?.yaml}`);
+    expect(yamlVersion).toMatch(/^2\./);
+    expect(isAtLeast(yamlVersion, "2.9.1"), yamlVersion).toBe(true);
+
+    const mermaidVersion = readLockfileVersion(lockfile, `mermaid@npm:${docsManifest.devDependencies?.mermaid}`);
+    expect(mermaidVersion).toMatch(/^11\./);
+    expect(isAtLeast(mermaidVersion, "11.17.2"), mermaidVersion).toBe(true);
   });
 });
