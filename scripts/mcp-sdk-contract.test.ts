@@ -66,7 +66,7 @@ function compareSemver(left: string, right: string): number {
   return 0;
 }
 
-describe("MCP SDK and TOON runtime contract (ASL-134)", () => {
+describe("MCP SDK and TOON runtime contract", () => {
   it("pins @modelcontextprotocol/server and @modelcontextprotocol/client to the same exact >= 2.5.0 version and keeps sdk-v1 at 1.32.2", () => {
     const rootManifest = readJson<PackageManifest>("package.json");
     const clientPin = rootManifest.devDependencies?.["@modelcontextprotocol/client"];
