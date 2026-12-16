@@ -14,7 +14,8 @@ All workspace manifests were audited and the lockfile was re-resolved recursivel
 | Vitest / tsx | 4.1.12 / 4.23.16 |
 | Changesets CLI / GitHub changelog | 3.2.0 / 1.0.1 |
 | `@types/node` / `yaml` | 24.19.5 / 2.9.1 (Node 24 line; `yaml` 2.9.0 remains where pinned transitively) |
-| MCP TypeScript SDK | `@modelcontextprotocol/server` and `@modelcontextprotocol/client` 2.4.0 (`@modelcontextprotocol/sdk-v1` alias 1.32.2) |
+| MCP TypeScript SDK | `@modelcontextprotocol/server` and `@modelcontextprotocol/client` 2.5.0 (`@modelcontextprotocol/sdk-v1` alias 1.32.2) |
+| TOON encoder/decoder | `@toon-format/toon` 4.4.0 (within `^4.1.1`) |
 | Zod / AJV | 4.6.7 / 8.20.0 |
 | Pi compile-time SDK / exact CI hosts | 0.84.2 / 0.83.0 and 0.84.2 |
 | Mermaid / VitePress | 11.17.2 / 1.6.4 |
