@@ -10,5 +10,6 @@
     "allowImportingTsExtensions": true,
     "types": []
   },
-  "include": ["anti-slop/**/*.ts"]
+  "include": ["anti-slop/**/*.ts"],
+  "exclude": ["anti-slop/effect/**"]
 }

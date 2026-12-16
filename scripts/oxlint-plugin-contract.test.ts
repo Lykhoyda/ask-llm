@@ -41,6 +41,13 @@ function oxlint(files: string[]) {
   });
 }
 
+function oxfmt(files: string[]) {
+  return spawnSync(join(rootPath, "node_modules/.bin/oxfmt"), ["--check", ...files], {
+    cwd: rootPath,
+    encoding: "utf8",
+  });
+}
+
 describe("Oxlint plugin contract", () => {
   it("pins Oxlint and its plugin API to the same exact version", () => {
     const pluginVersion = readJson<PackageManifest>("package.json").devDependencies?.["@oxlint/plugins"];
@@ -49,6 +56,19 @@ describe("Oxlint plugin contract", () => {
     for (const path of manifests) {
       expect(readJson<PackageManifest>(path).devDependencies?.oxlint, path).toBe(pluginVersion);
     }
+  });
+
+  it("pins Oxfmt to the same caret range across root and workspace packages and omits it from docs", () => {
+    const formatRange = readJson<PackageManifest>("package.json").devDependencies?.oxfmt;
+    expect(formatRange).toMatch(/^\^\d+\.\d+\.\d+$/);
+
+    for (const path of manifests) {
+      expect(readJson<PackageManifest>(path).devDependencies?.oxfmt, path).toBe(formatRange);
+    }
+
+    const docsDevDeps = readJson<PackageManifest>("apps/docs/package.json").devDependencies;
+    expect(docsDevDeps?.oxfmt).toBeUndefined();
+    expect(docsDevDeps?.oxlint).toBeUndefined();
   });
 
   it("ships the vendored plugin with its provenance files", () => {
@@ -79,6 +99,24 @@ describe("Oxlint plugin contract", () => {
       }
 
       const accepted = oxlint([clean]);
+      expect(accepted.status, `${accepted.stdout}${accepted.stderr}`).toBe(0);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects unformatted TypeScript and accepts formatted TypeScript under the root oxfmt config", () => {
+    const fixture = mkdtempSync(join(rootPath, "scripts", "oxfmt-contract-"));
+    try {
+      const unformatted = join(fixture, "unformatted.ts");
+      const formatted = join(fixture, "formatted.ts");
+      writeFileSync(unformatted, "export const pair = { a: 'x' , b: [ 1,2 ] }\n");
+      writeFileSync(formatted, 'export const pair = { a: "x", b: [1, 2] };\n');
+
+      const rejected = oxfmt([unformatted]);
+      expect(rejected.status, `${rejected.stdout}${rejected.stderr}`).not.toBe(0);
+
+      const accepted = oxfmt([formatted]);
       expect(accepted.status, `${accepted.stdout}${accepted.stderr}`).toBe(0);
     } finally {
       rmSync(fixture, { recursive: true, force: true });

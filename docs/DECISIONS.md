@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-219: Bump Oxlint, its plugin API, and Oxfmt together
+
+**Status:** Accepted (2026-12-16). Updates ADR-190 and ADR-204.
+
+**Context:** ADR-204 pinned `oxlint` and `@oxlint/plugins` to exact `1.91.0` and ADR-190 adopted `oxfmt` at `^0.76.0`. Updating the lint and format toolchain together moves `oxlint` and `@oxlint/plugins` to exact `1.98.0` and `oxfmt` to `^0.83.0` across the root manifest and all nine workspace packages (excluding `apps/docs`). Under `@oxlint/plugins@1.98.0`, `ObjectExpression.properties` narrows `Property` to `ObjectProperty | ObjectMethodProperty`, which triggers one type error in the unused `tools/oxlint/anti-slop/effect/rules/no-manual-tagged-construction.ts` while every file in the active generic plugin compiles cleanly.
+
+**Decision:** Bump exact `oxlint` and root `@oxlint/plugins` together from `1.91.0` to `1.98.0` and bump `oxfmt` from `^0.76.0` to `^0.83.0` across the root and nine workspace packages. Keep `tools/oxlint/anti-slop/**` verbatim without local edits and keep `.oxlintrc.json` rules unchanged. Exclude `anti-slop/effect/**` in `tools/oxlint/tsconfig.json` because ADR-204 keeps the Effect plugin disabled and unregistered. Extend `scripts/oxlint-plugin-contract.test.ts` to assert `oxfmt` range parity across the ten lint manifests (and absence from `apps/docs`) and verify `oxfmt --check` against `.oxfmtrc.json`.
+
+**Consequences:** All 408 matched repository files pass `oxfmt@0.83.0` with zero formatting churn, and all enabled `oxlint@1.98.0` and anti-slop rules run unchanged. `tsc --noEmit -p tools/oxlint/tsconfig.json` continues to typecheck the entire active generic anti-slop plugin against `@oxlint/plugins@1.98.0`. If Ask LLM ever adopts Effect or re-vendors `anti-slop` from a newer upstream commit, revisit the `tools/oxlint/tsconfig.json` exclusion.
+
 ## ADR-218: Expose the portable workflows to the skills CLI from the repository root
 
 **Status:** Accepted (2026-12-15). Complements ADR-183.
@@ -166,7 +176,7 @@ Cursor CLI 2026.12.04 has no supported switch to skip plugin and MCP loading whi
 
 ## ADR-204: Adopt anti-slop Oxlint rules incrementally
 
-**Status:** Accepted (2026-11-26).
+**Status:** Accepted (2026-11-26). Updated by ADR-219 for the `1.98.0` pin and `tools/oxlint/tsconfig.json` Effect-plugin exclusion.
 
 **Context:** Five generic anti-slop rules had zero findings across the existing lint targets. The other thirteen had findings. The native `oxc/no-accumulating-spread` warning also had zero findings. At the pinned commit, upstream recommends [cloudflare/oxlint-config](https://github.com/cloudflare/oxlint-config). Ask LLM uses the measured anti-slop rule set.
 
