@@ -1,5 +1,21 @@
 # @ask-llm/mcp
 
+## 1.13.0
+
+### Minor Changes
+
+- [#526](https://github.com/Lykhoyda/ask-llm/pull/526) [`2c411fd`](https://github.com/Lykhoyda/ask-llm/commit/2c411fd28db582fd2c045f79bf41e1c0a04ea8d3) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Isolate Antigravity (`agy`) review, tool, read-only machine, `/quota`, and `/brainstorm` calls on Linux with a shared `bubblewrap` + `xdg-dbus-proxy` launcher (ADR-216), running without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED` when the OS sandbox starts, refusing with the missing piece named when it cannot, masking listening path Unix sockets and X11 auth files on their resolved real paths, reporting the isolation method or missing piece in `ask-llm doctor`, adding an optional `isolation` field to the machine result envelope, and routing `/brainstorm` runners through `plugin-mcp-server.mjs run <runner>` so marketplace installs without `dist/` work cleanly.
+
+- [#529](https://github.com/Lykhoyda/ask-llm/pull/529) [`614b018`](https://github.com/Lykhoyda/ask-llm/commit/614b0187bb22e22158f73daf0cedab9d6626d196) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Isolate Antigravity (`agy`) calls on macOS with `sandbox-exec` (ADR-216): every file write is denied except agy's state folder, this user's temp folders and `/dev`; agy's plugin, skill, MCP and settings entries stay read-only; launching apps through LaunchServices, sending Apple Events, submitting `launchd` jobs and connecting to Unix sockets such as a Docker API are denied; and every process left in agy's process group is ended before the call returns. macOS calls now run without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`, refuse naming `sandbox-exec` when it is missing or fails its start-up check, and `ask-llm doctor` reports `sandbox-exec` as the isolation method. Ctrl+C in `ask-antigravity-run`, the `machine` command or `ask-llm doctor --live` now cancels agy and exits only after agy has stopped; in the `repl`, Ctrl+C cancels the request in flight and SIGTERM or SIGHUP cancels it and closes the REPL.
+
+### Patch Changes
+
+- [#533](https://github.com/Lykhoyda/ask-llm/pull/533) [`a3d1571`](https://github.com/Lykhoyda/ask-llm/commit/a3d15714b310376bdf6e075664689a6843d18aad) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Update `@modelcontextprotocol/server` and `@modelcontextprotocol/client` to `2.5.0` and refresh `@toon-format/toon` to `4.4.0`.
+
+- [#535](https://github.com/Lykhoyda/ask-llm/pull/535) [`e2c5531`](https://github.com/Lykhoyda/ask-llm/commit/e2c5531109ed967d2017eabff667d3c6f82d4521) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - `ask-llm setup` recognizes OpenCode 2 (npm `@opencode/cli`), whose `opencode --version` prints `opencode v2.6.3`, and registers the server on it again instead of asking for a manual config edit. OpenCode 1.x detection is unchanged.
+
+- [#528](https://github.com/Lykhoyda/ask-llm/pull/528) [`385b067`](https://github.com/Lykhoyda/ask-llm/commit/385b0671ec6eb35309aa10f0a2c06195c0c24e3d) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Run the `/compare` provider legs and the `/multi-review` fallback reviewers through `plugin-mcp-server.mjs run <runner>`, which now also knows `codex-run`, `gemini-run` and `ollama-run`, so they work on marketplace plugin installs, which have no `dist/` folder, instead of failing with `Cannot find module`.
+
 ## 1.12.0
 
 ### Minor Changes
