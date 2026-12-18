@@ -75,8 +75,8 @@
     "@types/node": "^24.13.6",
     "oxfmt": "^0.83.0",
     "oxlint": "1.98.0",
-    "tsdown": "^0.22.14",
-    "typescript": "^7.0.2",
+    "tsdown": "^0.23.10",
+    "typescript": "^7.1.2",
     "vitest": "^4.1.11"
   },
   "private": true

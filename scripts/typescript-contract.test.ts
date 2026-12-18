@@ -95,13 +95,13 @@ function isAtLeast(value: string, minimum: string): boolean {
 describe("TypeScript 7 toolchain contract", () => {
   it("pins every compiler-owned workspace to TypeScript 7", () => {
     expect(typescriptVersion).toMatch(/^7\./);
-    expect(isAtLeast(typescriptVersion, "7.0.2"), typescriptVersion).toBe(true);
+    expect(isAtLeast(typescriptVersion, "7.1.2"), typescriptVersion).toBe(true);
 
     for (const packagePath of TYPESCRIPT_PACKAGES) {
       const manifest = readJson<PackageManifest>(`${packagePath}/package.json`);
       const range = manifest.devDependencies?.typescript;
       expect(range, packagePath).toMatch(/^\^7\./);
-      expect(isAtLeast(range ?? "", "7.0.2"), packagePath).toBe(true);
+      expect(isAtLeast(range ?? "", "7.1.2"), packagePath).toBe(true);
     }
   });
 
@@ -113,8 +113,8 @@ describe("TypeScript 7 toolchain contract", () => {
     for (const packagePath of TSDOWN_PACKAGES) {
       const manifest = readJson<PackageManifest>(`${packagePath}/package.json`);
       const range = manifest.devDependencies?.tsdown;
-      expect(range, packagePath).toMatch(/^\^0\.22\./);
-      expect(isAtLeast(range ?? "", "0.22.14"), packagePath).toBe(true);
+      expect(range, packagePath).toMatch(/^\^0\.23\./);
+      expect(isAtLeast(range ?? "", "0.23.10"), packagePath).toBe(true);
     }
   });
 
