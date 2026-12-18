@@ -179,6 +179,15 @@ describe("detectHosts", () => {
     }
   });
 
+  // OpenCode 2 moved to npm `@opencode/cli` and prefixes its version; 1.x (`opencode-ai`) prints it bare.
+  it.each([
+    ["1.19.6", "1.19.6"],
+    ["opencode v2.6.3", "2.6.3"],
+  ])("parses OpenCode version output %j", async (output, version) => {
+    fake("opencode", `echo "${output}"`);
+    expect(host(await detectHosts(env), "opencode")).toMatchObject({ installed: true, version, supported: true });
+  });
+
   it("finds Cursor through cursor-agent when agent is absent", async () => {
     fake("cursor-agent", 'echo "2026.09.26-dd393fe"');
     expect(host(await detectHosts(env), "cursor")).toMatchObject({
