@@ -792,7 +792,7 @@ describe("executeAntigravityCLI effort selection", () => {
     "gemini-4-neon-high",
     "Gemini 3.1 Pro (High)",
     "custom-high",
-    // Gemini Helium's four Antigravity catalog IDs (ASL-148).
+    // Gemini Helium's four Antigravity catalog IDs.
     "gemini-helium-low",
     "gemini-helium-medium",
     "gemini-helium-high",
@@ -825,7 +825,7 @@ describe("executeAntigravityCLI effort selection", () => {
     expect(mockExec).not.toHaveBeenCalled();
   });
 
-  // A tiered Helium ID with a separate per-call effort is a conflicting request (ASL-148).
+  // A tiered Helium ID with a separate per-call effort is a conflicting request.
   it.each(["gemini-helium-low", "gemini-helium-medium", "gemini-helium-high", "gemini-helium-xhigh"])(
     "rejects the tiered Helium ID %s with per-call effort before probing agy",
     async (model) => {
