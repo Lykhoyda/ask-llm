@@ -1,0 +1,32 @@
+{
+  "id": "bug-agy-resume",
+  "kind": "bug",
+  "change": {
+    "commit": "37821ac44006e67956c99430837a954ad3b8cb45",
+    "subject": "feat: support Antigravity conversation resume (#439)",
+    "body": "* feat(antigravity): resume headless conversations\n\nReturn top-level conversation IDs through standalone and unified tools, reapply the settings overlay on follow-ups, and disclose fresh sessions after unknown IDs.\n\n* no-mistakes(document): Consolidate Antigravity session documentation\n\n* no-mistakes(document): Remove obsolete Antigravity resume watch"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "3f5eb369fc0b0642f166405a7c8139e47e730e43",
+        "subject": "fix(antigravity): recover missing conversations without quota fallback"
+      },
+      "locations": [
+        {
+          "file": "packages/antigravity-mcp/src/utils/antigravityExecutor.ts",
+          "lines": [
+            [
+              371,
+              371
+            ],
+            [
+              425,
+              431
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

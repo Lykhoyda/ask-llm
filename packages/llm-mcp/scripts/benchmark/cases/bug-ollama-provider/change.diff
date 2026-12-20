@@ -1,0 +1,717 @@
+diff --git a/packages/claude-plugin/src/index.ts b/packages/claude-plugin/src/index.ts
+index 8df1865..7d8c9cd 100644
+--- a/packages/claude-plugin/src/index.ts
++++ b/packages/claude-plugin/src/index.ts
+@@ -18,9 +18,18 @@ export const providers: ProviderExecutor[] = [
+     name: "codex",
+     command: "codex",
+     async execute(prompt: string) {
+       const { executeCodexCLI } = await import("ask-codex-mcp/executor");
+       const result = await executeCodexCLI({ prompt });
+       return result.response;
+     },
+   },
++  {
++    name: "ollama",
++    command: "ollama",
++    async execute(prompt: string) {
++      const { executeOllamaCLI } = await import("ask-ollama-mcp/executor");
++      const result = await executeOllamaCLI({ prompt });
++      return result.response;
++    },
++  },
+ ];
+diff --git a/packages/claude-plugin/src/ollama-run.ts b/packages/claude-plugin/src/ollama-run.ts
+new file mode 100644
+index 0000000..764d9ae
+--- /dev/null
++++ b/packages/claude-plugin/src/ollama-run.ts
+@@ -0,0 +1,36 @@
++#!/usr/bin/env node
++import { executeOllamaCLI } from "ask-ollama-mcp/executor";
++
++const args = process.argv.slice(2);
++const prompt = args.join(" ");
++
++async function readStdin(): Promise<string> {
++  if (process.stdin.isTTY) return "";
++  const chunks: Buffer[] = [];
++  for await (const chunk of process.stdin) {
++    chunks.push(chunk);
++  }
++  return Buffer.concat(chunks).toString().trim();
++}
++
++async function main(): Promise<void> {
++  const stdin = await readStdin();
++
++  if (!prompt && !stdin) {
++    console.error("Usage: ask-ollama-run <prompt>");
++    console.error("       echo 'diff' | ask-ollama-run 'Review this diff'");
++    process.exit(1);
++  }
++
++  const fullPrompt = [prompt, stdin].filter(Boolean).join("\n\n");
++
++  try {
++    const result = await executeOllamaCLI({ prompt: fullPrompt });
++    console.log(result.response);
++  } catch (error) {
++    console.error("ask-ollama-run failed:", error);
++    process.exit(1);
++  }
++}
++
++main();
+diff --git a/packages/llm-mcp/src/constants.ts b/packages/llm-mcp/src/constants.ts
+index 41cfe5e..f88a264 100644
+--- a/packages/llm-mcp/src/constants.ts
++++ b/packages/llm-mcp/src/constants.ts
+@@ -1,14 +1,16 @@
+ export interface ProviderConfig {
+   name: string;
+   command: string;
+   executorModule: string;
+   executorFn: string;
+   defaultModel: string;
++  availabilityModule?: string;
++  availabilityFn?: string;
+ }
+ 
+ export const PROVIDERS: Record<string, ProviderConfig> = {
+   gemini: {
+     name: "Gemini",
+     command: "gemini",
+     executorModule: "ask-gemini-mcp/executor",
+     executorFn: "executeGeminiCLI",
+@@ -16,14 +18,24 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
+   },
+   codex: {
+     name: "Codex",
+     command: "codex",
+     executorModule: "ask-codex-mcp/executor",
+     executorFn: "executeCodexCLI",
+     defaultModel: "gpt-5.4",
+   },
++  ollama: {
++    name: "Ollama",
++    command: "ollama",
++    executorModule: "ask-ollama-mcp/executor",
++    executorFn: "executeOllamaCLI",
++    defaultModel: "qwen2.5-coder:7b",
++    availabilityModule: "ask-ollama-mcp/executor",
++    availabilityFn: "isProviderAvailable",
++  },
+ };
+ 
+ export const INSTALL_HINTS: Record<string, string> = {
+   gemini: "npm install -g @google/gemini-cli",
+   codex: "npm install -g @openai/codex",
++  ollama: "https://ollama.com — then: ollama pull qwen2.5-coder:7b",
+ };
+diff --git a/packages/llm-mcp/src/index.ts b/packages/llm-mcp/src/index.ts
+index ff454aa..ef2bf36 100644
+--- a/packages/llm-mcp/src/index.ts
++++ b/packages/llm-mcp/src/index.ts
+@@ -28,21 +28,30 @@ type ExecutorFn = (options: { prompt: string; model?: string; onProgress?: (outp
+ 
+ const loadedExecutors = new Map<string, ExecutorFn>();
+ 
+ export async function detectProviders(): Promise<ProviderStatus> {
+   const available: string[] = [];
+   const missing: string[] = [];
+ 
+   const checks = await Promise.all(
+-    Object.entries(PROVIDERS).map(async ([key, provider]) => ({
+-      key,
+-      provider,
+-      found: await isCommandAvailable(provider.command),
+-    })),
++    Object.entries(PROVIDERS).map(async ([key, provider]) => {
++      let found: boolean;
++      if (provider.availabilityModule && provider.availabilityFn) {
++        try {
++          const mod = await import(provider.availabilityModule);
++          found = await (mod[provider.availabilityFn] as () => Promise<boolean>)();
++        } catch {
++          found = false;
++        }
++      } else {
++        found = await isCommandAvailable(provider.command);
++      }
++      return { key, provider, found };
++    }),
+   );
+ 
+   for (const { key, provider, found } of checks) {
+     if (found) {
+       try {
+         const mod = await import(provider.executorModule);
+         loadedExecutors.set(key, mod[provider.executorFn] as ExecutorFn);
+         available.push(key);
+@@ -155,17 +164,17 @@ export async function startServer() {
+   const server = new McpServer({ name, version });
+ 
+   const askLlmSchema = buildAskLlmSchema(available);
+ 
+   server.registerTool(
+     "ask-llm",
+     {
+       description:
+-        "Send a prompt to an LLM provider (Gemini, Codex). Specify which provider to use. Each provider auto-selects its best model with fallback on quota errors.",
++        "Send a prompt to an LLM provider (Gemini, Codex, Ollama). Specify which provider to use. Each provider auto-selects its best model with fallback on errors.",
+       inputSchema: askLlmSchema.shape,
+       annotations: { title: "Ask LLM", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+     },
+     async (args: Record<string, unknown>, extra: ToolExtra): Promise<CallToolResult> => {
+       const progress = startProgressUpdates("ask-llm", extra);
+       try {
+         const { provider, prompt, model } = askLlmSchema.parse(args);
+         Logger.toolInvocation("ask-llm", args);
+diff --git a/packages/ollama-mcp/src/cli.ts b/packages/ollama-mcp/src/cli.ts
+new file mode 100644
+index 0000000..de7515a
+--- /dev/null
++++ b/packages/ollama-mcp/src/cli.ts
+@@ -0,0 +1,9 @@
++#!/usr/bin/env node
++
++import { Logger } from "@ask-llm/shared";
++import { startServer } from "./index.js";
++
++startServer().catch((error) => {
++  Logger.error("Fatal error:", error);
++  process.exit(1);
++});
+diff --git a/packages/ollama-mcp/src/constants.ts b/packages/ollama-mcp/src/constants.ts
+new file mode 100644
+index 0000000..947aaa7
+--- /dev/null
++++ b/packages/ollama-mcp/src/constants.ts
+@@ -0,0 +1,29 @@
++export const OLLAMA_HOST_ENV = "OLLAMA_HOST";
++export const DEFAULT_BASE_URL = "http://localhost:11434";
++
++export const MODELS = {
++  DEFAULT: "qwen2.5-coder:7b",
++  FALLBACK: "qwen2.5-coder:1.5b",
++} as const;
++
++export const API = {
++  CHAT: "/api/chat",
++  TAGS: "/api/tags",
++} as const;
++
++export const ERROR_MESSAGES = {
++  MODEL_NOT_FOUND_SIGNALS: ["not found", "try pulling", "does not exist"],
++  NO_PROMPT_PROVIDED:
++    "Please provide a prompt for analysis. Ask general questions or describe the code you want reviewed.",
++  TOOL_NOT_FOUND: "not found in registry",
++  SERVER_UNREACHABLE: "Ollama server is not reachable. Make sure Ollama is running: https://ollama.com",
++} as const;
++
++export const STATUS_MESSAGES = {
++  MODEL_NOT_FOUND_SWITCHING: "Ollama model not found, switching to fallback model...",
++  FALLBACK_RETRY: "Retrying with fallback model...",
++  FALLBACK_SUCCESS: "Fallback model completed successfully",
++  OLLAMA_RESPONSE: "Ollama response:",
++} as const;
++
++export const AVAILABILITY_TIMEOUT_MS = 2000;
+diff --git a/packages/ollama-mcp/src/index.ts b/packages/ollama-mcp/src/index.ts
+new file mode 100644
+index 0000000..01377c8
+--- /dev/null
++++ b/packages/ollama-mcp/src/index.ts
+@@ -0,0 +1,177 @@
++import { createRequire } from "node:module";
++import type { BaseToolArguments } from "@ask-llm/shared";
++import { Logger, PROTOCOL } from "@ask-llm/shared";
++import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
++import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
++import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
++import type { CallToolResult, ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
++import type { z } from "zod";
++import { executeTool, getPromptMessage, toolRegistry } from "./tools/index.js";
++
++function readPackageJson(): { name: string; version: string } {
++  try {
++    const require = createRequire(import.meta.url);
++    return require("../package.json") as { name: string; version: string };
++  } catch {
++    return { name: "ask-ollama-mcp", version: "0.0.0" };
++  }
++}
++
++const { name, version } = readPackageJson();
++
++type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
++
++const server = new McpServer({ name, version });
++
++let isProcessing = false;
++let currentOperationName = "";
++let latestOutput = "";
++
++async function sendProgressNotification(extra: ToolExtra, progress: number, total?: number, message?: string) {
++  const progressToken = extra._meta?.progressToken;
++  if (!progressToken) return;
++
++  try {
++    const params: Record<string, unknown> = { progressToken, progress };
++    if (total !== undefined) params.total = total;
++    if (message) params.message = message;
++
++    await extra.sendNotification({
++      method: PROTOCOL.NOTIFICATIONS.PROGRESS,
++      params,
++    } as ServerNotification);
++  } catch (error) {
++    Logger.error("Failed to send progress notification:", error);
++  }
++}
++
++function startProgressUpdates(operationName: string, extra: ToolExtra) {
++  isProcessing = true;
++  currentOperationName = operationName;
++  latestOutput = "";
++
++  const progressMessages = [
++    `${operationName} - Ollama is analyzing your request...`,
++    `${operationName} - Processing locally...`,
++    `${operationName} - Generating response...`,
++    `${operationName} - Still working (local inference can take a moment)...`,
++  ];
++
++  let messageIndex = 0;
++  let progress = 0;
++
++  sendProgressNotification(extra, 0, undefined, `Starting ${operationName}`);
++
++  const progressInterval = setInterval(async () => {
++    if (isProcessing) {
++      progress += 1;
++      const baseMessage = progressMessages[messageIndex % progressMessages.length];
++      const outputPreview = latestOutput.slice(-150).trim();
++      const message = outputPreview ? `${baseMessage}\nOutput: ...${outputPreview}` : baseMessage;
++
++      await sendProgressNotification(extra, progress, undefined, message);
++      messageIndex++;
++    } else {
++      clearInterval(progressInterval);
++    }
++  }, PROTOCOL.KEEPALIVE_INTERVAL);
++
++  return { interval: progressInterval };
++}
++
++function stopProgressUpdates(progressData: { interval: NodeJS.Timeout }, extra: ToolExtra, success: boolean = true) {
++  const operationName = currentOperationName;
++  isProcessing = false;
++  currentOperationName = "";
++  clearInterval(progressData.interval);
++
++  sendProgressNotification(
++    extra,
++    100,
++    100,
++    success ? `${operationName} completed successfully` : `${operationName} failed`,
++  );
++}
++
++for (const tool of toolRegistry) {
++  const shape = (tool.zodSchema as z.ZodObject<z.ZodRawShape>).shape;
++
++  server.registerTool(
++    tool.name,
++    { description: tool.description, inputSchema: shape, annotations: tool.annotations },
++    async (args: Record<string, unknown>, extra: ToolExtra): Promise<CallToolResult> => {
++      const toolName = tool.name;
++      const progressData = startProgressUpdates(toolName, extra);
++
++      try {
++        const toolArgs = args as unknown as BaseToolArguments;
++        Logger.toolInvocation(toolName, args);
++
++        const result = await executeTool(toolName, toolArgs, (newOutput) => {
++          latestOutput = newOutput;
++        });
++
++        stopProgressUpdates(progressData, extra, true);
++
++        return {
++          content: [{ type: "text", text: result }],
++          isError: false,
++        };
++      } catch (error) {
++        stopProgressUpdates(progressData, extra, false);
++        Logger.error(`Error in tool '${toolName}':`, error);
++
++        const errorMessage = error instanceof Error ? error.message : String(error);
++
++        return {
++          content: [{ type: "text", text: `Error executing ${toolName}: ${errorMessage}` }],
++          isError: true,
++        };
++      }
++    },
++  );
++}
++
++for (const tool of toolRegistry) {
++  if (!tool.prompt) continue;
++
++  server.registerPrompt(tool.name, { description: tool.prompt.description }, async (args: Record<string, string>) => {
++    const promptMessage = getPromptMessage(tool.name, args);
++    return {
++      messages: [
++        {
++          role: "user" as const,
++          content: { type: "text" as const, text: promptMessage },
++        },
++      ],
++    };
++  });
++}
++
++export function createSandboxServer(): McpServer {
++  const sandbox = new McpServer({ name, version });
++
++  for (const tool of toolRegistry) {
++    const shape = (tool.zodSchema as z.ZodObject<z.ZodRawShape>).shape;
++    sandbox.registerTool(tool.name, { description: tool.description, inputSchema: shape }, async () => ({
++      content: [{ type: "text" as const, text: "Sandbox mode" }],
++      isError: false,
++    }));
++  }
++
++  for (const tool of toolRegistry) {
++    if (!tool.prompt) continue;
++    sandbox.registerPrompt(tool.name, { description: tool.prompt.description }, async () => ({
++      messages: [{ role: "user" as const, content: { type: "text" as const, text: "Sandbox" } }],
++    }));
++  }
++
++  return sandbox;
++}
++
++export async function startServer() {
++  Logger.debug("init ask-ollama-mcp");
++  const transport = new StdioServerTransport();
++  await server.connect(transport);
++  Logger.debug("ask-ollama-mcp listening on stdio");
++}
+diff --git a/packages/ollama-mcp/src/tools/ask-ollama.tool.ts b/packages/ollama-mcp/src/tools/ask-ollama.tool.ts
+new file mode 100644
+index 0000000..099f3de
+--- /dev/null
++++ b/packages/ollama-mcp/src/tools/ask-ollama.tool.ts
+@@ -0,0 +1,46 @@
++import type { UnifiedTool } from "@ask-llm/shared";
++import { z } from "zod";
++import { ERROR_MESSAGES, STATUS_MESSAGES } from "../constants.js";
++import { executeOllamaCLI } from "../utils/ollamaExecutor.js";
++
++const askOllamaArgsSchema = z.object({
++  prompt: z.string().min(1).describe("The question, code review request, or analysis task to send to Ollama"),
++  model: z
++    .string()
++    .optional()
++    .describe(
++      "DO NOT set this parameter. The tool automatically uses qwen2.5-coder:7b and falls back to qwen2.5-coder:1.5b if not found. Only set this if the user explicitly requests a specific model.",
++    ),
++});
++
++export const askOllamaTool: UnifiedTool = {
++  name: "ask-ollama",
++  description:
++    "Send a prompt to a local Ollama LLM (defaults to qwen2.5-coder:7b with automatic fallback). Use for code review, second opinions, analysis, and AI-to-AI collaboration. Runs entirely locally — no API keys or network calls needed.",
++  zodSchema: askOllamaArgsSchema,
++  annotations: {
++    title: "Ask Ollama",
++    readOnlyHint: false,
++    destructiveHint: false,
++    idempotentHint: false,
++    openWorldHint: false,
++  },
++  prompt: {
++    description: "Execute Ollama to get a local LLM response for code review and analysis.",
++  },
++  category: "ollama",
++  execute: async (args, onProgress) => {
++    const { prompt, model } = args;
++    if (!prompt?.trim()) {
++      throw new Error(ERROR_MESSAGES.NO_PROMPT_PROVIDED);
++    }
++
++    const result = await executeOllamaCLI({
++      prompt: prompt as string,
++      model: model as string | undefined,
++      onProgress,
++    });
++
++    return `${STATUS_MESSAGES.OLLAMA_RESPONSE}\n${result.response}`;
++  },
++};
+diff --git a/packages/ollama-mcp/src/tools/index.ts b/packages/ollama-mcp/src/tools/index.ts
+new file mode 100644
+index 0000000..fe11088
+--- /dev/null
++++ b/packages/ollama-mcp/src/tools/index.ts
+@@ -0,0 +1,7 @@
++import { toolRegistry } from "@ask-llm/shared";
++import { askOllamaTool } from "./ask-ollama.tool.js";
++import { pingTool } from "./simple-tools.js";
++
++toolRegistry.push(askOllamaTool, pingTool);
++
++export { executeTool, getPromptMessage, toolRegistry } from "@ask-llm/shared";
+diff --git a/packages/ollama-mcp/src/tools/simple-tools.ts b/packages/ollama-mcp/src/tools/simple-tools.ts
+new file mode 100644
+index 0000000..e360886
+--- /dev/null
++++ b/packages/ollama-mcp/src/tools/simple-tools.ts
+@@ -0,0 +1,31 @@
++import type { UnifiedTool } from "@ask-llm/shared";
++import { z } from "zod";
++import { listModels } from "../utils/ollamaExecutor.js";
++
++const pingArgsSchema = z.object({
++  message: z.string().optional().describe("A message to echo back to test the connection"),
++});
++
++export const pingTool: UnifiedTool = {
++  name: "ping",
++  description: "Test connectivity with the Ollama MCP server and list locally available models",
++  zodSchema: pingArgsSchema,
++  annotations: {
++    title: "Ping",
++    readOnlyHint: true,
++    idempotentHint: true,
++    openWorldHint: false,
++  },
++  prompt: {
++    description: "Echo test message to verify MCP server is working and list available Ollama models",
++  },
++  category: "simple",
++  execute: async (args) => {
++    const message = args.message;
++    if (message) return message as string;
++
++    const models = await listModels();
++    const modelList = models.length > 0 ? models.join(", ") : "none (run: ollama pull qwen2.5-coder:7b)";
++    return `Pong from Ollama MCP Server! Available models: ${modelList}`;
++  },
++};
+diff --git a/packages/ollama-mcp/src/utils/ollamaExecutor.ts b/packages/ollama-mcp/src/utils/ollamaExecutor.ts
+new file mode 100644
+index 0000000..32ad455
+--- /dev/null
++++ b/packages/ollama-mcp/src/utils/ollamaExecutor.ts
+@@ -0,0 +1,183 @@
++import { Logger, ResponseCache, responseCache } from "@ask-llm/shared";
++import {
++  API,
++  AVAILABILITY_TIMEOUT_MS,
++  DEFAULT_BASE_URL,
++  ERROR_MESSAGES,
++  MODELS,
++  OLLAMA_HOST_ENV,
++  STATUS_MESSAGES,
++} from "../constants.js";
++
++interface OllamaChatResponse {
++  model: string;
++  message?: { role?: string; content?: string };
++  done?: boolean;
++  prompt_eval_count?: number;
++  eval_count?: number;
++}
++
++interface OllamaErrorResponse {
++  error?: string;
++}
++
++interface OllamaTagsResponse {
++  models?: Array<{ name: string }>;
++}
++
++export interface OllamaExecutorOptions {
++  prompt: string;
++  model?: string;
++  onProgress?: (newOutput: string) => void;
++}
++
++export interface OllamaExecutorResult {
++  response: string;
++  model: string;
++}
++
++function getBaseUrl(): string {
++  const host = process.env[OLLAMA_HOST_ENV];
++  if (host) {
++    return host.replace(/\/+$/, "");
++  }
++  return DEFAULT_BASE_URL;
++}
++
++function isModelNotFoundError(errorText: string): boolean {
++  const lower = errorText.toLowerCase();
++  return ERROR_MESSAGES.MODEL_NOT_FOUND_SIGNALS.some((signal) => lower.includes(signal));
++}
++
++function formatStats(promptEvalCount: number | undefined, evalCount: number | undefined, model: string): string {
++  const parts: string[] = [];
++  if (promptEvalCount != null) parts.push(`${promptEvalCount.toLocaleString()} input tokens`);
++  if (evalCount != null) parts.push(`${evalCount.toLocaleString()} output tokens`);
++  parts.push(`model: ${model}`);
++  return parts.length > 0 ? `\n\n[Ollama stats: ${parts.join(", ")}]` : "";
++}
++
++async function callOllama(baseUrl: string, model: string, prompt: string): Promise<OllamaChatResponse> {
++  const url = `${baseUrl}${API.CHAT}`;
++  let response: Response;
++
++  try {
++    response = await globalThis.fetch(url, {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({
++        model,
++        messages: [{ role: "user", content: prompt }],
++        stream: false,
++      }),
++    });
++  } catch (error) {
++    const msg = error instanceof Error ? error.message : String(error);
++    throw new Error(`${ERROR_MESSAGES.SERVER_UNREACHABLE} (${msg})`);
++  }
++
++  if (!response.ok) {
++    let errorBody: OllamaErrorResponse = {};
++    try {
++      errorBody = (await response.json()) as OllamaErrorResponse;
++    } catch {
++      /* empty */
++    }
++    const errorText = errorBody.error ?? `HTTP ${response.status}`;
++    throw new Error(errorText);
++  }
++
++  return (await response.json()) as OllamaChatResponse;
++}
++
++export async function isProviderAvailable(baseUrl?: string): Promise<boolean> {
++  const url = `${baseUrl ?? getBaseUrl()}${API.TAGS}`;
++  const controller = new AbortController();
++  const timer = setTimeout(() => controller.abort(), AVAILABILITY_TIMEOUT_MS);
++
++  try {
++    const response = await globalThis.fetch(url, { signal: controller.signal });
++    clearTimeout(timer);
++    return response.ok;
++  } catch {
++    clearTimeout(timer);
++    return false;
++  }
++}
++
++export async function listModels(baseUrl?: string): Promise<string[]> {
++  const url = `${baseUrl ?? getBaseUrl()}${API.TAGS}`;
++  const controller = new AbortController();
++  const timer = setTimeout(() => controller.abort(), AVAILABILITY_TIMEOUT_MS);
++
++  try {
++    const response = await globalThis.fetch(url, { signal: controller.signal });
++    clearTimeout(timer);
++    if (!response.ok) return [];
++    const data = (await response.json()) as OllamaTagsResponse;
++    return data.models?.map((m) => m.name) ?? [];
++  } catch {
++    clearTimeout(timer);
++    return [];
++  }
++}
++
++export async function executeOllamaCLI(options: OllamaExecutorOptions): Promise<OllamaExecutorResult> {
++  const { prompt, onProgress } = options;
++  const model = options.model || MODELS.DEFAULT;
++  const baseUrl = getBaseUrl();
++
++  const cacheKey = ResponseCache.buildKey("ollama", prompt, model);
++  const cached = responseCache.get(cacheKey);
++  if (cached) {
++    Logger.debug("Response cache hit for ollama");
++    return { response: cached, model };
++  }
++
++  try {
++    const data = await callOllama(baseUrl, model, prompt);
++    const content = data.message?.content ?? "";
++
++    if (!content) {
++      Logger.debug("Ollama returned empty content, using raw response");
++      const raw = JSON.stringify(data);
++      return { response: raw, model: data.model ?? model };
++    }
++
++    const response = content + formatStats(data.prompt_eval_count, data.eval_count, data.model ?? model);
++
++    if (onProgress) {
++      onProgress(content.slice(-150));
++    }
++
++    responseCache.set(cacheKey, response);
++    return { response, model: data.model ?? model };
++  } catch (error) {
++    const errorMessage = error instanceof Error ? error.message : String(error);
++
++    if (isModelNotFoundError(errorMessage) && model !== MODELS.FALLBACK) {
++      Logger.warn(`${STATUS_MESSAGES.MODEL_NOT_FOUND_SWITCHING} Falling back to ${MODELS.FALLBACK}.`);
++      Logger.debug(`Status: ${STATUS_MESSAGES.FALLBACK_RETRY}`);
++
++      try {
++        const data = await callOllama(baseUrl, MODELS.FALLBACK, prompt);
++        const content = data.message?.content ?? "";
++        const response = content + formatStats(data.prompt_eval_count, data.eval_count, data.model ?? MODELS.FALLBACK);
++
++        Logger.warn(`Successfully executed with ${MODELS.FALLBACK} fallback.`);
++        Logger.debug(`Status: ${STATUS_MESSAGES.FALLBACK_SUCCESS}`);
++
++        if (onProgress) {
++          onProgress(content.slice(-150));
++        }
++
++        return { response, model: data.model ?? MODELS.FALLBACK };
++      } catch (fallbackError) {
++        const fallbackMsg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
++        throw new Error(`${MODELS.DEFAULT} model not found, ${MODELS.FALLBACK} fallback also failed: ${fallbackMsg}`);
++      }
++    }
++
++    throw error;
++  }
++}
+diff --git a/packages/shared/src/registry.ts b/packages/shared/src/registry.ts
+index 26a37d6..09074af 100644
+--- a/packages/shared/src/registry.ts
++++ b/packages/shared/src/registry.ts
+@@ -14,17 +14,17 @@ export interface UnifiedTool {
+     arguments?: Array<{
+       name: string;
+       description: string;
+       required: boolean;
+     }>;
+   };
+ 
+   execute: (args: BaseToolArguments, onProgress?: (newOutput: string) => void) => Promise<string>;
+-  category?: "simple" | "gemini" | "codex" | "utility";
++  category?: "simple" | "gemini" | "codex" | "ollama" | "utility";
+ }
+ 
+ export const toolRegistry: UnifiedTool[] = [];
+ 
+ export async function executeTool(
+   toolName: string,
+   args: BaseToolArguments,
+   onProgress?: (newOutput: string) => void,

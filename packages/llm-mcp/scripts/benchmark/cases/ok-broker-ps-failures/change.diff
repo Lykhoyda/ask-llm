@@ -1,0 +1,350 @@
+diff --git a/packages/claude-plugin/scripts/codex-pair-watch.mts b/packages/claude-plugin/scripts/codex-pair-watch.mts
+index d94f948..3c26f49 100755
+--- a/packages/claude-plugin/scripts/codex-pair-watch.mts
++++ b/packages/claude-plugin/scripts/codex-pair-watch.mts
+@@ -678,23 +678,25 @@ async function runWithBroker({
+ }: CodexCall & { markerDir: string }): Promise<string> {
+   const state = readBrokerState(markerDir);
+   if (!state || !isBrokerDescriptorEligible(state)) {
+     const err: ReviewError = new Error("runWithBroker: broker descriptor unavailable");
+     err.brokerFailure = true;
+     err.brokerPhase = "connect";
+     throw err;
+   }
++  const deadline = Date.now() + timeoutMs;
++  // A warm broker must complete its handshake within two seconds, inside its budget.
++  const connectMs = Math.min(2000, Math.floor(timeoutMs / 4));
+   let connection: Awaited<ReturnType<typeof initializeBroker>>["connection"] | null = null;
+   let rpc: Awaited<ReturnType<typeof initializeBroker>>["rpc"];
+   try {
+-    // A warm broker must complete its handshake within two seconds.
+     const init = await initializeBroker(state.transportUrl, brokerClientInfo(), {
+-      handshakeTimeoutMs: 2000,
+-      initializeTimeoutMs: 2000,
++      handshakeTimeoutMs: connectMs,
++      initializeTimeoutMs: connectMs,
+     });
+     connection = init.connection;
+     rpc = init.rpc;
+   } catch (caught) {
+     const err = caught as ReviewError;
+     if (err && typeof err === "object") {
+       err.brokerFailure = true;
+       err.brokerPhase = err.brokerPhase || "connect";
+@@ -706,17 +708,17 @@ async function runWithBroker({
+       connection,
+       rpc,
+       cwd: markerDir,
+       // The review prompt already contains base instructions.
+       baseInstructions: "",
+       prompt,
+       model,
+       effort: DEFAULT_REASONING_EFFORT,
+-      timeoutMs,
++      timeoutMs: Math.max(0, deadline - Date.now()),
+     });
+   } finally {
+     if (connection) {
+       try {
+         connection.close(1000, "review done");
+       } catch {
+         // best-effort
+       }
+@@ -733,49 +735,59 @@ async function runCodexWithFallback({
+   prompt,
+   timeoutMs,
+   model,
+   fallbackModel,
+   markerDir,
+ }: ReviewCall): Promise<{ response: string; fellBack: boolean; viaBroker?: boolean }> {
+   // Broker failures retry directly; quota uses the fallback model; transients consume one retry.
+   let retryPrimary = true;
++  let directTimeoutMs = timeoutMs;
+   if (isBrokerEnabled(markerDir)) {
++    const deadline = Date.now() + timeoutMs;
+     try {
++      // Half the budget leaves a stalled broker's direct fallback the rest, so the review fits one timeout.
+       return {
+-        response: await runWithBroker({ prompt, model, timeoutMs, markerDir }),
++        response: await runWithBroker({ prompt, model, timeoutMs: Math.floor(timeoutMs / 2), markerDir }),
+         fellBack: false,
+         viaBroker: true,
+       };
+     } catch (caught) {
+       const err = caught as ReviewError;
++      directTimeoutMs = deadline - Date.now();
+       const quota = isQuotaError(err);
+       if (!quota && !err?.brokerFailure && !isTransientError(err)) throw err;
+       try {
+         await appendLog(markerDir, {
+           timestamp: new Date().toISOString(),
+           verdict: "broker_fallback",
+           reason: `${err.brokerPhase || "model"}: ${err.message ?? String(err)}`,
+         });
+       } catch {
+         // best-effort; logging failure must never break the hook
+       }
+-      if (quota) return runFallbackModel(err, { prompt, timeoutMs, model, fallbackModel, markerDir });
++      if (quota) return runFallbackModel(err, { prompt, timeoutMs: directTimeoutMs, model, fallbackModel, markerDir });
+       retryPrimary = Boolean(err?.brokerFailure);
+     }
+   }
+   try {
+-    const call = { prompt, model, timeoutMs, markerDir };
++    const call = { prompt, model, timeoutMs: directTimeoutMs, markerDir };
+     return {
+       response: retryPrimary ? await spawnCodexWithRetry(call) : await spawnCodex(call),
+       fellBack: false,
+     };
+   } catch (err) {
+     if (!isQuotaError(err)) throw err;
+-    return runFallbackModel(err as ReviewError, { prompt, timeoutMs, model, fallbackModel, markerDir });
++    return runFallbackModel(err as ReviewError, {
++      prompt,
++      timeoutMs: directTimeoutMs,
++      model,
++      fallbackModel,
++      markerDir,
++    });
+   }
+ }
+ 
+ async function runFallbackModel(
+   err: ReviewError,
+   { prompt, timeoutMs, model, fallbackModel, markerDir }: ReviewCall,
+ ): Promise<{ response: string; fellBack: boolean }> {
+   if (model !== fallbackModel) {
+diff --git a/packages/claude-plugin/scripts/lib/broker-lifecycle.mts b/packages/claude-plugin/scripts/lib/broker-lifecycle.mts
+index 8b964c4..221d3c6 100644
+--- a/packages/claude-plugin/scripts/lib/broker-lifecycle.mts
++++ b/packages/claude-plugin/scripts/lib/broker-lifecycle.mts
+@@ -36,26 +36,28 @@ export interface BrokerDescriptor {
+   isolatedHome?: string;
+   sessionId?: string | null;
+   protocolVersion?: string;
+   pluginVersion?: string;
+   startedAt?: string;
+   logPath?: string;
+ }
+ 
++type BrokerLiveness = "live" | "dead" | "unknown";
++
+ interface BootstrapDeps {
+   spawnBroker?: (markerDir: string, transportUrl: string, isolatedHome: string) => ChildProcess;
+   initializeBroker?: (
+     transportUrl: string,
+     clientInfo: ClientInfo,
+     options: { handshakeTimeoutMs?: number; initializeTimeoutMs?: number },
+   ) => Promise<BrokerSession>;
+   pollSocketReachable?: (transportUrl: string, budgetMs: number) => Promise<boolean>;
+   readCodexVersion?: () => string;
+-  isRecordedBroker?: (descriptor: BrokerDescriptor) => boolean;
++  brokerLiveness?: (descriptor: BrokerDescriptor) => BrokerLiveness;
+   killPid?: (pid: number, graceMs: number) => Promise<boolean>;
+   unlinkSock?: (transportUrl: string, markerDir: string) => Promise<void>;
+ }
+ 
+ export interface BootstrapOptions {
+   budgetMs?: number;
+   injectDeps?: BootstrapDeps;
+   sessionId?: string;
+@@ -178,63 +180,71 @@ function readLockFile(lockPath: string, file: string): string | null {
+     return null;
+   }
+ }
+ 
+ // Return a lock if another reclaimer replaced it after our stale check.
+ function reclaimAbandonedLock(lockPath: string): boolean {
+   const owner = readLockFile(lockPath, LOCK_OWNER_FILE);
+   if (!isAbandonedLock(lockPath, owner)) return false;
++  // Look the orphan up before claiming, so an unknown ps leaves the lock and its record in place.
++  const orphan = findAbandonedBroker(lockPath);
++  if (!orphan) return false;
+   const claimed = `${lockPath}.abandoned.${process.pid}.${Date.now()}`;
+   try {
+     renameSync(lockPath, claimed);
+   } catch {
+     return false;
+   }
+   if (readLockFile(claimed, LOCK_OWNER_FILE) !== owner) {
+     try {
+       renameSync(claimed, lockPath);
+     } catch {}
+     return false;
+   }
+-  recoverAbandonedBootstrap(claimed);
++  stopAbandonedBroker(orphan);
+   rmSync(claimed, { recursive: true, force: true });
+   return true;
+ }
+ 
+ function isAbandonedLock(lockPath: string, owner: string | null): boolean {
+   try {
+     if (Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS) return true;
+     return owner !== null && !isPidAlive(JSON.parse(owner)?.pid);
+   } catch {
+     return false;
+   }
+ }
+ 
+-// The transport is recorded before spawning, so a broker orphaned at any point is found by it.
+-function recoverAbandonedBootstrap(lockPath: string): void {
++// The transport is recorded before spawning, so a broker orphaned at any point is found by it; null means ps failed.
++function findAbandonedBroker(lockPath: string): { pids: number[]; isolatedHome?: string } | null {
+   let spawned: { isolatedHome?: unknown; transportUrl?: unknown };
+   try {
+     const record = readLockFile(lockPath, LOCK_SPAWN_FILE) ?? readLockFile(lockPath, `${LOCK_SPAWN_FILE}.tmp`);
+     spawned = JSON.parse(record ?? "");
+-    if (!isIsolatedBrokerHome(spawned.isolatedHome)) return;
+-    if (spawned.transportUrl !== chooseTransport(spawned.isolatedHome)) return;
++    if (!isIsolatedBrokerHome(spawned.isolatedHome)) return { pids: [] };
++    if (spawned.transportUrl !== chooseTransport(spawned.isolatedHome)) return { pids: [] };
+   } catch {
+-    return;
++    return { pids: [] };
+   }
+-  for (const pid of findBrokerPids(spawned.transportUrl)) {
++  const pids = findBrokerPids(spawned.transportUrl);
++  return pids && { pids, isolatedHome: spawned.isolatedHome };
++}
++
++function stopAbandonedBroker({ pids, isolatedHome }: { pids: number[]; isolatedHome?: string }): void {
++  for (const pid of pids) {
+     try {
+       process.kill(-pid, "SIGKILL");
+     } catch {
+       try {
+         process.kill(pid, "SIGKILL");
+       } catch {}
+     }
+   }
+-  removeIsolatedBrokerHome(spawned.isolatedHome);
++  removeIsolatedBrokerHome(isolatedHome);
+ }
+ 
+ function recordBootstrapSpawn(lockPath: string, spawned: { isolatedHome: string; transportUrl: string }): void {
+   const file = join(lockPath, LOCK_SPAWN_FILE);
+   writeFileSync(`${file}.tmp`, JSON.stringify(spawned));
+   renameSync(`${file}.tmp`, file);
+ }
+ 
+@@ -382,21 +392,29 @@ export async function bootstrapBroker(
+   let isolatedHome: string | null = null;
+   let connection: BrokerSession["connection"] | null = null; // hoisted so the catch block can close on descriptor-write failure
+   try {
+     const previous = readBrokerDescriptorSync(markerDir);
+     if (previous) {
+       const startedAt = Date.parse(previous.startedAt ?? "");
+       const ageMs = Date.now() - startedAt;
+       const expired = !Number.isFinite(ageMs) || ageMs >= BROKER_OWNER_TTL_MS || ageMs < -5 * 60 * 1000;
+-      const live = !expired && (injectDeps?.isRecordedBroker ?? isRecordedBroker)(previous);
++      const liveness = expired ? null : (injectDeps?.brokerLiveness ?? brokerLiveness)(previous);
++      // Unverifiable liveness keeps the recorded broker and starts no second one; edits fall back to direct if it fails.
++      if (liveness === "unknown") return null;
++      const live = liveness === "live";
+       if (hasCredentials && live && hasCurrentBrokerAuth(previous.isolatedHome, options.sourceHome)) {
+         return previous;
+       }
+-      await teardownBroker(markerDir, { lockHeld: true, injectDeps, onlyIfCredentialMissing: !hasCredentials && live });
++      const retired = await teardownBroker(markerDir, {
++        lockHeld: true,
++        injectDeps,
++        onlyIfCredentialMissing: !hasCredentials && live,
++      });
++      if (!retired) return null;
+     }
+     if (!hasCredentials) return null;
+     isolatedHome = createIsolatedBrokerHome({ sourceHome: options.sourceHome });
+     const transportUrl = chooseTransport(isolatedHome);
+     recordBootstrapSpawn(lockPath, { isolatedHome, transportUrl });
+     child = spawnFn(markerDir, transportUrl, isolatedHome);
+ 
+     // Never extend the bootstrap deadline with a minimum timeout floor.
+@@ -492,56 +510,53 @@ export function isPidAlive(pid: unknown): pid is number {
+   } catch (err) {
+     // EPERM still means the process may be alive; only ESRCH proves absence.
+     if ((err as NodeJS.ErrnoException)?.code === "EPERM") return true;
+     return false;
+   }
+ }
+ 
+ // Descriptors outlive crashes and reboots, so a recorded pid may since belong to an unrelated process.
+-export function isRecordedBroker(descriptor: Pick<BrokerDescriptor, "pid" | "transportUrl">): boolean {
+-  if (IS_WINDOWS || !isPidAlive(descriptor.pid) || typeof descriptor.transportUrl !== "string") return false;
++export function brokerLiveness(descriptor: Pick<BrokerDescriptor, "pid" | "transportUrl">): BrokerLiveness {
++  if (IS_WINDOWS || !isPidAlive(descriptor.pid) || typeof descriptor.transportUrl !== "string") return "dead";
+   try {
+     const args = execFileSync("ps", ["-ww", "-o", "args=", "-p", String(descriptor.pid)], {
+       encoding: "utf-8",
+       timeout: 2000,
+     });
+-    return isBrokerCommand(args, descriptor.transportUrl);
++    return isBrokerCommand(args, descriptor.transportUrl) ? "live" : "dead";
+   } catch {
+-    return false;
++    // ps also exits non-zero when the pid exited after the liveness probe.
++    return isPidAlive(descriptor.pid) ? "unknown" : "dead";
+   }
+ }
+ 
+ function isBrokerCommand(args: string, transportUrl: string): boolean {
+   const argv = args.trim().split(/\s+/);
+   const at = argv.indexOf("app-server");
+   return (
+     at > 0 &&
+     /^codex(\.\w+)?$/.test(basename(argv[at - 1])) &&
+     argv.slice(at + 1).join(" ") === `--listen ${transportUrl}`
+   );
+ }
+ 
+-function findBrokerPids(transportUrl: string): number[] {
++function findBrokerPids(transportUrl: string): number[] | null {
+   if (IS_WINDOWS) return [];
+   try {
+     const table = execFileSync("ps", ["-ax", "-ww", "-o", "pid=,args="], { encoding: "utf-8", timeout: 2000 });
+     return table.split("\n").flatMap((line) => {
+       const row = line.match(/^\s*(\d+)\s+(.*)$/);
+       return row && isBrokerCommand(row[2], transportUrl) ? [Number(row[1])] : [];
+     });
+   } catch {
+-    return [];
++    return null;
+   }
+ }
+ 
+-async function killRecordedBroker(descriptor: BrokerDescriptor, graceMs: number): Promise<boolean> {
+-  return isRecordedBroker(descriptor) ? killPidGracefully(descriptor.pid, graceMs) : false;
+-}
+-
+ async function killPidGracefully(pid: number, graceMs: number): Promise<boolean> {
+   if (!isPidAlive(pid)) return false;
+   try {
+     if (IS_WINDOWS) {
+       // Windows has no graceful SIGTERM path.
+       terminateProcessTree({ pid, killed: false, exitCode: null }, "SIGTERM");
+       return true;
+     }
+@@ -655,19 +670,21 @@ export async function teardownBroker(
+       try {
+         source = readlinkSync(join(descriptor.isolatedHome, "auth.json"));
+         statSync(resolvePath(descriptor.isolatedHome, source));
+         return null;
+       } catch (error) {
+         if (!source || (error as NodeJS.ErrnoException).code !== "ENOENT") return null;
+       }
+     }
++    // An unverified pid is never signaled, and its state is kept so the broker is not orphaned.
++    const liveness = (injectDeps?.brokerLiveness ?? brokerLiveness)(descriptor);
++    if (liveness === "unknown") return null;
+     try {
+-      if (injectDeps?.killPid) await injectDeps.killPid(descriptor.pid, graceMs);
+-      else await killRecordedBroker(descriptor, graceMs);
++      if (liveness === "live") await (injectDeps?.killPid ?? killPidGracefully)(descriptor.pid, graceMs);
+     } catch {
+       // best-effort
+     }
+     try {
+       await unlinkSockFn(descriptor.transportUrl, markerDir);
+     } catch {
+       // best-effort
+     }

@@ -1,0 +1,10 @@
+{
+  "id": "ok-unparsed-pair-replies",
+  "kind": "healthy",
+  "change": {
+    "commit": "333e222f75965cfff660bad456a3ff1235b49e6a",
+    "subject": "fix(llm-mcp): record unrecognised codex-pair reviewer replies as unparsed, not clean (#417)",
+    "body": "* fix(codex-pair): record unrecognised reviewer replies as unparsed, not clean\n\nA reviewer reply that matched neither the JSON verdict contract nor the\nlegacy NONE / [HIGH]/[MED]/[LOW] format fell through the legacy parser to\nempty concern lists, so the per-edit hook cached it and logged verdict\n`none`, indistinguishable from a clean review.\n\nA review now counts as successful only when the reply is recognised.\nAnything else is logged with verdict `unparsed` (plus a short reply\nexcerpt), surfaced once as `codex-pair UNPARSED`, kept out of the review\ncache, and counted towards the consecutive-failure auto-pause through the\nsame path as other non-quota failures. The parser's accepted formats are\nunchanged; Grok CLI inherits this through the shared hook scripts.\n\n* no-mistakes(review): Scope unparsed-verdict docs and changeset to shared hooks"
+  },
+  "bugs": []
+}

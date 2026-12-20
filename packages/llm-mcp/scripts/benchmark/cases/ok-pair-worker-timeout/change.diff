@@ -1,0 +1,90 @@
+diff --git a/packages/llm-mcp/scripts/codex-pair-debounce-worker.mts b/packages/llm-mcp/scripts/codex-pair-debounce-worker.mts
+index 625c7b7..541e11f 100755
+--- a/packages/llm-mcp/scripts/codex-pair-debounce-worker.mts
++++ b/packages/llm-mcp/scripts/codex-pair-debounce-worker.mts
+@@ -32,17 +32,20 @@ async function main() {
+   await sleep(Number.isFinite(settleMs) ? settleMs : 15_000);
+ 
+   const payload = JSON.stringify({
+     hook_event_name: "PostToolUse",
+     tool_name: tool,
+     tool_input: { file_path: file },
+     session_id: process.env.CP_SESSION_ID || "",
+   });
+-  const codexTimeout = Number(process.env.ASK_CODEX_TIMEOUT_MS ?? 800_000);
++  const codexTimeout =
++    [process.env.CP_TIMEOUT_MS, process.env.ASK_CODEX_TIMEOUT_MS]
++      .map(Number)
++      .find((ms) => Number.isFinite(ms) && ms > 0) ?? 800_000;
+   const lockTtlMs = Math.max(codexTimeout, INFLIGHT_TTL_MIN_MS) + 60_000;
+   const giveUpAt = Date.now() + lockTtlMs;
+   for (;;) {
+     const decision = decideReview({ record: readEditRecord(markerDir, file), myGeneration, now: Date.now(), maxMs });
+     if (!decision.review) break;
+     const lock = tryAcquireInflightLock(markerDir, file, lockTtlMs);
+     if (lock.acquired) {
+       try {
+diff --git a/packages/llm-mcp/scripts/codex-pair-watch.mts b/packages/llm-mcp/scripts/codex-pair-watch.mts
+index e1bbeb7..5bf70f6 100755
+--- a/packages/llm-mcp/scripts/codex-pair-watch.mts
++++ b/packages/llm-mcp/scripts/codex-pair-watch.mts
+@@ -838,38 +838,41 @@ async function runFallbackModel(
+ // If worker spawn fails, the caller reviews synchronously.
+ function spawnDebounceWorker({
+   markerDir,
+   filePath,
+   toolName,
+   generation,
+   settleMs,
+   maxMs,
++  timeoutMs,
+   sessionId,
+ }: {
+   markerDir: string;
+   filePath: string;
+   toolName: string;
+   generation: number;
+   settleMs: number;
+   maxMs: number;
++  timeoutMs: number;
+   sessionId: string | undefined;
+ }): boolean {
+   try {
+     const worker = spawn(process.execPath, [join(SCRIPT_DIR, "codex-pair-debounce-worker.mjs")], {
+       detached: true,
+       stdio: "ignore",
+       env: {
+         ...process.env,
+         CP_MARKER_DIR: markerDir,
+         CP_FILE: filePath,
+         CP_TOOL: toolName,
+         CP_GENERATION: String(generation),
+         CP_SETTLE_MS: String(settleMs),
+         CP_MAX_MS: String(maxMs),
++        CP_TIMEOUT_MS: String(timeoutMs),
+         CP_SESSION_ID: sessionId ?? "",
+       },
+     });
+     worker.on("error", () => {});
+     worker.unref();
+     return true;
+   } catch {
+     return false;
+@@ -1034,16 +1037,17 @@ async function main() {
+       });
+     const spawned = spawnDebounceWorker({
+       markerDir,
+       filePath,
+       toolName,
+       generation: record.generation,
+       settleMs: effectiveDebounceMs,
+       maxMs: config.debounceMaxMs,
++      timeoutMs: config.timeoutMs,
+       sessionId: payload?.session_id,
+     });
+     if (spawned) {
+       // Drain pending verdicts only after worker dispatch to avoid double emission.
+       const pendingMessages = drainPending(markerDir);
+       if (pendingMessages.length > 0) {
+         await emitSystemMessage(joinPendingForSurface(pendingMessages));
+       } else {

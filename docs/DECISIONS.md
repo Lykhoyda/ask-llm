@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-221: Score wrapped reviewers on this repository's own fixed bugs, locally
+
+**Status:** Accepted (2026-12-20). Complements ADR-100.
+
+**Context:** Claude Code's `/eval-builder` measures a reviewer by replaying pull requests that introduced a bug someone later fixed, three times each, and scoring recall (known bugs caught) and noise (comments on pull requests no fix touched). ADR-100's harness has four hand-written fixtures, runs only Codex, and its CI-gating idea waited for 8 to 10 fixtures and measured run-to-run variance. Live provider calls must stay off CI and run only on a maintainer's signed-in subscriptions.
+
+**Decision:** Add a review recall benchmark beside the ADR-100 harness in `packages/llm-mcp/scripts/benchmark/`. `mine-cases` traces each `fix` commit on `main` to the change that wrote the lines it replaced (`git blame` on the fix's parent) and writes that change's diff with the replaced lines as known bugs; it also writes healthy cases, changes at least 30 days old whose lines no `fix` commit replaced. The first set is 12 fixed-bug changes with 19 known bugs and 6 healthy changes, chosen by hand to skip fixes that followed an outside change (a CLI release, a model rename) or whose replaced lines cover most of a file. `review-recall` sends one prompt per case through the `ask-llm-mcp machine` review route with an exact model pin, from an empty folder so the reviewer cannot read the fixed code. A finding catches a bug when it names the bug's file and a line within 3 lines of a replaced line; every finding on a healthy change is noise; a failed call, including one a fallback model answered, is counted apart, never as a miss. The runner refuses CI markers, strips API keys and cloud-billing variables from the child environment, and reads each allowance before and after each reviewer: `codex app-server` rate limits, the sandboxed `agy /quota` probe (ADR-216), and the plan windows Claude Code reports beside one tiny Haiku call. `scripts/check-workflow-security.ts` rejects the runner in workflow files.
+
+**Consequences:** Recall and noise can be compared across wrapped reviewers on real bugs from this repository, with their spread over repeats. Results live in `docs/benchmarks/review-recall.md`. Line matching misses a finding that names the right problem at a different line and credits one that lands near a replaced line for another reason; widening the tolerance trades one error for the other. Blame also marks incidental lines a fix rewrote, such as an import. Each review spends subscription allowance, so passes stay small and more repeats are added only for reviewers with more than half their allowance left. CI gating stays off: the benchmark makes live calls.
+
 ## ADR-220: Keep qwen3.8:27b as the Ollama default and document qwen4:35b-a3b as the larger option
 
 **Status:** Accepted (2026-12-20). Complements ADR-153.

@@ -1,0 +1,68 @@
+diff --git a/packages/grok-mcp/src/utils/grokCliExecutor.ts b/packages/grok-mcp/src/utils/grokCliExecutor.ts
+index dbac191..b9d17bb 100644
+--- a/packages/grok-mcp/src/utils/grokCliExecutor.ts
++++ b/packages/grok-mcp/src/utils/grokCliExecutor.ts
+@@ -43,16 +43,18 @@ export interface GrokCliExecutorResult {
+   sessionId: undefined;
+   usage: UsageStats;
+   harness: "grok-cli";
+ }
+ 
+ export const GROK_CLI_PROMPT_FILE_THRESHOLD_BYTES = EXECUTION.STDIN_THRESHOLD_BYTES;
+ const GROK_CLI_PROMPT_FILE_FLAG = "--prompt-file";
+ const CAPABILITY_PROBE_TIMEOUT_MS = 5000;
++const SANDBOX_STARTUP_FAILURE =
++  /sandbox.*\b(fail|could not|couldn't|cannot|can't|unable|unavailable|not available|error)|\b(fail|could not|couldn't|cannot|can't|unable|error).*sandbox/;
+ 
+ function isPresent(value: string | undefined): value is string {
+   return value !== undefined && value.length > 0;
+ }
+ 
+ function redactCliSecrets(message: string): string {
+   let result = message;
+   for (const secret of [process.env.XAI_API_KEY, process.env.GROK_API_KEY].filter(isPresent)) {
+@@ -110,16 +112,22 @@ function classifyCliError(error: unknown, model: string, promptFile = false): Er
+       "Grok CLI harness is unavailable. Install Grok Build from https://x.ai/cli/install.sh and verify headless JSON support with `grok --help`. No fallback was attempted.",
+     );
+   }
+   if (promptFile && lower.includes("prompt-file")) {
+     return new Error(
+       `Grok CLI rejected --prompt-file, which Ask LLM uses for prompts larger than ${GROK_CLI_PROMPT_FILE_THRESHOLD_BYTES} bytes: ${detail}. Update Grok Build to a version that supports --prompt-file, or shorten the prompt. No fallback was attempted.`,
+     );
+   }
++  // Before auth/quota/safety: a sandbox backend error such as "connection refused" names no model outcome.
++  if (SANDBOX_STARTUP_FAILURE.test(lower) || lower.includes("docker.sock") || lower.includes("docker daemon")) {
++    return new Error(
++      `Grok CLI harness failed: the read-only sandbox could not start, so no request reached Grok and this is not a safety refusal: ${detail}. Check the sandbox backend Grok Build uses on this machine (for example its Docker socket) and retry. No fallback was attempted.`,
++    );
++  }
+   if (["unauthorized", "authentication", "login", "api key", "401", "403"].some((part) => lower.includes(part))) {
+     return new Error(
+       "Grok CLI authentication failed. Run `grok login` or configure XAI_API_KEY for headless use. Credentials were not logged or returned. No fallback was attempted.",
+     );
+   }
+   if (["unknown model", "invalid model", "model not found", "unsupported model"].some((part) => lower.includes(part))) {
+     return new Error(
+       `Grok CLI model "${model}" is unavailable. Run \`grok models\` and pass an exact listed ID. No fallback was attempted.`,
+diff --git a/packages/shared/src/machine.ts b/packages/shared/src/machine.ts
+index b577629..fa27aca 100644
+--- a/packages/shared/src/machine.ts
++++ b/packages/shared/src/machine.ts
+@@ -273,16 +273,17 @@ const TOOL_FAILURE_SIGNALS = [
+ 
+ function matchesAny(message: string, signals: RegExp[]): boolean {
+   return signals.some((signal) => signal.test(message));
+ }
+ 
+ export function classifyProviderFailure(error: unknown): ProviderFailureKind {
+   const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+ 
++  if (message.startsWith("grok cli harness failed: the read-only sandbox could not start,")) return "unavailable";
+   if (matchesAny(message, AUTH_FAILURE_SIGNALS)) return "auth_failed";
+   if (matchesAny(message, QUOTA_FAILURE_SIGNALS)) return "rate_limited";
+   if (matchesAny(message, TIMEOUT_FAILURE_SIGNALS)) return "timeout";
+   if (matchesAny(message, TOOL_FAILURE_SIGNALS)) return "tool_unavailable";
+   return "unavailable";
+ }
+ 
+ function* extractJsonObjects(raw: string): Generator<string> {

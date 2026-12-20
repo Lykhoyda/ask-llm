@@ -1,0 +1,10 @@
+{
+  "id": "ok-pair-review-semantics",
+  "kind": "healthy",
+  "change": {
+    "commit": "2f9b9fa3407c836cb775c8ab9b88f5de950788c8",
+    "subject": "refactor(llm-mcp): extract shared pair review semantics (#454)",
+    "body": ""
+  },
+  "bugs": []
+}

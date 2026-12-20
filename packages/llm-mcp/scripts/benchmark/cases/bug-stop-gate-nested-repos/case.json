@@ -1,0 +1,37 @@
+{
+  "id": "bug-stop-gate-nested-repos",
+  "kind": "bug",
+  "change": {
+    "commit": "0066c4b3c8ef6958158eed38621423b8ec9d560b",
+    "subject": "fix(claude-plugin): preserve Stop gate findings in nested repos and path aliases (#350)",
+    "body": "* fix(claude-plugin): gate HIGHs in untracked nested repos and across path aliases\n\nThe codex-pair Stop gate treats a porcelain '?? dir/' record as a dirty\nprefix, because git reports an untracked nested repository only as that\ndirectory. appendLog now records the canonical path of each logged file,\nand the gate groups log entries by canonical path in log order so an\nolder alias's review list can no longer replace the current-content\nreview; read-time canonicalization stays for logs written before this.\n\n* fix(claude-plugin): match codex-pair-log --file by canonical path\n\nThe hook now logs canonical paths, so the viewer resolves both the\nrequested path and each entry's path before comparing them.\n\n* no-mistakes(document): Document canonical codex-pair log paths"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "7af58c74d6a1eb692289d205a3704cc8a42c2620",
+        "subject": "fix(llm-mcp): correct nested-repo Stop gating and cache canonical paths (#365)"
+      },
+      "locations": [
+        {
+          "file": "packages/claude-plugin/scripts/codex-pair-stop-gate.mts",
+          "lines": [
+            [
+              162,
+              162
+            ]
+          ]
+        },
+        {
+          "file": "packages/claude-plugin/scripts/lib/stop-gate.mts",
+          "lines": [
+            [
+              165,
+              165
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

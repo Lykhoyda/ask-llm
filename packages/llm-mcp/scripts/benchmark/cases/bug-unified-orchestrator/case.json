@@ -1,0 +1,90 @@
+{
+  "id": "bug-unified-orchestrator",
+  "kind": "bug",
+  "change": {
+    "commit": "8d3cb4451ff02c4ba1c5308e1bc37a0b8c02dfc1",
+    "subject": "feat: add unified LLM orchestrator (ask-llm-mcp)",
+    "body": "Single ask-llm tool with provider parameter replaces per-provider tool\nregistration. 312 tokens total (68% less than standalone Gemini's 973).\nAuto-detects installed CLIs, imports executors directly via ./executor\nsubpath. 7 tests across 2 files.\n\nADR-029: Unified tool pattern — one schema serves all providers.\nADR-030: Benchmark places orchestrator in Tier 1 (recommended default).\n\nCo-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "fc5db42bd943f9d318ebad51a4d2acca54b9c56e",
+        "subject": "fix: address 8 issues from Gemini+Codex cross-review"
+      },
+      "locations": [
+        {
+          "file": "packages/llm-mcp/src/index.ts",
+          "lines": [
+            [
+              35,
+              36
+            ],
+            [
+              83,
+              85
+            ],
+            [
+              100,
+              103
+            ],
+            [
+              117,
+              117
+            ],
+            [
+              128,
+              136
+            ],
+            [
+              157,
+              157
+            ],
+            [
+              174,
+              174
+            ],
+            [
+              178,
+              178
+            ],
+            [
+              182,
+              182
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "fix": {
+        "commit": "fa272ee9c5ea1bd8ea85673fc0a757a0cd81a509",
+        "subject": "fix(cli): reject unsupported root arguments and add help/version (#296)"
+      },
+      "locations": [
+        {
+          "file": "packages/llm-mcp/src/cli.ts",
+          "lines": [
+            [
+              6,
+              9
+            ]
+          ]
+        },
+        {
+          "file": "packages/llm-mcp/src/index.ts",
+          "lines": [
+            [
+              1,
+              1
+            ],
+            [
+              11,
+              19
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

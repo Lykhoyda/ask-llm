@@ -1,0 +1,254 @@
+diff --git a/packages/llm-mcp/scripts/codex-pair-watch.mts b/packages/llm-mcp/scripts/codex-pair-watch.mts
+index 9a23760..6d625f2 100755
+--- a/packages/llm-mcp/scripts/codex-pair-watch.mts
++++ b/packages/llm-mcp/scripts/codex-pair-watch.mts
+@@ -33,17 +33,17 @@ import {
+ import { type Frontmatter, parseFrontmatter } from "./lib/frontmatter.mts";
+ import type { HookInput } from "./lib/hook-input.mjs";
+ import { CLAUDE_PAIR_MODEL, resolveReviewer, runClaudeReview } from "./lib/pair-reviewer.mts";
+ import {
+   buildVerdictMessage,
+   type Concerns,
+   DEFAULT_SURFACE_THRESHOLD,
+   formatDuration,
+-  parseConcerns,
++  parseRecognizedConcerns,
+   parseResetHint,
+   VALID_THRESHOLDS,
+   VERDICT_PREFIXES,
+ } from "./lib/parser.mts";
+ import { IS_WINDOWS, terminateProcessTree } from "./lib/process.mts";
+ import { buildReviewPrompt } from "./lib/prompt.mts";
+ import { registerMarker } from "./lib/session-registry.mts";
+ import {
+@@ -1238,16 +1238,57 @@ async function main() {
+       });
+       await flushNoticeOnly();
+       process.exit(0);
+     }
+     const acquiredLockPath = lockResult.lockPath;
+     process.on("exit", () => releaseInflightLock(acquiredLockPath));
+   }
+ 
++  // Non-quota failures persist one streak across sessions, auto-pause at the threshold, and surface once each.
++  const reportReviewFailure = async (
++    verdict: string,
++    reason: string,
++    durationMs: number,
++    extra: Record<string, unknown> = {},
++  ): Promise<never> => {
++    const failureCount = recordReviewFailure(markerDir, reason);
++    const entry = {
++      timestamp: new Date().toISOString(),
++      tool: toolName,
++      file: filePath,
++      verdict,
++      contentHash: reviewedContentHash,
++      reason,
++      durationMs,
++      ...extra,
++    };
++    if (failureCount >= AUTOPAUSE_FAILURE_THRESHOLD) {
++      const paused = writeAutoPause(markerDir, { kind: "failures", reason });
++      await appendLog(markerDir, { ...entry, ...(paused ? { autoPaused: "failures" } : {}) });
++      if (paused) {
++        await emitSystemMessage(
++          `codex-pair auto-paused after ${AUTOPAUSE_FAILURE_THRESHOLD} consecutive review failures (last: ${reason}). Resume with /codex-pair-resume.`,
++        );
++      } else {
++        // A silent exit must still flush a queued auto-resume notice.
++        await flushNoticeOnly();
++      }
++      process.exit(0);
++    }
++    await appendLog(markerDir, entry);
++    const prefix = VERDICT_PREFIXES[verdict] ?? VERDICT_PREFIXES.error;
++    await emitSystemMessage(
++      `codex-pair ${prefix}: ${filePath} — review failed: ${reason} (${formatDuration(durationMs)}) (failure ${failureCount}/${AUTOPAUSE_FAILURE_THRESHOLD} before auto-pause)`,
++      reviewedContentHash,
++      filePath,
++    );
++    process.exit(0);
++  };
++
+   let response: string;
+   let fellBack = false;
+   try {
+     // Broker and direct modes share one fallback path.
+     const result =
+       reviewer === "claude"
+         ? await runClaudeReview(prompt, config.timeoutMs, markerDir)
+         : await runCodexWithFallback({
+@@ -1260,17 +1301,16 @@ async function main() {
+     response = result.response;
+     fellBack = result.fellBack;
+   } catch (err) {
+     if (reviewer === "claude" && isQuotaError(err) && err instanceof Error) {
+       Object.assign(err, { quotaExhausted: true });
+     }
+     const reason = err instanceof Error ? err.message : String(err);
+     const verdict = verdictFromError(err);
+-    const prefix = VERDICT_PREFIXES[verdict] ?? VERDICT_PREFIXES.error;
+     const durationMs = Date.now() - startedAt;
+ 
+     // Quota exhaustion writes one exclusive pause sentinel and stays silent thereafter.
+     if (err && typeof err === "object" && "quotaExhausted" in err && err.quotaExhausted) {
+       const resetHint = parseResetHint(reason);
+       const paused = writeAutoPause(markerDir, { kind: "quota", reason, resetHint });
+       await appendLog(markerDir, {
+         timestamp: new Date().toISOString(),
+@@ -1289,64 +1329,34 @@ async function main() {
+         );
+       } else {
+         // A silent exit must still flush a queued auto-resume notice.
+         await flushNoticeOnly();
+       }
+       process.exit(0);
+     }
+ 
+-    // Persist non-quota failure streaks across sessions to prevent repeated error spam.
+-    const failureCount = recordReviewFailure(markerDir, reason);
+-    if (failureCount >= AUTOPAUSE_FAILURE_THRESHOLD) {
+-      const paused = writeAutoPause(markerDir, { kind: "failures", reason });
+-      await appendLog(markerDir, {
+-        timestamp: new Date().toISOString(),
+-        tool: toolName,
+-        file: filePath,
+-        verdict,
+-        contentHash: reviewedContentHash,
+-        reason,
+-        durationMs,
+-        ...(paused ? { autoPaused: "failures" } : {}),
+-      });
+-      if (paused) {
+-        await emitSystemMessage(
+-          `codex-pair auto-paused after ${AUTOPAUSE_FAILURE_THRESHOLD} consecutive review failures (last: ${reason}). Resume with /codex-pair-resume.`,
+-        );
+-      } else {
+-        // A silent exit must still flush a queued auto-resume notice.
+-        await flushNoticeOnly();
+-      }
+-      process.exit(0);
+-    }
++    return reportReviewFailure(verdict, reason, durationMs);
++  }
+ 
+-    await appendLog(markerDir, {
+-      timestamp: new Date().toISOString(),
+-      tool: toolName,
+-      file: filePath,
+-      verdict,
+-      contentHash: reviewedContentHash,
+-      reason,
+-      durationMs,
++  // An unrecognised reply is a failed review, never "no concerns": it is not cached and joins the failure streak (W8).
++  const concerns = parseRecognizedConcerns(response);
++  const durationMs = Date.now() - startedAt;
++  if (!concerns) {
++    return reportReviewFailure("unparsed", "reviewer response was not recognised as a review", durationMs, {
++      fellBack,
++      ...(grokHost ? { reviewer, model: config.model, coverage: shellReview ? "command-text" : "file" } : {}),
++      responseExcerpt: response.slice(0, 400),
+     });
+-    await emitSystemMessage(
+-      `codex-pair ${prefix}: ${filePath} — review failed: ${reason} (${formatDuration(durationMs)}) (failure ${failureCount}/${AUTOPAUSE_FAILURE_THRESHOLD} before auto-pause)`,
+-      reviewedContentHash,
+-      filePath,
+-    );
+-    process.exit(0);
+   }
+ 
+-  // Live review succeeded — any failure streak is over (#176 backstop).
++  // Recognised live review — any failure streak is over (#176 backstop).
+   clearReviewFailures(markerDir);
+ 
+-  const concerns = parseConcerns(response);
+   const total = concerns.high.length + concerns.med.length + concerns.low.length;
+-  const durationMs = Date.now() - startedAt;
+ 
+   // Cache-write failure must not break a completed review.
+   await setCachedConcerns(markerDir, cacheKey, {
+     high: concerns.high,
+     med: concerns.med,
+     low: concerns.low,
+     durationMs,
+   });
+diff --git a/packages/llm-mcp/scripts/lib/parser.mts b/packages/llm-mcp/scripts/lib/parser.mts
+index 8b75ce9..34791d2 100644
+--- a/packages/llm-mcp/scripts/lib/parser.mts
++++ b/packages/llm-mcp/scripts/lib/parser.mts
+@@ -11,16 +11,17 @@ export interface Concerns {
+ export const VERDICT_PREFIXES: Record<string, string> = {
+   none: "OK",
+   concerns: "WARN",
+   skipped: "SKIP",
+   error: "ERROR",
+   spawn_failed: "SPAWN_FAILED",
+   timeout: "TIMEOUT",
+   parse_failed: "PARSE_FAILED",
++  unparsed: "UNPARSED",
+   cached: "CACHED",
+ };
+ 
+ export const SEVERITY_TO_BUCKET: Record<string, keyof Concerns> = {
+   high: "high",
+   medium: "med",
+   med: "med",
+   low: "low",
+@@ -173,20 +174,24 @@ export function parseConcernsJson(message: string): Concerns | null {
+     if (!bucket) continue;
+     const rendered = formatFindingBody(f);
+     if (rendered.length === 0) continue;
+     concerns[bucket].push(rendered);
+   }
+   return concerns;
+ }
+ 
++function isLegacyNone(trimmed: string): boolean {
++  const upper = trimmed.toUpperCase();
++  return upper === "NONE" || upper.startsWith("NONE\n");
++}
++
+ export function parseConcernsLegacy(message: string): Concerns {
+   const trimmed = message.trim();
+-  const upper = trimmed.toUpperCase();
+-  if (upper === "NONE" || upper.startsWith("NONE\n")) {
++  if (isLegacyNone(trimmed)) {
+     return { high: [], med: [], low: [] };
+   }
+   const parts = trimmed.split(/(?=\[(?:HIGH|MED|LOW)\])/);
+   const concerns: Concerns = { high: [], med: [], low: [] };
+   for (const part of parts) {
+     const labelMatch = part.match(/^\[(HIGH|MED|LOW)\]/);
+     if (!labelMatch) continue;
+     const body = part.slice(labelMatch[0].length).trim();
+@@ -194,20 +199,27 @@ export function parseConcernsLegacy(message: string): Concerns {
+     const label = labelMatch[1].toLowerCase();
+     if (label === "high") concerns.high.push(body);
+     else if (label === "med") concerns.med.push(body);
+     else if (label === "low") concerns.low.push(body);
+   }
+   return concerns;
+ }
+ 
+-export function parseConcerns(message: string): Concerns {
++// Null means no accepted format matched; a legacy reply is recognised only as NONE or with a labelled concern (W8).
++export function parseRecognizedConcerns(message: string): Concerns | null {
+   const fromJson = parseConcernsJson(message);
+   if (fromJson) return fromJson;
+-  return parseConcernsLegacy(message);
++  if (isLegacyNone(message.trim())) return { high: [], med: [], low: [] };
++  const legacy = parseConcernsLegacy(message);
++  return legacy.high.length + legacy.med.length + legacy.low.length > 0 ? legacy : null;
++}
++
++export function parseConcerns(message: string): Concerns {
++  return parseRecognizedConcerns(message) ?? { high: [], med: [], low: [] };
+ }
+ 
+ // Display-only quota reset hint (#176, ADR-120); capture stops at "." so "1.5 hours" yields null (accepted).
+ const RESET_HINT_PATTERNS = [/try again (?:in|at|after)\s+([^.()\n]+)/i, /\bresets?\s+(?:in|at|after)\s+([^.()\n]+)/i];
+ const RESET_HINT_MAX_CHARS = 80;
+ 
+ export function parseResetHint(text: unknown): string | null {
+   if (typeof text !== "string" || text.length === 0) return null;

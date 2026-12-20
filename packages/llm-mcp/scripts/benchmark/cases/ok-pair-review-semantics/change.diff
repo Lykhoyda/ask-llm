@@ -1,0 +1,294 @@
+diff --git a/packages/llm-mcp/scripts/codex-pair-log.mts b/packages/llm-mcp/scripts/codex-pair-log.mts
+index 316c12b..327d50c 100755
+--- a/packages/llm-mcp/scripts/codex-pair-log.mts
++++ b/packages/llm-mcp/scripts/codex-pair-log.mts
+@@ -249,17 +249,18 @@ function showSummary(entries: LogEntry[]): void {
+ // Read-only: observing a pause never clears it or starts a reviewer/broker.
+ function showStatus(markerDir: string, entries: LogEntry[]): void {
+   const directoryIgnored = pairDirectoryIgnored(markerDir);
+   const marker = readFileSync(contextPath(markerDir), "utf8");
+   const parsed = parseFrontmatter(marker);
+   let config: ReturnType<typeof resolveConfig> | undefined;
+   let refusal: string | undefined;
+   try {
+-    config = resolveConfig(parsed.frontmatter, process.env, loadPairDefaults(), marker);
++    const writerFamily = process.env.CODEX_PAIR_HOST === "grok" ? "grok" : "claude";
++    config = resolveConfig(parsed.frontmatter, writerFamily, process.env, loadPairDefaults(), marker);
+   } catch (error) {
+     refusal = error instanceof Error ? error.message : String(error);
+   }
+   const pause = readPauseInfo(markerDir);
+   const state =
+     process.env.CODEX_PAIR_DISABLED === "1"
+       ? "disabled (CODEX_PAIR_DISABLED=1)"
+       : pause
+diff --git a/packages/llm-mcp/scripts/codex-pair-watch.mts b/packages/llm-mcp/scripts/codex-pair-watch.mts
+index 0d0545a..df066f0 100755
+--- a/packages/llm-mcp/scripts/codex-pair-watch.mts
++++ b/packages/llm-mcp/scripts/codex-pair-watch.mts
+@@ -31,30 +31,30 @@ import {
+ import { startCatchUp } from "./lib/pair-catch-up.mts";
+ import { loadPairDefaults } from "./lib/pair-config-io.mts";
+ import { positiveMs, resolveConfig } from "./lib/pair-config.mts";
+ import { type Frontmatter, parseFrontmatter } from "./lib/frontmatter.mts";
+ import type { HookInput } from "./lib/hook-input.mjs";
+ import { hasCurrentReview, isCatchUpFile, reviewContextHash } from "./lib/pair-coverage.mts";
+ import { readFileScope } from "./lib/pair-file-scope.mts";
+ import { runClaudeReview } from "./lib/pair-reviewer.mts";
++import { isCachedReviewCompatible, reviewAttribution, reviewCacheModel } from "./lib/pair-semantics.mts";
+ import {
+   buildVerdictMessage,
+   type Concerns,
+   formatDuration,
+   parseRecognizedConcerns,
+   parseResetHint,
+   VERDICT_PREFIXES,
+ } from "./lib/parser.mts";
+ import { IS_WINDOWS, terminateProcessTree } from "./lib/process.mts";
+ import { buildReviewPrompt } from "./lib/prompt.mts";
+ import { registerMarker } from "./lib/session-registry.mts";
+ import {
+   AUTOPAUSE_FAILURE_THRESHOLD,
+-  type ReviewAttribution,
+   appendLog,
+   CONTEXT_FILENAME,
+   clearAutoPause,
+   clearReviewFailures,
+   computeCacheKey,
+   contextPath,
+   getBlockingFromShard,
+   getCachedConcerns,
+@@ -867,17 +867,17 @@ async function main() {
+       file: filePath,
+       level: "warning",
+       reason:
+         "malformed frontmatter in .codex-pair/context.md — opener `---` with no matching closer; falling back to defaults",
+     });
+   }
+   let config: ReturnType<typeof resolveConfig>;
+   try {
+-    config = resolveConfig(frontmatter, process.env, CODEX_PAIR_DEFAULTS, markerContent);
++    config = resolveConfig(frontmatter, grokHost ? "grok" : "claude", process.env, CODEX_PAIR_DEFAULTS, markerContent);
+   } catch (error) {
+     const reason = error instanceof Error ? error.message : String(error);
+     await appendLog(markerDir, { timestamp: new Date().toISOString(), verdict: "refused", file: filePath, reason });
+     await emitSystemMessage(reason);
+     process.exit(0);
+   }
+   const { reviewer } = config;
+   if (grokHost) reviewerLabel = `${reviewer} / ${config.model}`;
+@@ -999,26 +999,26 @@ async function main() {
+     return {
+       high: concerns.high.filter(visible),
+       med: concerns.med.filter(visible),
+       low: concerns.low.filter(visible),
+     };
+   }
+   const startedAt = Date.now();
+ 
+-  // A content-hash cache hit skips the Codex call.
++  // A content-hash cache hit skips the reviewer call.
+   const cacheKey = computeCacheKey({
+-    model: reviewer === "claude" ? `claude:${config.model}` : config.model,
++    model: reviewCacheModel(reviewer, config.model),
+     reasoningEffort: config.reasoningEffort,
+     prompt,
+     fileContent: promptContent,
+     surfaceThreshold: config.surfaceThreshold,
+   });
+   const cached = await getCachedConcerns(markerDir, cacheKey);
+-  if (cached && (!cached.fellBack || cached.model === config.fallbackModel)) {
++  if (cached && isCachedReviewCompatible(cached, config.fallbackModel)) {
+     const cachedDurationMs = Date.now() - startedAt;
+     await appendLog(markerDir, {
+       timestamp: new Date().toISOString(),
+       tool: toolName,
+       file: filePath,
+       verdict: "cached",
+       ...reviewCoverage,
+       reviewer: cached.reviewer ?? "unknown",
+@@ -1196,23 +1196,17 @@ async function main() {
+     });
+   }
+ 
+   // Recognised live review — any failure streak is over (#176 backstop).
+   clearReviewFailures(markerDir);
+ 
+   const total = concerns.high.length + concerns.med.length + concerns.low.length;
+ 
+-  const attribution: ReviewAttribution = {
+-    reviewer,
+-    model: fellBack ? config.fallbackModel : config.model,
+-    // The Claude adapter does not set or observe an effort tier.
+-    reasoningEffort: reviewer === "codex" ? config.reasoningEffort : "unknown",
+-    fellBack,
+-  };
++  const attribution = reviewAttribution(config, fellBack);
+ 
+   // Cache-write failure must not break a completed review.
+   await setCachedConcerns(markerDir, cacheKey, {
+     high: concerns.high,
+     med: concerns.med,
+     low: concerns.low,
+     durationMs,
+     ...attribution,
+diff --git a/packages/llm-mcp/scripts/lib/pair-config.mts b/packages/llm-mcp/scripts/lib/pair-config.mts
+index c4e41fe..efa3d27 100644
+--- a/packages/llm-mcp/scripts/lib/pair-config.mts
++++ b/packages/llm-mcp/scripts/lib/pair-config.mts
+@@ -1,28 +1,29 @@
+ // Source of truth: pair-config.mts. The sibling .mjs is generated by `yarn workspace @ask-llm/mcp build:hooks`; never edit it.
+ 
+ import type { Frontmatter } from "./frontmatter.mts";
+-import { CLAUDE_PAIR_MODEL, resolveReviewer } from "./pair-reviewer.mts";
++import { CLAUDE_PAIR_MODEL, resolveReviewer, type WriterFamily } from "./pair-semantics.mts";
+ import { DEFAULT_SURFACE_THRESHOLD, VALID_THRESHOLDS } from "./parser.mts";
+ 
+ export const DEFAULT_DEBOUNCE_MS = 15_000;
+ export const DEFAULT_DEBOUNCE_MAX_MS = 60_000;
+ export const INLINE_PAIR_DEFAULTS = { model: "gpt-6.2-sol", fallbackModel: "gpt-6.1-terra", reasoningEffort: "high" };
+ export type PairDefaults = typeof INLINE_PAIR_DEFAULTS;
+ 
+ // Empty, non-numeric, non-positive, and infinite timeouts would make setTimeout fire at once.
+ export function positiveMs(raw: string | undefined): number | undefined {
+   const ms = Number(raw);
+   return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+ }
+ 
+ // Invalid frontmatter values fall through to environment and defaults.
+ export function resolveConfig(
+   frontmatter: Frontmatter | null | undefined,
++  writerFamily: WriterFamily,
+   env: Record<string, string | undefined>,
+   defaults: PairDefaults,
+   markerContent = "",
+ ) {
+   const CODEX_PAIR_DEFAULTS = defaults;
+   const DEFAULT_MODEL = env.ASK_CODEX_MODEL ?? CODEX_PAIR_DEFAULTS.model;
+   const FALLBACK_MODEL = env.ASK_CODEX_FALLBACK_MODEL ?? CODEX_PAIR_DEFAULTS.fallbackModel;
+   const CODEX_REASONING_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max", "ultra"]);
+@@ -34,17 +35,17 @@ export function resolveConfig(
+         ? CODEX_PAIR_DEFAULTS.reasoningEffort
+         : "high";
+   const DEFAULT_TIMEOUT_MS = positiveMs(env.ASK_CODEX_TIMEOUT_MS) ?? 800_000;
+   const MAX_FILE_BYTES = Number(env.CODEX_PAIR_MAX_FILE_BYTES ?? 20_000);
+   const DEBOUNCE_MS = Number(env.ASK_CODEX_DEBOUNCE_MS ?? DEFAULT_DEBOUNCE_MS);
+   const DEBOUNCE_MAX_MS = Number(env.ASK_CODEX_DEBOUNCE_MAX_MS ?? DEFAULT_DEBOUNCE_MAX_MS);
+ 
+   const fm = frontmatter ?? {};
+-  const reviewer = resolveReviewer(fm.reviewer, env.CODEX_PAIR_HOST === "grok" ? "grok" : "claude");
++  const reviewer = resolveReviewer(fm.reviewer, writerFamily);
+   const surfaceCandidate = typeof fm.surfaceThreshold === "string" ? fm.surfaceThreshold : null;
+   return {
+     reviewer,
+     reasoningEffort:
+       typeof fm.reasoningEffort === "string" && CODEX_REASONING_EFFORTS.has(fm.reasoningEffort)
+         ? fm.reasoningEffort
+         : DEFAULT_REASONING_EFFORT,
+     blockOn: resolveBlockOn(markerContent),
+diff --git a/packages/llm-mcp/scripts/lib/pair-coverage.mts b/packages/llm-mcp/scripts/lib/pair-coverage.mts
+index 234842a..df41088 100644
+--- a/packages/llm-mcp/scripts/lib/pair-coverage.mts
++++ b/packages/llm-mcp/scripts/lib/pair-coverage.mts
+@@ -118,17 +118,18 @@ export function* dirtyCoverage(markerDir: string, { atStop = false, deadline = I
+     markerMtime = statSync(markerPath).mtimeMs;
+     marker = readFileSync(markerPath, "utf8");
+   } catch (error) {
+     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+     throw error;
+   }
+   const { frontmatter, body } = parseFrontmatter(marker);
+   if (atStop && frontmatter.catchUpOnStop === false) return;
+-  const config = resolveConfig(frontmatter, process.env, loadPairDefaults(), marker);
++  const writerFamily = process.env.CODEX_PAIR_HOST === "grok" ? "grok" : "claude";
++  const config = resolveConfig(frontmatter, writerFamily, process.env, loadPairDefaults(), marker);
+   const contextHash = reviewContextHash(body, config);
+ 
+   const dirty = gitDirtySet(markerDir, deadline);
+   if (dirty === null) throw new Error(`Unable to scan Git dirty files for ${markerDir}`);
+   if (!dirty?.size) return;
+   const reviews = readReviews(markerDir);
+   const scope = readFileScope(markerDir);
+   const canonical = canonicalFile(markerDir);
+diff --git a/packages/llm-mcp/scripts/lib/pair-reviewer.mts b/packages/llm-mcp/scripts/lib/pair-reviewer.mts
+index bb1d97a..637e0aa 100644
+--- a/packages/llm-mcp/scripts/lib/pair-reviewer.mts
++++ b/packages/llm-mcp/scripts/lib/pair-reviewer.mts
+@@ -1,28 +1,14 @@
+ // Source of truth: pair-reviewer.mts. The sibling .mjs is generated by `yarn workspace @ask-llm/mcp build:hooks`; never edit it.
+ 
+ import { spawn } from "node:child_process";
++import { CLAUDE_PAIR_MODEL } from "./pair-semantics.mts";
+ import { IS_WINDOWS, terminateProcessTree } from "./process.mts";
+ 
+-export const CLAUDE_PAIR_MODEL = "claude-opus-5-5";
+-
+-export function resolveReviewer(setting: unknown, writerFamily: "grok" | "claude" | "codex"): "codex" | "claude" {
+-  const reviewer = setting ?? "codex";
+-  if (reviewer !== "codex" && reviewer !== "claude") {
+-    throw new Error("codex-pair refused: reviewer must be codex or claude");
+-  }
+-  if (reviewer === writerFamily) {
+-    throw new Error(
+-      `codex-pair refused: ${reviewer} cannot review its own model family's edits (${writerFamily} writer)`,
+-    );
+-  }
+-  return reviewer;
+-}
+-
+ export function runClaudeReview(
+   prompt: string,
+   timeoutMs: number,
+   cwd: string,
+ ): Promise<{ response: string; fellBack: boolean }> {
+   return new Promise((resolve, reject) => {
+     const child = spawn(
+       "claude",
+diff --git a/packages/llm-mcp/scripts/lib/pair-semantics.mts b/packages/llm-mcp/scripts/lib/pair-semantics.mts
+new file mode 100644
+index 0000000..7467565
+--- /dev/null
++++ b/packages/llm-mcp/scripts/lib/pair-semantics.mts
+@@ -0,0 +1,42 @@
++// Source of truth: pair-semantics.mts. The sibling .mjs is generated by `yarn workspace @ask-llm/mcp build:hooks`; never edit it.
++
++import type { ReviewAttribution } from "./state.mts";
++
++export type Reviewer = "codex" | "claude";
++export type WriterFamily = Reviewer | "grok" | "unknown";
++
++export const CLAUDE_PAIR_MODEL = "claude-opus-5-5";
++
++export function resolveReviewer(setting: unknown, writerFamily: WriterFamily): Reviewer {
++  const reviewer = setting ?? "codex";
++  if (reviewer !== "codex" && reviewer !== "claude") {
++    throw new Error("codex-pair refused: reviewer must be codex or claude");
++  }
++  if (reviewer === writerFamily) {
++    throw new Error(
++      `codex-pair refused: ${reviewer} cannot review its own model family's edits (${writerFamily} writer)`,
++    );
++  }
++  return reviewer;
++}
++
++export function reviewCacheModel(reviewer: Reviewer, model: string): string {
++  return reviewer === "claude" ? `claude:${model}` : model;
++}
++
++export function isCachedReviewCompatible(attribution: Partial<ReviewAttribution>, fallbackModel: string): boolean {
++  return !attribution.fellBack || attribution.model === fallbackModel;
++}
++
++export function reviewAttribution(
++  config: { reviewer: Reviewer; model: string; fallbackModel: string; reasoningEffort: string },
++  fellBack: boolean,
++): ReviewAttribution {
++  return {
++    reviewer: config.reviewer,
++    model: fellBack ? config.fallbackModel : config.model,
++    // The Claude adapter does not set or observe an effort tier.
++    reasoningEffort: config.reviewer === "codex" ? config.reasoningEffort : "unknown",
++    fellBack,
++  };
++}

@@ -1,0 +1,344 @@
+diff --git a/packages/antigravity-mcp/src/constants.ts b/packages/antigravity-mcp/src/constants.ts
+index c6ce945..1a64b47 100644
+--- a/packages/antigravity-mcp/src/constants.ts
++++ b/packages/antigravity-mcp/src/constants.ts
+@@ -4,16 +4,18 @@ export const ERROR_MESSAGES = {
+   NO_PROMPT_PROVIDED:
+     "Please provide a prompt for analysis. Ask a question or describe the code you want a second opinion on.",
+   NO_OUTPUT: `Antigravity (agy) ran but produced no readable response. Most likely you are not logged in (run \`agy\` once interactively to authenticate), or agy's --output-format json stdout changed (this experimental provider may need an update). @ask-llm/antigravity-mcp requires agy >=${MINIMUM_AGY_VERSION} and reads the answer from agy's JSON stdout.`,
+   RATE_LIMITED:
+     "Antigravity (agy) hit a subscription rate limit. Google AI Pro/Ultra quotas refresh roughly every 5 hours — wait and retry, or use ask-codex / ask-gemini in the meantime.",
+   TRUNCATED: "Antigravity (agy) hit --print-timeout and returned a truncated answer instead of a complete response.",
+   UNISOLATED_REFUSED:
+     "Antigravity (agy) execution refused: read-only isolation is not guaranteed. To explicitly allow an unisolated run that may modify files, run shell commands, and access the network, set ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1.",
++  DENIED_WITHOUT_ANSWER:
++    "Antigravity (agy) returned no answer because it refused tool actions it was not permitted to take; ask for analysis only.",
+   TOOL_NOT_FOUND: "not found in registry",
+ } as const;
+ 
+ export const STATUS_MESSAGES = {
+   ANTIGRAVITY_RESPONSE: "Antigravity response:",
+ } as const;
+ 
+ // Prompt and plan/sandbox flags are best effort, not an isolation boundary.
+@@ -43,26 +45,26 @@ export const CLI = {
+ export const OUTPUT_FORMATS = {
+   JSON: "json",
+ } as const;
+ 
+ // agy 1.1.5 uses base model slugs plus a separate effort flag; effort-carrying
+ // legacy names remain valid only when no implicit effort flag is added.
+ export const MODELS = {
+   DEFAULT: "gemini-3.1-pro",
+-  FALLBACK: "gemini-3.5-flash",
++  FALLBACK: "gemini-3.8-flash",
+   // Reported as the result model when a model-unavailable retry let agy pick.
+   AGY_DEFAULT_LABEL: "agy default",
+ } as const;
+ 
+ export const ANTIGRAVITY = {
+   MINIMUM_AGY_VERSION,
+   VERSION_CHECK_TIMEOUT_MS: 5_000,
+   TIMEOUT_ENV_VAR: "ASK_ANTIGRAVITY_TIMEOUT_MS",
+-  // agy's --print-timeout defaults to 5m; mirror that as our process timeout.
++  // A deliberate 5m cap; agy >=1.2.6 defaults --print-timeout to unlimited, and we always pass it.
+   DEFAULT_TIMEOUT_MS: 300_000,
+   ALLOW_UNISOLATED_ENV_VAR: "ASK_ANTIGRAVITY_ALLOW_UNISOLATED",
+   SANDBOX_ENV_VAR: "ASK_ANTIGRAVITY_SANDBOX",
+   MODEL_ENV_VAR: "ASK_ANTIGRAVITY_MODEL",
+   EFFORT_ENV_VAR: "ASK_ANTIGRAVITY_EFFORT",
+   DEFAULT_EFFORT: "high",
+   VALID_EFFORTS: ["low", "medium", "high"],
+   // --disable-slash-commands is a hard "flags provided but not defined" error below 1.1.9.
+@@ -74,13 +76,17 @@ export const ANTIGRAVITY = {
+   PRINT_TIMEOUT_TRUNCATION_SIGNALS: [
+     "print timeout",
+     "truncated",
+     "truncation",
+     "print-timeout",
+     "timed out",
+     "timeout expired",
+   ],
++  QUOTA_COMMAND: "/quota",
++  QUOTA_COMMAND_MIN_VERSION: "1.1.11",
++  // agy >=1.2.6 prints this stderr line on a failed headless turn and exits 3.
++  STRUCTURED_ERROR_PREFIX: "AGY_ERROR:",
+   // Lowercased substrings; isRateLimitError() lowercases the message first.
+   RATE_LIMIT_SIGNALS: ["rate limit", "rate_limit", "resource_exhausted", "quota", "429", "too many requests"],
+   // Keep model-selection signals disjoint from quota; "Available models:" is too generic.
+   MODEL_UNAVAILABLE_SIGNALS: ["invalid model selection", "is not recognized as a known model"],
+ } as const;
+diff --git a/packages/antigravity-mcp/src/tools/ask-antigravity.tool.ts b/packages/antigravity-mcp/src/tools/ask-antigravity.tool.ts
+index 7384ec7..38945c5 100644
+--- a/packages/antigravity-mcp/src/tools/ask-antigravity.tool.ts
++++ b/packages/antigravity-mcp/src/tools/ask-antigravity.tool.ts
+@@ -14,17 +14,17 @@ const askAntigravityArgsSchema = z.object({
+     .optional()
+     .describe(
+       "Additional directories agy may access alongside the working directory (maps to agy `--add-dir`, repeatable). Must be relative paths (e.g., 'packages/api'). Useful in monorepos where relevant context spans sibling packages. Execution requires ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1; read-only isolation is not guaranteed.",
+     ),
+ });
+ 
+ export const askAntigravityTool: UnifiedTool = {
+   name: "ask-antigravity",
+-  description: `Send a prompt to Google's Antigravity CLI (agy) for a subscription-backed second opinion, code review, or analysis. Refuses execution unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1; opted-in runs can modify files, run shell commands, and access the network because read-only isolation is not guaranteed. Requires agy >=${ANTIGRAVITY.MINIMUM_AGY_VERSION}, installed and logged in once; unsupported versions fail before model invocation. Defaults to the gemini-3.1-pro model at high reasoning effort, falling back to gemini-3.5-flash on a rate limit (override via the ASK_ANTIGRAVITY_MODEL / ASK_ANTIGRAVITY_EFFORT env vars; run \`agy models\` for options); single-turn only (no multi-turn). Returns human-readable text plus a structured response.`,
++  description: `Send a prompt to Google's Antigravity CLI (agy) for a subscription-backed second opinion, code review, or analysis. Refuses execution unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1; opted-in runs can modify files, run shell commands, and access the network because read-only isolation is not guaranteed. Requires agy >=${ANTIGRAVITY.MINIMUM_AGY_VERSION}, installed and logged in once; unsupported versions fail before model invocation. Defaults to the gemini-3.1-pro model at high reasoning effort, falling back to gemini-3.8-flash on a rate limit (override via the ASK_ANTIGRAVITY_MODEL / ASK_ANTIGRAVITY_EFFORT env vars; run \`agy models\` for options); single-turn only (no multi-turn). Returns human-readable text plus a structured response.`,
+   zodSchema: askAntigravityArgsSchema,
+   outputSchema: askResponseSchema,
+   annotations: {
+     title: "Ask Antigravity (experimental)",
+     readOnlyHint: false,
+     destructiveHint: false,
+     idempotentHint: false,
+     openWorldHint: true,
+diff --git a/packages/antigravity-mcp/src/utils/antigravityExecutor.ts b/packages/antigravity-mcp/src/utils/antigravityExecutor.ts
+index ebe29b1..90a5547 100644
+--- a/packages/antigravity-mcp/src/utils/antigravityExecutor.ts
++++ b/packages/antigravity-mcp/src/utils/antigravityExecutor.ts
+@@ -89,16 +89,17 @@ function envelopeLooksTruncated(parsed: AgyStdoutJson): boolean {
+   if (status === "timeout" || status === "partial" || status === "truncated") return true;
+   return isPrintTimeoutTruncation(parsed.status);
+ }
+ 
+ function formatDeniedActions(value: unknown): string | undefined {
+   if (!Array.isArray(value) || value.length === 0) return undefined;
+   const names = value.map((item) => {
+     if (typeof item === "string") return item;
++    if (typeof item?.action === "string") return item.action;
+     try {
+       return JSON.stringify(item);
+     } catch {
+       return String(item);
+     }
+   });
+   return `agy denied ${names.length} action(s): ${names.join(", ")}`;
+ }
+@@ -144,16 +145,44 @@ function parseStdoutJson(raw: string): StdoutParse {
+   if (typeof parsed.response !== "string") return { kind: "envelope-without-answer", ...meta };
+   // Preserve the transcript-era response bytes by removing agy's envelope-only trailing newline.
+   const response = parsed.response.trimEnd();
+   if (response.length === 0) return { kind: "envelope-without-answer", ...meta };
+   const usage = parsed.usage && typeof parsed.usage === "object" ? parsed.usage : undefined;
+   return { kind: "answer", response, usage, ...meta };
+ }
+ 
++// Read-only slash commands answer without an agent turn or quota use (agy >=1.1.11).
++async function describeQuota(signal?: AbortSignal): Promise<string | undefined> {
++  try {
++    const args = [CLI.FLAGS.PRINT, ANTIGRAVITY.QUOTA_COMMAND, CLI.FLAGS.OUTPUT_FORMAT, OUTPUT_FORMATS.JSON];
++    const raw = await executeCommand(
++      CLI.COMMANDS.AGY,
++      args,
++      undefined,
++      undefined,
++      undefined,
++      ANTIGRAVITY.VERSION_CHECK_TIMEOUT_MS,
++      undefined,
++      signal,
++    );
++    const parsed = parseStdoutJson(raw);
++    if (parsed.kind !== "answer") return undefined;
++    const lines = parsed.response
++      .split("\n")
++      .map((line) => line.split("\t"))
++      .filter((cells) => cells.length === 4)
++      .map(([group, bucket, remaining, reset]) => `${group} ${bucket}: ${remaining} (resets ${reset})`);
++    return lines.length > 0 ? lines.join("; ") : undefined;
++  } catch (error) {
++    if (signal?.aborted) throw error;
++    return undefined;
++  }
++}
++
+ function fromStdoutPlain(raw: string): string | null {
+   const t = raw.trim();
+   return t.length > 0 ? t : null;
+ }
+ 
+ function buildUsageStats(
+   usage: AgyStdoutUsage | undefined,
+   model: string,
+@@ -168,29 +197,54 @@ function buildUsageStats(
+     outputTokens: usage.output_tokens,
+     cachedTokens: usage.cache_read_tokens,
+     thinkingTokens: usage.thinking_tokens,
+     durationMs,
+     fellBack,
+   };
+ }
+ 
++// Our own messages quote agy output (partials, action names), so they must never trigger recovery.
++function isTerminalOwnError(message: string): boolean {
++  return isTruncatedAnswerError(message) || message.startsWith(ERROR_MESSAGES.DENIED_WITHOUT_ANSWER);
++}
++
+ function isRateLimitError(message: string): boolean {
+-  if (isTruncatedAnswerError(message)) return false;
++  if (isTerminalOwnError(message)) return false;
+   const lower = message.toLowerCase();
+   return ANTIGRAVITY.RATE_LIMIT_SIGNALS.some((s) => lower.includes(s));
+ }
+ 
+ // ADR-117 makes JSON error envelopes visible here without changing recovery matching.
+ export function isModelUnavailableError(message: string): boolean {
+-  if (isTruncatedAnswerError(message)) return false;
++  if (isTerminalOwnError(message)) return false;
+   const lower = message.toLowerCase();
+   return ANTIGRAVITY.MODEL_UNAVAILABLE_SIGNALS.some((s) => lower.includes(s));
+ }
+ 
++// Keeps the classification fields whole, bounds short_error, and drops error_id (an opaque id can contain "429").
++export function findAgyErrorLine(stderr: string): string | undefined {
++  const prefix = ANTIGRAVITY.STRUCTURED_ERROR_PREFIX;
++  const line = stderr
++    .split("\n")
++    .reverse()
++    .find((l) => l.startsWith(prefix))
++    ?.trim();
++  if (!line) return undefined;
++  try {
++    const { status, code, http_status, retryable, error_id, short_error } = JSON.parse(line.slice(prefix.length));
++    if (error_id !== undefined)
++      Logger.warn(`antigravity: agy error_id ${JSON.stringify(String(error_id).slice(0, 80))}`);
++    const shortError = typeof short_error === "string" ? short_error.slice(0, 300) : undefined;
++    return `${prefix} ${JSON.stringify({ status, code, http_status, retryable, short_error: shortError })}`;
++  } catch {
++    return `${prefix} (unparseable)`;
++  }
++}
++
+ export function isTruncatedAnswerError(message: string): boolean {
+   return message.startsWith(ERROR_MESSAGES.TRUNCATED);
+ }
+ 
+ // Invalid explicit effort falls back to default behavior instead of reaching agy.
+ export function resolveExplicitEffort(): string | undefined {
+   const raw = process.env[ANTIGRAVITY.EFFORT_ENV_VAR]?.trim().toLowerCase();
+   if (!raw) return undefined;
+@@ -261,16 +315,25 @@ export async function executeAntigravityCLI(options: AntigravityExecutorOptions)
+   const explicitEffort = resolveExplicitEffort();
+   // Implicit effort is safe only for shipped base slugs; explicit effort always wins.
+   const effortFor = (model: string | undefined): string | undefined => {
+     if (explicitEffort) return explicitEffort;
+     if (!model || isOwnDefaultModel(model)) return ANTIGRAVITY.DEFAULT_EFFORT;
+     return undefined;
+   };
+ 
++  const rateLimitedError = async (): Promise<Error> => {
++    const quota = isVersionAtLeast(agyVersion, ANTIGRAVITY.QUOTA_COMMAND_MIN_VERSION)
++      ? await describeQuota(options.signal)
++      : undefined;
++    return new Error(
++      quota ? `${ERROR_MESSAGES.RATE_LIMITED} Current agy quota: ${quota}` : ERROR_MESSAGES.RATE_LIMITED,
++    );
++  };
++
+   const runWithModel = async (model: string | undefined, fellBack: boolean): Promise<AntigravityExecutorResult> => {
+     const args = buildArgs(
+       fullPrompt,
+       options.includeDirs,
+       agyTimeoutSec,
+       sandbox,
+       model,
+       options.readOnly,
+@@ -285,17 +348,33 @@ export async function executeAntigravityCLI(options: AntigravityExecutorOptions)
+       undefined,
+       (chunk) => {
+         stderrChunks.push(chunk);
+       },
+       undefined,
+       timeoutMs,
+       commandLogging,
+       options.signal,
+-    );
++    ).catch((error: unknown) => {
++      // The shared sanitizer keeps only 3 stderr lines, which can drop agy's AGY_ERROR line (#335).
++      // Timeouts and cancellations keep their own error; AGY_ERROR describes only agy's exit.
++      if (!(error instanceof Error) || options.signal?.aborted || error.message.startsWith("Command timed out")) {
++        throw error;
++      }
++      const agyError = findAgyErrorLine(stderrChunks.join(""));
++      if (agyError) {
++        // Drop the raw line the sanitizer may have kept so only the compacted fields are classified.
++        const rest = error.message
++          .split("\n")
++          .filter((line) => !line.trimStart().startsWith(ANTIGRAVITY.STRUCTURED_ERROR_PREFIX))
++          .join("\n");
++        throw new Error(`${agyError}\n${rest}`);
++      }
++      throw error;
++    });
+     const durationMs = Date.now() - startedAt;
+     const reportedModel = model ?? MODELS.AGY_DEFAULT_LABEL;
+     const stderr = stderrChunks.join("");
+     const parsed = parseStdoutJson(raw);
+     const answerText =
+       parsed.kind === "answer" ? parsed.response : parsed.kind === "not-json" ? fromStdoutPlain(raw) : undefined;
+     const truncated =
+       detectPrintTimeoutTruncation &&
+@@ -321,16 +400,19 @@ export async function executeAntigravityCLI(options: AntigravityExecutorOptions)
+     }
+     if (parsed.kind === "not-json") {
+       const plain = fromStdoutPlain(raw);
+       if (plain) {
+         Logger.debug("antigravity: response from stdout-plain");
+         return { response: plain, model: reportedModel, sessionId: undefined, usage: undefined };
+       }
+     }
++    if (parsed.kind === "envelope-without-answer" && parsed.deniedNotice) {
++      throw new Error(`${ERROR_MESSAGES.DENIED_WITHOUT_ANSWER} ${parsed.deniedNotice}`);
++    }
+     // agy exited cleanly but produced no readable answer anywhere.
+     throw new Error(ERROR_MESSAGES.NO_OUTPUT);
+   };
+ 
+   // Recovery is bounded to one model-less attempt.
+   const retryModelless = async (
+     rejectedModel: string,
+     rejectedSource: ModelSource,
+@@ -341,17 +423,17 @@ export async function executeAntigravityCLI(options: AntigravityExecutorOptions)
+     try {
+       return await runWithModel(undefined, true);
+     } catch (retryError) {
+       const retryMessage = retryError instanceof Error ? retryError.message : String(retryError);
+       if (isTruncatedAnswerError(retryMessage)) throw retryError;
+       if (isModelUnavailableError(retryMessage)) {
+         throw new Error(modelUnavailableMessage(rejectedModel, retryMessage, rejectedSource, explicitEffort));
+       }
+-      if (isRateLimitError(retryMessage)) throw new Error(ERROR_MESSAGES.RATE_LIMITED);
++      if (isRateLimitError(retryMessage)) throw await rateLimitedError();
+       throw retryError;
+     }
+   };
+ 
+   try {
+     return await runWithModel(primaryModel, false);
+   } catch (error) {
+     const message = error instanceof Error ? error.message : String(error);
+@@ -365,24 +447,24 @@ export async function executeAntigravityCLI(options: AntigravityExecutorOptions)
+       return await retryModelless(primaryModel, modelSource);
+     }
+     if (!isRateLimitError(message)) {
+       // A different model cannot repair spawn, auth, NO_OUTPUT, or timeout failures.
+       throw error;
+     }
+     // Retry subscription rate limits once on Flash unless it was already selected.
+     if (primaryModel === MODELS.FALLBACK) {
+-      throw new Error(ERROR_MESSAGES.RATE_LIMITED);
++      throw await rateLimitedError();
+     }
+     Logger.warn(`Antigravity rate limited on "${primaryModel}". Falling back to "${MODELS.FALLBACK}".`);
+     try {
+       return await runWithModel(MODELS.FALLBACK, true);
+     } catch (fallbackError) {
+       const fbMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+       if (isTruncatedAnswerError(fbMessage)) throw fallbackError;
+       // Preserve non-quota fallback failures instead of masking them.
+-      if (isRateLimitError(fbMessage)) throw new Error(ERROR_MESSAGES.RATE_LIMITED);
++      if (isRateLimitError(fbMessage)) throw await rateLimitedError();
+       // The executor-selected fallback gets the same bounded recovery.
+       if (isModelUnavailableError(fbMessage)) return await retryModelless(MODELS.FALLBACK, "default");
+       throw fallbackError;
+     }
+   }
+ }

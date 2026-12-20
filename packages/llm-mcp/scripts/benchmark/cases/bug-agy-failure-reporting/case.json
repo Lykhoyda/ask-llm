@@ -1,0 +1,28 @@
+{
+  "id": "bug-agy-failure-reporting",
+  "kind": "bug",
+  "change": {
+    "commit": "c7bfa2e9aad1bf972001d0cb4cce593ae5bfc0c6",
+    "subject": "fix(antigravity-mcp): improve agy fallback and failure reporting (#352)",
+    "body": "* fix(antigravity): fall back to gemini-3.8-flash on agy 1.2.12\n\nagy 1.2.12 rejects gemini-3.5-flash as an unknown model, so a subscription\nrate limit landed in model-unavailable recovery instead of a Flash retry.\nagy models lists only tiered ids (gemini-3.8-flash-high|medium|low), which\nconflict with any other --effort; the base slug gemini-3.8-flash answered\nlive with --effort low, medium and high, matching the default's\nbase-slug-plus-effort contract (ADR-137). Record the evidence in ADR-174.\n\n* fix(antigravity): classify agy's AGY_ERROR line past the 3-line cutoff (#335)\n\nagy >=1.2.6 exits 3 with a structured AGY_ERROR stderr line. The shared\nsanitizer keeps only the first three stderr lines unless a narrow quota\npattern matches, so after a multi-line startup warning a 429 never reached\nisRateLimitError and no Flash fallback ran. Prepend the last AGY_ERROR line\nfrom the executor's own raw stderr capture to the rejection; the shared\nexecutor and other providers are unchanged. Also correct the stale 5m\nprint-timeout comment.\n\n* feat(antigravity): show live agy quota in the rate-limit error (#268)\n\nWhen both the primary model and the Flash fallback hit a subscription rate\nlimit, run agy's read-only `/quota` slash command (no agent turn, no quota\nuse, agy >=1.1.11) and append each bucket's remaining percentage and reset\ntime to RATE_LIMITED. A failed probe keeps the plain message. The doctor\nprobe and model-slug inlining from #268 stay open.\n\n* fix(antigravity): keep AGY_ERROR classification fields and timeouts intact\n\nTimeouts and cancellations now keep their own error instead of being\nreclassified from an AGY_ERROR line captured earlier. The prepended line\nkeeps status, code, http_status, retryable and error_id whole and bounds\nonly short_error, so a long message cannot push the quota signal out.\nThe fake-agy suite clears ASK_ANTIGRAVITY_* env and records argv so the\nfallback test proves --effort high reaches agy.\n\n* fix(antigravity): name refused actions when agy denials leave no answer\n\nWhen headless agy auto-denies a tool (write_file, command, read_url) and\nends with an empty response, the envelope still lists denied_actions, but\nthe executor threw NO_OUTPUT, which blames login. Throw an error that names\nthe refused actions instead, and print action names rather than raw JSON.\nEvidence: live agy 1.2.12 read-only investigation (probe B-a).\n\n* refactor(antigravity): drop a dead AGY_ERROR duplicate check\n\n* fix(antigravity): keep cancellations and opaque ids out of recovery\n\nA cancellation during the /quota probe was swallowed and reported as a\nrate limit; rethrow it when the signal is aborted. AGY_ERROR's opaque\nerror_id could contain \"429\" and trigger a Flash retry, so log it instead\nof quoting it, and never classify our own denied-without-answer message\nfor recovery, the same way truncation is already excluded.\n\n* fix(antigravity): classify only compacted AGY_ERROR fields and bound the logged id\n\nThe sanitizer can keep the raw AGY_ERROR line, whose opaque error_id could still match \"429\"; strip raw AGY_ERROR lines from the appended message so only the compacted fields are classified. Bound and escape the logged error_id.\n\n* fix(antigravity): leave malformed AGY_ERROR lines unclassified\n\nAn unparseable AGY_ERROR line was passed through raw, so an opaque id containing \"429\" could still reach the rate-limit matcher.\n\n* docs(antigravity): align ADR-178 with the compacted AGY_ERROR fields\n\n* chore(changeset): drop the plugin bump the brainstorm edit no longer needs\n\n* no-mistakes(document): Update Antigravity documentation and pass lint checks"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "2333ce53f75ec7135e57d28168cd57c50bf97a54",
+        "subject": "fix(antigravity-mcp): sandbox the quota diagnostic probe (#366)"
+      },
+      "locations": [
+        {
+          "file": "packages/antigravity-mcp/src/utils/antigravityExecutor.ts",
+          "lines": [
+            [
+              153,
+              156
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

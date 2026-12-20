@@ -1,0 +1,50 @@
+{
+  "id": "bug-ollama-provider",
+  "kind": "bug",
+  "change": {
+    "commit": "a48309afd9b56d605eee987156212da6739842ee",
+    "subject": "feat: add Ollama provider for local LLM support (Phase 5)",
+    "body": "Add ask-ollama-mcp package with HTTP executor using native fetch against\nOllama's POST /api/chat endpoint. Unlike Gemini/Codex which spawn CLI\nprocesses, Ollama uses direct HTTP for reliability (ollama run starts an\ninteractive REPL). Default model qwen2.5-coder:7b with 1.5b fallback on\nmodel-not-found. Supports OLLAMA_HOST env var for remote instances.\n\nExtends orchestrator ProviderConfig with availabilityModule/availabilityFn\nfor HTTP-based provider detection via GET /api/tags probe. Adds plugin\nintegration (ollama-run binary, ollama-reviewer agent, /ollama-review skill).\n\n26 new tests, 173 total across all packages.\n\nCo-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "553b93b9587df53b3b0b583b323955663b27ed64",
+        "subject": "fix: 2026-07-02 audit hardening — ollama timeout, PROVIDERS SSOT, cache/permission guards (ADR-128) (#199)"
+      },
+      "locations": [
+        {
+          "file": "packages/ollama-mcp/src/tools/ask-ollama.tool.ts",
+          "lines": [
+            [
+              18,
+              18
+            ]
+          ]
+        },
+        {
+          "file": "packages/ollama-mcp/src/utils/ollamaExecutor.ts",
+          "lines": [
+            [
+              62,
+              67
+            ],
+            [
+              73,
+              90
+            ]
+          ]
+        },
+        {
+          "file": "packages/shared/src/registry.ts",
+          "lines": [
+            [
+              22,
+              22
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

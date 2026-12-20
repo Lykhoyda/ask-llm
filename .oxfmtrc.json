@@ -13,6 +13,7 @@
   "bracketSpacing": true,
   "ignorePatterns": [
     "packages/llm-mcp/scripts/benchmark/fixtures/**",
+    "packages/llm-mcp/scripts/benchmark/cases/**",
     "packages/llm-mcp/scripts/**/*.mjs",
     "tools/oxlint/anti-slop/**",
     "**/*.md",

@@ -1,0 +1,198 @@
+diff --git a/packages/codex-mcp/src/tools/ask-codex.tool.ts b/packages/codex-mcp/src/tools/ask-codex.tool.ts
+index b1fac70..336aeab 100644
+--- a/packages/codex-mcp/src/tools/ask-codex.tool.ts
++++ b/packages/codex-mcp/src/tools/ask-codex.tool.ts
+@@ -1,15 +1,19 @@
+ import type { UnifiedTool } from "@ask-llm/shared";
+ import { z } from "zod";
+ import { ERROR_MESSAGES, MODELS, STATUS_MESSAGES } from "../constants.js";
+ import { executeCodexCLI } from "../utils/codexExecutor.js";
+ 
+ const askCodexArgsSchema = z.object({
+-  prompt: z.string().min(1).describe("The question, code review request, or analysis task to send to Codex CLI"),
++  prompt: z
++    .string()
++    .min(1)
++    .max(100000)
++    .describe("The question, code review request, or analysis task to send to Codex CLI"),
+   model: z
+     .string()
+     .optional()
+     .describe(
+       `DO NOT set this parameter. The tool automatically uses ${MODELS.DEFAULT} and falls back to ${MODELS.FALLBACK} on quota errors. Only set this if the user explicitly requests a specific model.`,
+     ),
+ });
+ 
+diff --git a/packages/gemini-mcp/src/tools/ask-gemini-edit.tool.ts b/packages/gemini-mcp/src/tools/ask-gemini-edit.tool.ts
+index 931007c..097ee42 100644
+--- a/packages/gemini-mcp/src/tools/ask-gemini-edit.tool.ts
++++ b/packages/gemini-mcp/src/tools/ask-gemini-edit.tool.ts
+@@ -2,30 +2,35 @@ import type { UnifiedTool } from "@ask-llm/shared";
+ import { z } from "zod";
+ import { ERROR_MESSAGES, MODELS } from "../constants.js";
+ import { executeGeminiCLI, processChangeModeOutput } from "../utils/geminiExecutor.js";
+ 
+ const askGeminiEditArgsSchema = z.object({
+   prompt: z
+     .string()
+     .min(1)
++    .max(100000)
+     .describe(
+       "Describe the code changes you want. Reference files with @ syntax (e.g., '@src/app.ts refactor the error handling'). Gemini will return structured OLD/NEW edit blocks that can be applied directly.",
+     ),
+   model: z
+     .string()
+     .optional()
+     .describe(
+       `DO NOT set this parameter. The tool automatically uses ${MODELS.PRO} and falls back to ${MODELS.FLASH} on quota errors.`,
+     ),
+   includeDirs: z
+-    .array(z.string())
++    .array(
++      z.string().refine((dir) => !dir.includes("..") && !dir.startsWith("/"), {
++        message: "Directory paths must be relative and cannot contain '..'",
++      }),
++    )
+     .optional()
+     .describe(
+-      "Additional directories to include in Gemini's context. Useful for monorepos where the code lives outside the current working directory.",
++      "Additional directories to include in Gemini's context. Must be relative paths (e.g., 'packages/api'). Useful for monorepos.",
+     ),
+ });
+ 
+ export const askGeminiEditTool: UnifiedTool = {
+   name: "ask-gemini-edit",
+   description:
+     "Send a code edit request to Gemini CLI and get structured OLD/NEW edit blocks back. Gemini analyzes the files and returns precise, applicable code changes. Use this when you want Gemini to suggest specific code modifications rather than just analysis.",
+   zodSchema: askGeminiEditArgsSchema,
+diff --git a/packages/gemini-mcp/src/tools/ask-gemini.tool.ts b/packages/gemini-mcp/src/tools/ask-gemini.tool.ts
+index 8f662c7..ce3cb1e 100644
+--- a/packages/gemini-mcp/src/tools/ask-gemini.tool.ts
++++ b/packages/gemini-mcp/src/tools/ask-gemini.tool.ts
+@@ -2,16 +2,17 @@ import type { UnifiedTool } from "@ask-llm/shared";
+ import { z } from "zod";
+ import { ERROR_MESSAGES, MODELS, STATUS_MESSAGES } from "../constants.js";
+ import { executeGeminiCLI } from "../utils/geminiExecutor.js";
+ 
+ const askGeminiArgsSchema = z.object({
+   prompt: z
+     .string()
+     .min(1)
++    .max(100000)
+     .describe(
+       "The question, code review request, or analysis task to send to Gemini CLI. Use @ syntax to include files (e.g., '@largefile.js explain this')",
+     ),
+   model: z
+     .string()
+     .optional()
+     .describe(
+       `DO NOT set this parameter. The tool automatically uses ${MODELS.PRO} and falls back to ${MODELS.FLASH} on quota errors. Only set this if the user explicitly requests a specific model.`,
+diff --git a/packages/llm-mcp/src/index.ts b/packages/llm-mcp/src/index.ts
+index 84fa0d0..60a85df 100644
+--- a/packages/llm-mcp/src/index.ts
++++ b/packages/llm-mcp/src/index.ts
+@@ -85,17 +85,17 @@ function buildAskLlmSchema(availableProviders: string[]) {
+       return p ? `"${k}" (${p.name}, default model: ${p.defaultModel})` : k;
+     })
+     .join(", ");
+ 
+   return z.object({
+     provider: z
+       .enum(providerEnum as [string, ...string[]])
+       .describe(`Which LLM provider to use. Available: ${providerDescriptions}`),
+-    prompt: z.string().min(1).describe("The question, code review request, or analysis task to send"),
++    prompt: z.string().min(1).max(100000).describe("The question, code review request, or analysis task to send"),
+     model: z.string().optional().describe("Override the default model. Usually not needed."),
+   });
+ }
+ 
+ type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
+ 
+ const PROGRESS_MESSAGES = (op: string) => [
+   `${op} - Processing your request...`,
+diff --git a/packages/ollama-mcp/src/tools/ask-ollama.tool.ts b/packages/ollama-mcp/src/tools/ask-ollama.tool.ts
+index 7619b8d..2a62f90 100644
+--- a/packages/ollama-mcp/src/tools/ask-ollama.tool.ts
++++ b/packages/ollama-mcp/src/tools/ask-ollama.tool.ts
+@@ -1,15 +1,19 @@
+ import type { UnifiedTool } from "@ask-llm/shared";
+ import { z } from "zod";
+ import { ERROR_MESSAGES, MODELS, STATUS_MESSAGES } from "../constants.js";
+ import { executeOllamaCLI } from "../utils/ollamaExecutor.js";
+ 
+ const askOllamaArgsSchema = z.object({
+-  prompt: z.string().min(1).describe("The question, code review request, or analysis task to send to Ollama"),
++  prompt: z
++    .string()
++    .min(1)
++    .max(100000)
++    .describe("The question, code review request, or analysis task to send to Ollama"),
+   model: z
+     .string()
+     .optional()
+     .describe(
+       `DO NOT set this parameter. The tool automatically uses ${MODELS.DEFAULT} and falls back to ${MODELS.FALLBACK} if not found. Only set this if the user explicitly requests a specific model.`,
+     ),
+ });
+ 
+diff --git a/packages/shared/src/commandExecutor.ts b/packages/shared/src/commandExecutor.ts
+index a6a4a65..d0e779d 100644
+--- a/packages/shared/src/commandExecutor.ts
++++ b/packages/shared/src/commandExecutor.ts
+@@ -1,15 +1,37 @@
+ import { spawn } from "node:child_process";
+ import { EXECUTION } from "./constants.js";
+ import { Logger } from "./logger.js";
+ import { getSpawnEnv } from "./shellPath.js";
+ 
+ const IS_WINDOWS = process.platform === "win32";
+ 
++export function sanitizeErrorForLLM(stderr: string, command: string): string {
++  if (stderr.includes("Invalid regular expression flags") && stderr.includes("Node.js v")) {
++    const nodeVersion = stderr.match(/Node\.js (v[\d.]+)/)?.[1] ?? "unknown";
++    return `${command} CLI requires Node.js v20+ but is running on ${nodeVersion}. The user should update their Node version or set ASK_LLM_PATH in their MCP config to point to a Node v20+ installation.`;
++  }
++
++  if (stderr.includes("command not found") || stderr.includes("ENOENT")) {
++    return `${command} CLI not found on PATH. Ensure it is installed and accessible. Run "which ${command}" in a terminal to verify.`;
++  }
++
++  if (stderr.includes("EACCES") || stderr.includes("Permission denied")) {
++    return `Permission denied when running ${command} CLI. Check file permissions and try running with appropriate access.`;
++  }
++
++  const firstLine = stderr.split("\n")[0].trim();
++  if (firstLine.length > 0 && firstLine.length < 300) {
++    return firstLine;
++  }
++
++  return stderr.length > 500 ? `${stderr.slice(0, 500)}... (truncated)` : stderr;
++}
++
+ function getTimeoutMs(): number {
+   const envVal = process.env[EXECUTION.TIMEOUT_ENV_VAR];
+   if (envVal) {
+     const parsed = Number(envVal);
+     if (Number.isFinite(parsed) && parsed > 0) {
+       return parsed;
+     }
+   }
+@@ -102,15 +124,16 @@ export async function executeCommand(
+         clearTimeout(timer);
+         const stdout = Buffer.concat(stdoutChunks).toString();
+         if (code === 0) {
+           Logger.commandComplete(commandId, code, stdout.length);
+           resolve(stdout.trim());
+         } else {
+           Logger.commandComplete(commandId, code);
+           Logger.error(`Failed with exit code ${code}`);
+-          const errorMessage = stderr.trim() || "Unknown error";
+-          reject(new Error(`Command failed with exit code ${code}: ${errorMessage}`));
++          const rawError = stderr.trim() || "Unknown error";
++          const userMessage = sanitizeErrorForLLM(rawError, command);
++          reject(new Error(userMessage));
+         }
+       }
+     });
+   });
+ }

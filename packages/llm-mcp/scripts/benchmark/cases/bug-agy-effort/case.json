@@ -1,0 +1,58 @@
+{
+  "id": "bug-agy-effort",
+  "kind": "bug",
+  "change": {
+    "commit": "cbb961e52eec88fe70f3c89a5d8c8a79104fe21b",
+    "subject": "feat(llm-mcp): add per-call Antigravity reasoningEffort and noFallback (#472)",
+    "body": "* feat(antigravity): add per-call effort and fallback control\n\n* no-mistakes(review): Limit agy tier guard to per-call effort, fix docs\n\n* no-mistakes(review): Update Antigravity fallback row in parity table\n\n* no-mistakes(document): Document Antigravity options in llm-mcp README"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "7fc62785206ba07acc618950379b9387eb9e9ab4",
+        "subject": "fix: validate Antigravity effort and honor its sandbox setting (#474)"
+      },
+      "locations": [
+        {
+          "file": "packages/antigravity-mcp/src/constants.ts",
+          "lines": [
+            [
+              69,
+              69
+            ]
+          ]
+        },
+        {
+          "file": "packages/antigravity-mcp/src/utils/antigravityExecutor.ts",
+          "lines": [
+            [
+              323,
+              323
+            ]
+          ]
+        },
+        {
+          "file": "packages/llm-mcp/src/index.ts",
+          "lines": [
+            [
+              312,
+              312
+            ],
+            [
+              395,
+              395
+            ],
+            [
+              429,
+              429
+            ],
+            [
+              443,
+              443
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}
