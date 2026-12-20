@@ -18,6 +18,7 @@ const fixture = (name: string) => readFileSync(new URL(`fixtures/upstream-poll/$
 const codexCatalog = fixture("codex-0.177.3-debug-models.json");
 const agyCatalog = fixture("agy-1.5.25-models.txt");
 const cursorCatalog = fixture("cursor-agent-2026.12.04-list-models.txt");
+const grokCatalog = fixture("grok-1.0.116-models.txt");
 
 describe("upstream poll parsing", () => {
   it("reads the version from each installed CLI's --version line", () => {
@@ -67,13 +68,17 @@ describe("upstream poll parsing", () => {
     expect(ids.some((id) => /^(tip|available)/i.test(id))).toBe(false);
   });
 
-  // Grok Build is not installed on the recording machine; this is the shape the Grok
-  // executor's own discovery parses (packages/grok-mcp/src/utils/grokCliExecutor.ts).
-  it("reads Grok Build ids under its header", () => {
-    expect(parseGrokModels("Available models\ngrok-4.7  Grok 4.7\ngrok-4.7-fast  Grok 4.7 Fast\n")).toEqual([
-      "grok-4.7",
-      "grok-4.7-fast",
-    ]);
+  // Recorded from Grok Build 1.0.116 `grok models` on a signed-out Linux workstation on
+  // 2026-12-20. A signed-in CLI prints `You are logged in with ...` as its first line instead;
+  // the old first-word parser read that output as the ids "You" and "Default".
+  it("reads Grok Build ids from its model bullets, not the first words of its status lines", () => {
+    expect(parseGrokModels(grokCatalog)).toEqual(["grok-4.6", "grok-4.5"]);
+  });
+
+  it("finds no Grok ids in status lines without a model list", () => {
+    const statusOnly = grokCatalog.slice(0, grokCatalog.indexOf("Available models:"));
+    expect(statusOnly).toContain("Default model: grok-4.6");
+    expect(parseGrokModels(statusOnly)).toEqual([]);
   });
 });
 

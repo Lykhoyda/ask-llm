@@ -93,9 +93,16 @@ export function parseAgyModels(stdout: string): string[] {
   return firstColumn(stdout, /\s+/);
 }
 
-// Grok Build prints `<id>  <display name>` under an optional `Available models` header.
+// Grok Build prints its sign-in state and `Default model: <id>` lines, then one
+// `* <id> (default)` or `- <id>` bullet per model under `Available models:`.
+// Only those bullets are ids; the prose lines' first words are not.
 export function parseGrokModels(stdout: string): string[] {
-  return firstColumn(stdout, /\s+/);
+  const all = lines(stdout);
+  const ids = all
+    .slice(all.indexOf("Available models:") + 1 || all.length)
+    .map((line) => line.match(/^[*-]\s+(\S+)/)?.[1])
+    .filter((id): id is string => id !== undefined && MODEL_ID.test(id));
+  return [...new Set(ids)];
 }
 
 // Cursor Agent prints `<id> - <display name>`; its trailing tip line has no ` - ` id column.
