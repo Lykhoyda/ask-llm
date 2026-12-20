@@ -29,7 +29,7 @@ description: Provider defaults, route selection, timeouts and execution gates.
 | ASK_CODEX_TIMEOUT_MS | 800000 (800s) | Codex process timeout |
 | ASK_CLAUDE_TIMEOUT_MS | 600000 (600s) | Claude process timeout |
 | ASK_OLLAMA_TIMEOUT_MS | 600000 (600s) | Ollama request timeout |
-| ASK_ANTIGRAVITY_TIMEOUT_MS | 300000 (300s) | Antigravity process timeout |
+| ASK_ANTIGRAVITY_TIMEOUT_MS | 300000 (300s); 900000 (900s) for gemini-4-carbon-high | Antigravity process timeout; when set, it applies to every Antigravity model |
 | GMCPT_TIMEOUT_MS | (per-provider default) | Cross-provider timeout fallback (lower precedence than ASK_*_TIMEOUT_MS) |
 | GMCPT_LOG_LEVEL | warn | Log level: debug, info, warn, error, or silent (suppresses all logs) |
 | OLLAMA_HOST | `http://localhost:11434` | Ollama server address |

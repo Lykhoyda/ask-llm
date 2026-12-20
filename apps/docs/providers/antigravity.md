@@ -81,7 +81,7 @@ If agy cannot find the ID (for example, a conversation it no longer retains), ag
 - **Quota diagnostics:** when a rate limit exhausts the available model attempts, a successful sandboxed `/quota` probe adds remaining quota percentages and reset times to the error; a failed probe leaves the usual rate-limit error
 - **Model-unavailable recovery:** with no `model` or `reasoningEffort` set on the call, a rejected built-in base slug can recover once without `--model`, letting agy pick its default. A rejected per-call selection returns an error pointing at `agy models`. Rate-limit fallback still applies to pinned calls unless `noFallback` is true and carries the requested effort unchanged.
 - **Overrides:** see [Config](#config) for model IDs and effort compatibility.
-- **Pinned workflows:** `/carbon-review` and the Carbon participant of `/brainstorm --frontier` submit `gemini-4-carbon-high` with `noFallback: true` and no separate effort, so neither uses the default, the rate-limit fallback, or model-less recovery.
+- **Pinned workflows:** `/carbon-review` and the Carbon participant of `/brainstorm --frontier` submit `gemini-4-carbon-high` with `noFallback: true` and no separate effort, so neither uses the default, the rate-limit fallback, or model-less recovery. They get the 15-minute Carbon limit described in [Config](#config).
 
 For both unified and standalone tool responses, the model label is the slug submitted for the successful attempt, including `gemini-4-hydrogen` after a successful rate-limit fallback. After a successful model-less recovery, the label is `agy default`. The backend model remains unverified in each case.
 
@@ -127,7 +127,7 @@ Claude Code's `/brainstorm` routes Antigravity through the same shared launcher 
 
 | Env var | Default | Purpose |
 |---------|---------|---------|
-| `ASK_ANTIGRAVITY_TIMEOUT_MS` | `300000` | Process timeout (5 minutes). At the default, `agy --print-timeout` expires 5s earlier. |
+| `ASK_ANTIGRAVITY_TIMEOUT_MS` | `300000`; `900000` for `gemini-4-carbon-high` | Process timeout: 5 minutes, or 15 minutes for Gemini 4 Carbon (High), whose reviews of ordinary diffs often run longer than 5. `agy --print-timeout` expires 5s earlier. Setting this variable (or `GMCPT_TIMEOUT_MS`) applies one limit to every model. A rate-limit fallback or model-less recovery attempt uses the limit of the model it runs. |
 | `ASK_ANTIGRAVITY_ALLOW_UNISOLATED` | unset | Only the exact value `1` permits unisolated review/tool, read-only machine, and `/brainstorm` raw agy execution |
 | `ASK_ANTIGRAVITY_SANDBOX` | on | Set `0` to drop `--sandbox` from review calls if it blocks `--add-dir` context reads; the `/quota` diagnostic probe always uses `--sandbox` |
 | `ASK_ANTIGRAVITY_MODEL` | `gemini-4-neon` | agy model passed via `--model`. Per-call `model` takes precedence. For a tiered ID such as `claude-sonnet-5-5-high` or a legacy display name with a tier, omit separate effort settings. See [Models](#models) for fallback and recovery behavior. |

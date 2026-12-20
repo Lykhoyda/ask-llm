@@ -38,7 +38,7 @@ Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews th
 
 ### `/carbon-review`
 
-Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-high`. The ID carries the High effort tier, so the call sends no separate effort. It makes a single attempt (`noFallback: true`) and reviews the current diff or a plan you name.
+Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-high`. The ID carries the High effort tier, so the call sends no separate effort. It makes a single attempt (`noFallback: true`) with a 15-minute limit, and reviews the current diff or a plan you name.
 
 ```text
 /carbon-review
