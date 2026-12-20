@@ -68,6 +68,11 @@ export const MODELS = {
 
 export const ANTIGRAVITY_REASONING_EFFORTS = ["low", "medium", "high", "xhigh"] as const;
 
+// Default deadlines for models whose measured reviews outrun ANTIGRAVITY.DEFAULT_TIMEOUT_MS (ADR-223).
+// The printed Codex tool_timeout_sec allows three 800 s attempts, so one attempt at one of these defaults
+// plus a rate-limit fallback and a model-less attempt at DEFAULT_TIMEOUT_MS must fit within 2,400 s.
+export const MODEL_DEFAULT_TIMEOUTS_MS: ReadonlyMap<string, number> = new Map([["gemini-4-carbon-high", 900_000]]);
+
 export const ANTIGRAVITY = {
   MINIMUM_AGY_VERSION,
   VERSION_CHECK_TIMEOUT_MS: 5_000,

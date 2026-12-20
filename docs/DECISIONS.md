@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-223: Give Gemini 4 Carbon (High) a measured 15-minute Antigravity deadline
+
+**Status:** Accepted (2026-12-20). Keeps the ADR-162 rule that `agy --print-timeout` expires before the process timeout.
+
+**Context:** In the first review recall pass (ADR-221), 12 of 24 `gemini-4-carbon-high` reviews through the machine route ended at the 5-minute Antigravity default (`ANTIGRAVITY.DEFAULT_TIMEOUT_MS`), including every review of two diffs of about 6 KB and 9 KB. `/carbon-review` and the Carbon participant of `/brainstorm --frontier` make the same call. To tell a slow model from a stalled sandboxed run, 12 more Carbon High reviews (6 benchmark cases with 6 to 14 KB diffs, 2 repeats each) ran on agy 1.6.1 on macOS, inside the `sandbox-exec` profile, with `ASK_ANTIGRAVITY_TIMEOUT_MS=900000`. All 12 finished, in 209 to 558 s (median 349 s), and 8 ran past 5 minutes. Every run produced output at 104 to 128 tokens per second, and the longest runs were the ones with the most output (up to 64K tokens), so Carbon was still generating, not stalled. In the first pass, `gemini-4-neon` reviewed the same prompts in a median 145 s and at most 229 s.
+
+**Decision:** Add `MODEL_DEFAULT_TIMEOUTS_MS` to the Antigravity package, mapping `gemini-4-carbon-high` to 900,000 ms, about 1.6 times the slowest measured review. The executor resolves each attempt's deadline from the model that attempt runs: `ASK_ANTIGRAVITY_TIMEOUT_MS`, then `GMCPT_TIMEOUT_MS`, then the model's measured default, then `DEFAULT_TIMEOUT_MS` (300,000 ms). `agy --print-timeout` still expires 5 s before the process timeout. A rate-limit fallback to `gemini-4-hydrogen` or a model-less recovery attempt keeps the 5-minute default. Other models, including the Neon default, are unchanged.
+
+**Consequences:** A Carbon review of an ordinary diff finishes instead of failing at 5 minutes, and a stalled Carbon call now takes up to 15 minutes to fail. Setting either timeout variable still applies one limit to every Antigravity model, so a user who set `ASK_ANTIGRAVITY_TIMEOUT_MS=300000` keeps the 5-minute Carbon limit. The longest Antigravity call stays within the Codex `tool_timeout_sec` that setup prints (2,460 s): one 900 s Carbon attempt plus a 300 s fallback and a 300 s model-less attempt is 1,500 s. Carbon Low and Medium were not measured and keep the 5-minute default. Two of the 12 measured reviews finished but failed the review schema; that failure is separate from the deadline.
+
 ## ADR-222: Read a review finding's missing file or line as null
 
 **Status:** Accepted (2026-12-20). Complements ADR-221.

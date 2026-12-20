@@ -31,7 +31,7 @@ Known bugs caught, out of completed runs:
 
 - Run-to-run variance is small on this set. Codex reviewers caught the same bugs in all 4 repeats; Fable, Opus and Neon moved by one bug at most. The bugs split into ones every reviewer catches every time and ones none catches, so 5 known bugs cannot rank the reviewers on recall.
 - Noise separates them more than recall does. Astra and Neon averaged about half a finding per healthy change; Sol and Fable averaged more than one.
-- Carbon's numbers are not comparable. 12 of its 24 reviews ended at ask-llm's 5-minute Antigravity timeout, including every review of `bug-shell-path` and `bug-stop-gate-nested-repos`, so its recall comes only from the two cases it finished.
+- Carbon's numbers are not comparable. 12 of its 24 reviews ended at ask-llm's 5-minute Antigravity timeout, including every review of `bug-shell-path` and `bug-stop-gate-nested-repos`, so its recall comes only from the two cases it finished. A later Carbon run with a 15-minute limit finished every review; see [Carbon with a 15-minute limit](#carbon-with-a-15-minute-limit-2026-12-20).
 - Opus failed 6 of 24 reviews because its findings left out the `file` and `line` keys that the review schema requires. The machine route now reads those missing keys as `null` (ADR-222), so such a review keeps its findings.
 - Line matching miscounts in both directions. Fable's one nested-repo catch was a performance finding that happened to sit on the line the fix changed. In 2 other runs, Fable described the real cause at the prefix check, about 100 lines away: every file under an untracked `dir/` counts as dirty. Line matching missed both. A judge that compares each finding with the fix's description would correct both errors.
 
@@ -49,3 +49,13 @@ The readouts report whole percentage points, or two decimals for Claude, and cov
 The first 2 repeats took less than one readout point on Codex and on Claude. On Antigravity, Neon took 1.6 points of the weekly window and 3.6 of the five-hour window. Carbon took 2.7 and 11.7.
 
 Not run: Grok (its API route bills per token, and Grok Build is not installed on this Mac), Ollama (not installed here), the deprecated Gemini CLI provider, and the full case set.
+
+## Carbon with a 15-minute limit (2026-12-20)
+
+`antigravity-carbon` ran again on 6 cases (`bug-agy-resume`, `bug-shell-path`, `bug-stop-gate-nested-repos`, `bug-unified-orchestrator`, `ok-broker-ps-failures`, `ok-unparsed-pair-replies`; 6 to 14 KB diffs), 2 repeats each, with `ASK_ANTIGRAVITY_TIMEOUT_MS=900000` on agy 1.6.1. ADR-223 made that limit the default for `gemini-4-carbon-high`.
+
+| Reviews | Finished | Failed the review schema | Time (min, median, max) | Past 5 minutes | Output rate |
+|---|---|---|---|---|---|
+| 12 | 12 | 2 | 209 s, 349 s, 558 s | 8 | 104 to 128 tokens/s |
+
+Scored over the 10 reviews with a valid payload, recall was 42% (33-50%, sd 8) with 1.0 finding per healthy change. Carbon caught the `bug-shell-path` terminal takeover once in 2 runs, which no reviewer caught in the first pass. The run took 6.3 points of the Antigravity Gemini weekly window (7% to 14% used) and 23.2 points of the five-hour window (26% to 50% used).

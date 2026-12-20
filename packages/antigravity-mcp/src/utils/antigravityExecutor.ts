@@ -11,6 +11,7 @@ import {
   ANTIGRAVITY_REASONING_EFFORTS,
   CLI,
   ERROR_MESSAGES,
+  MODEL_DEFAULT_TIMEOUTS_MS,
   MODELS,
   OUTPUT_FORMATS,
   READ_ONLY_PREAMBLE,
@@ -422,6 +423,12 @@ function isOwnDefaultModel(model: string): boolean {
   return model === MODELS.DEFAULT || model === MODELS.FALLBACK;
 }
 
+// The deadline follows the model each attempt runs, so a fallback or model-less retry keeps the provider default.
+function resolveAntigravityTimeoutMs(model: string | undefined): number {
+  const measured = model ? MODEL_DEFAULT_TIMEOUTS_MS.get(model.trim().toLowerCase()) : undefined;
+  return resolveTimeoutMs(ANTIGRAVITY.TIMEOUT_ENV_VAR, measured ?? ANTIGRAVITY.DEFAULT_TIMEOUT_MS);
+}
+
 type ModelSource = "options" | "env" | "default";
 
 function modelUnavailableMessage(model: string, detail: string, source: ModelSource, effortSetting?: string): string {
@@ -473,9 +480,6 @@ export async function executeAntigravityCLI(
   const agyVersion = await assertSupportedAgyVersion(options.signal, runCommand);
   const disableSlashCommands = isVersionAtLeast(agyVersion, ANTIGRAVITY.SLASH_COMMANDS_FLAG_MIN_VERSION);
   const sandbox = process.env[ANTIGRAVITY.SANDBOX_ENV_VAR] !== "0";
-  const timeoutMs = resolveTimeoutMs(ANTIGRAVITY.TIMEOUT_ENV_VAR, ANTIGRAVITY.DEFAULT_TIMEOUT_MS);
-  // Keep agy expiry before process timeout to detect exit-0 partial answers (ADR-162).
-  const agyTimeoutSec = timeoutMs > 6000 ? Math.round(timeoutMs / 1000) - 5 : Math.max(1, Math.round(timeoutMs / 1000));
   const detectLegacyTruncation = isVersionAtLeast(agyVersion, ANTIGRAVITY.PRINT_TIMEOUT_SUCCESS_TRUNCATION_MIN_VERSION);
 
   const fullPrompt = `${READ_ONLY_PREAMBLE}\n\n${options.prompt}`;
@@ -507,6 +511,10 @@ export async function executeAntigravityCLI(
   let resetSession = false;
   const rejectsMissingConversation = isVersionAtLeast(agyVersion, "1.5.20");
   const runAttempt = async (model: string | undefined, fellBack: boolean): Promise<AntigravityExecutorResult> => {
+    const timeoutMs = resolveAntigravityTimeoutMs(model);
+    // Keep agy expiry before process timeout to detect exit-0 partial answers (ADR-162).
+    const agyTimeoutSec =
+      timeoutMs > 6000 ? Math.round(timeoutMs / 1000) - 5 : Math.max(1, Math.round(timeoutMs / 1000));
     const args = buildArgs(
       fullPrompt,
       options.includeDirs,

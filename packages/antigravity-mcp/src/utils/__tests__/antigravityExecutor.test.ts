@@ -435,6 +435,24 @@ describe("executeAntigravityCLI argument wiring", () => {
     expect(mockExec.mock.calls[0][5]).toBe(ANTIGRAVITY.DEFAULT_TIMEOUT_MS);
   });
 
+  // ADR-223: measured gemini-4-carbon-high reviews of 6 to 14 KB diffs outran the 5-minute default.
+  it("gives a gemini-4-carbon-high pin its measured 15-minute deadline, with agy expiring 5s earlier", async () => {
+    mockExec.mockResolvedValue(jsonStdout("answer\n"));
+    await executeAntigravityCLI({ prompt: "q", model: "gemini-4-carbon-high", modelFromCall: true });
+    const [, args] = mockExec.mock.calls[0];
+    expect(args[args.indexOf(CLI.FLAGS.PRINT_TIMEOUT) + 1]).toBe("895s");
+    expect(mockExec.mock.calls[0][5]).toBe(900_000);
+  });
+
+  it("lets ASK_ANTIGRAVITY_TIMEOUT_MS replace the Carbon deadline", async () => {
+    process.env[ANTIGRAVITY.TIMEOUT_ENV_VAR] = "420000";
+    mockExec.mockResolvedValue(jsonStdout("answer\n"));
+    await executeAntigravityCLI({ prompt: "q", model: "gemini-4-carbon-high", modelFromCall: true });
+    const [, args] = mockExec.mock.calls[0];
+    expect(args[args.indexOf(CLI.FLAGS.PRINT_TIMEOUT) + 1]).toBe("415s");
+    expect(mockExec.mock.calls[0][5]).toBe(420_000);
+  });
+
   it("forwards caller cancellation through version probing and execution", async () => {
     const signal = new AbortController().signal;
     mockExec.mockResolvedValue(jsonStdout("answer\n"));
