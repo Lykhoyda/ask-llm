@@ -96,6 +96,8 @@ A valid dispatch returns a typed success or provider-failure envelope:
 
 The complete envelope also records model, fallback, duration, token, response-hash, session provenance, and (when reported by the provider, such as Antigravity) an optional `isolation` object (`{ isolated: true, method: "bubblewrap" }`, `{ isolated: true, method: "sandbox-exec" }` or `{ isolated: false, reason }`). Provider-level failures use the same strict result contract and still exit successfully so controllers can parse and classify them.
 
+The dispatcher checks the provider's reply against the role's payload schema (see `machine-schema` below) and reports a reply that does not match as a `schema_invalid` failure. A review finding that leaves out `file` or `line` is read as `null`, meaning the finding names no location; any other missing or unknown key still fails.
+
 All machine dispatches request `readOnly: true` and pass read-only options to the provider adapter. The interface supports Codex, Claude, and Antigravity; it does not provide a write path. Antigravity runs automatically inside the OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS) without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`; where the OS sandbox cannot start, it refuses unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (and discloses `{ isolated: false, reason }` in the result envelope); see the [provider guide](/providers/antigravity). Subscription usage percentages remain unknown unless the provider exposes them, and the dispatcher never infers a percentage from token counts.
 
 | Exit code | Meaning | Stdout |

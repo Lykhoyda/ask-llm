@@ -338,6 +338,16 @@ describe("parseRolePayload", () => {
     expect(payload).toEqual({ ok: true, payload: reviewPayload });
   });
 
+  it("still rejects a finding that leaves out file and line but adds a key the schema does not name", () => {
+    const { file: _file, line: _line, ...unlocated } = reviewPayload.findings[0];
+    const raw = JSON.stringify({ ...reviewPayload, findings: [{ ...unlocated, location: "src/mutate.ts:42" }] });
+
+    expect(parseRolePayload("review", raw)).toEqual({
+      ok: false,
+      failure: { kind: "schema_invalid", message: "Provider output did not contain a valid review payload" },
+    });
+  });
+
   it("returns a normalized schema failure without parser details", () => {
     expect(parseRolePayload("verify", "not JSON")).toEqual({
       ok: false,

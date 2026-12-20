@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-222: Read a review finding's missing file or line as null
+
+**Status:** Accepted (2026-12-20). Complements ADR-221.
+
+**Context:** In the review recall benchmark (ADR-221), 6 of 24 Claude Opus 5.5 reviews through the `machine` review route failed as `schema_invalid`. Eight more Opus reviews of the four fixed-bug cases reproduced it once: a well-formed review whose five findings all left out the `file` and `line` keys. The review schema requires both keys and allows `null`, which means the finding names no location. Codex enforces the schema with `--output-schema` and the xAI API with strict JSON Schema. Claude, Grok CLI and Antigravity see it only in their prompt, so one missing key lost the whole review. Claude Code's `--json-schema` flag could enforce it instead, but it checks schemas as JSON Schema draft-07 while the role schemas are draft 2020-12, it adds a `StructuredOutput` tool next to the read-only `Read,Glob,Grep` set, and a run that never conforms ends with its own error subtype.
+
+**Decision:** `parseRolePayload` reads a review finding's missing nullable keys as `null` before validating. The keys come from `reviewFindingSchema` (today `file` and `line`). Every other key stays required, unknown keys are still rejected, and the role schemas, the `machine-schema` bundle and its digest are unchanged. The rule sits at the shared boundary, so it covers every provider, not Claude alone.
+
+**Consequences:** A review whose only fault is a missing location keeps its findings. Consumers already handle `file: null` and `line: null`. Other mismatches still fail as `schema_invalid`. Moving Claude to `--json-schema` stays open if other mismatches turn up.
+
 ## ADR-221: Score wrapped reviewers on this repository's own fixed bugs, locally
 
 **Status:** Accepted (2026-12-20). Complements ADR-100.
