@@ -62,6 +62,9 @@ function redactCursorSecrets(message: string): string {
   return result.slice(0, EXECUTION.ERROR_TRUNCATE_LENGTH);
 }
 
+const CURSOR_QUOTA_MESSAGE =
+  "Cursor Agent quota or spend limit was reached. Check Cursor usage settings. Ask LLM does not enable on-demand spend, raise limits, or retry another model/provider.";
+
 function classifyCursorError(error: unknown, model: string, promptViaStdin = false): Error {
   const detail = redactCursorSecrets(stripVTControlCharacters(error instanceof Error ? error.message : String(error)));
   const rawLower = detail.toLowerCase();
@@ -76,6 +79,8 @@ function classifyCursorError(error: unknown, model: string, promptViaStdin = fal
       "Cursor Agent harness is unavailable. Install Cursor CLI and verify `agent --version`. No provider or model fallback was attempted.",
     );
   }
+  // A model's explicit weekly exclusion is more specific than an accompanying 403.
+  if (lower.includes("not included in your weekly usage")) return new Error(CURSOR_QUOTA_MESSAGE);
   if (["unauthorized", "authentication", "login", "api key", "401", "403"].some((part) => lower.includes(part))) {
     return new Error(
       "Cursor Agent authentication failed. Run `agent login` or configure CURSOR_API_KEY. Credentials were not logged or returned. No fallback was attempted.",
@@ -89,9 +94,7 @@ function classifyCursorError(error: unknown, model: string, promptViaStdin = fal
   if (
     ["rate limit", "quota", "usage limit", "credit", "spend", "429", "capacity"].some((part) => lower.includes(part))
   ) {
-    return new Error(
-      "Cursor Agent quota or spend limit was reached. Check Cursor usage settings. Ask LLM does not enable on-demand spend, raise limits, or retry another model/provider.",
-    );
+    return new Error(CURSOR_QUOTA_MESSAGE);
   }
   if (lower.includes("trust")) {
     return new Error(
