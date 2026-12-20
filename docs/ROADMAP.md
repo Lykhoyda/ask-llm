@@ -321,7 +321,7 @@ The audit series (every ~2 days since 2026-04-21, 14 issues filed by the maintai
 These are speculative — listed for completeness, not for immediate scheduling:
 
 - **LLM-judge scoring mode for ADR-100 harness** (currently keyword-matching is the floor; semantic match via gemini-judge would improve probe coverage for nuanced rule wording) — defer until 2–3 manual runs of operating experience surface a real false-negative.
-- **CI-gated benchmark on `prompts/review.txt` changes** — defer until 8–10 fixtures exist and run-to-run variance bounds are measured (flake tolerance requires baseline data).
+- **CI-gated benchmark on `prompts/review.txt` changes** — not planned. ADR-221 added 18 fixtures mined from this repository's fixed bugs and measured run-to-run variance locally (`docs/benchmarks/review-recall.md`). Every run makes live provider calls, so the benchmark stays local-only and never runs on CI.
 - **ADR-077 four-task corpus integration into ADR-100** — vendor the `experiment/codex-pair-poc` fixtures into `scripts/benchmark/fixtures/` so the Karpathy baseline gets cross-validated against the original recall benchmark.
 - **Goal-Driven Execution (Karpathy rule 4) → CLAUDE.md** rather than the review prompt — explicitly out-of-scope for ADR-099 since it's metaprocess, but worth a small ADR if lived experience shows the editing agent benefits.
 - **Severity-vs-urgency prompt refactor** — breaking change to grading prompt + parser; gated on cross-validating with ADR-100's harness before merging.
