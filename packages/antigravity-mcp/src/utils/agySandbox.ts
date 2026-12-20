@@ -1,5 +1,14 @@
 import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { getSpawnEnv, Logger, resolveSpawnCommand } from "@ask-llm/shared";
@@ -63,7 +72,9 @@ const SANDBOX_DBUS_DIR = "/run/ask-llm-dbus";
 const SANDBOX_DBUS_SOCKET = `${SANDBOX_DBUS_DIR}/bus`;
 const RESOLV_CONF_PATH = "/etc/resolv.conf";
 const SYSTEMD_RESOLVE_DIR = "/run/systemd/resolve";
-const PROTECTED_STATE_SUBDIRS = ["builtin", "updater"] as const;
+// Both profiles must protect what a later agy run loads without blocking conversation storage.
+const PROTECTED_STATE_SUBDIRS = ["builtin", "updater", "bin", "skills", "mcp"] as const;
+const PROTECTED_STATE_FILES = ["settings.json", "keybindings.json"] as const;
 const PROTECTED_GEMINI_SUBDIRS = ["config", "antigravity"] as const;
 
 const USERNS_ERROR_PATTERNS = [
@@ -397,6 +408,19 @@ export function buildLinuxBubblewrapArgs(params: {
         bwrapArgs.push("--tmpfs", subPath, "--remount-ro", subPath);
       }
     }
+    for (const file of PROTECTED_STATE_FILES) {
+      const target = join(stateDir, file);
+      // Mount points persist in the writable host folder. A tmpfs would leave a directory,
+      // and agy treats a zero-byte file as corrupt. Never replace a concurrent creator's settings.
+      if (!pathExists(target)) {
+        try {
+          writeFileSync(target, "{}\n", { flag: "wx", mode: 0o600 });
+        } catch (error) {
+          if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+        }
+      }
+      bwrapArgs.push("--ro-bind", target, target);
+    }
   }
   for (const sub of PROTECTED_GEMINI_SUBDIRS) {
     const subPath = join(geminiDir, sub);
@@ -528,16 +552,22 @@ export const linuxBubblewrapProfile: AgySandboxProfile = {
     const proxy = await startFilteredDbusProxy(proxyPath, upstreamBus, env, options.signal);
     const homeDir = env.HOME || homedir();
     const cwd = options.cwd ?? process.cwd();
-    const bwrapArgs = buildLinuxBubblewrapArgs({
-      command,
-      args,
-      proxySocketPath: proxy.socketPath,
-      homeDir,
-      cwd,
-      includeDirs: options.includeDirs,
-      xauthorityPath: env.XAUTHORITY,
-      maskedSockets: discoverListeningPathSockets(),
-    });
+    let bwrapArgs: string[];
+    try {
+      bwrapArgs = buildLinuxBubblewrapArgs({
+        command,
+        args,
+        proxySocketPath: proxy.socketPath,
+        homeDir,
+        cwd,
+        includeDirs: options.includeDirs,
+        xauthorityPath: env.XAUTHORITY,
+        maskedSockets: discoverListeningPathSockets(),
+      });
+    } catch (error) {
+      await proxy.cleanup();
+      throw error;
+    }
 
     return {
       isolated: true,
@@ -554,16 +584,6 @@ const SANDBOX_EXEC_PROBE_TIMEOUT_MS = 5_000;
 const MAC_SYSTEM_TRUE = "/usr/bin/true";
 const MAC_DNS_SOCKET = "/private/var/run/mDNSResponder";
 const MAC_USER_FOLDERS_ROOT = "/private/var/folders";
-// Inside agy's state folder on macOS: plugins and skills (builtin, skills), MCP servers (mcp), settings,
-// helper binaries (bin) and the updater. A run must not plant anything a later run would load.
-const MAC_PROTECTED_STATE_ENTRIES = [
-  ...PROTECTED_STATE_SUBDIRS,
-  "bin",
-  "skills",
-  "mcp",
-  "settings.json",
-  "keybindings.json",
-] as const;
 
 function realOrSelf(target: string): string {
   return safeRealpath(target) ?? target;
@@ -620,7 +640,9 @@ export function buildMacSandboxProfile(params: {
   const writable = [realState, realUserFolders, "/dev"];
 
   const protectedPaths = new Set<string>();
-  for (const entry of MAC_PROTECTED_STATE_ENTRIES) protectedPaths.add(join(realState, entry));
+  for (const entry of [...PROTECTED_STATE_SUBDIRS, ...PROTECTED_STATE_FILES]) {
+    protectedPaths.add(join(realState, entry));
+  }
   for (const sub of PROTECTED_GEMINI_SUBDIRS) protectedPaths.add(join(realOrSelf(geminiDir), sub));
 
   // The caller's folders stay read-only even when they sit inside a writable area (mirrors the Linux re-bind).
