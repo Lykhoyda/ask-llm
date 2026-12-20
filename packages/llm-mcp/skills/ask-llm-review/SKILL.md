@@ -42,7 +42,7 @@ For **recall-first** review on hot-path code (money handling, security paths, sp
 |---|---|
 | Routine PR review (cheap, high precision) | Money/billing/security/spec code (deeper, costlier) |
 | You want one comprehensive report | You want every concern flagged with severity |
-| Cost-sensitive (~$0.04/PR) | Acceptable cost (~$0.20/edit pass) |
+| Cost-sensitive (~\$0.04/PR) | Acceptable cost (~\$0.20/edit pass) |
 
 ## Instructions
 
