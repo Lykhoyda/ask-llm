@@ -59,3 +59,5 @@ Not run: Grok (its API route bills per token, and Grok Build is not installed on
 | 12 | 12 | 2 | 209 s, 349 s, 558 s | 8 | 104 to 128 tokens/s |
 
 Scored over the 10 reviews with a valid payload, recall was 42% (33-50%, sd 8) with 1.0 finding per healthy change. Carbon caught the `bug-shell-path` terminal takeover once in 2 runs, which no reviewer caught in the first pass. The run took 6.3 points of the Antigravity Gemini weekly window (7% to 14% used) and 23.2 points of the five-hour window (26% to 50% used).
+
+The 2 schema failures were one review each of `bug-unified-orchestrator` and `ok-broker-ps-failures`, and their raw replies were not kept. Both cases ran again, 6 repeats each, with every raw reply kept. One `bug-unified-orchestrator` reply failed again: a recommendation quoted a template literal and wrote its backticks as `` \` ``, which is not a valid JSON escape, so the whole reply failed to parse. The machine route now reads such a backslash as a literal backslash (ADR-224). All 6 `ok-broker-ps-failures` replies parsed, so its earlier failure has no known cause. The 12 re-runs took 205 to 613 s and 7 points of the weekly window (13% to 20% used).

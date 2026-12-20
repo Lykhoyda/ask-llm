@@ -393,10 +393,24 @@ function withMissingFindingLocationsAsNull(candidate: unknown): unknown {
   };
 }
 
+// JSON allows only \" \\ \/ \b \f \n \r \t and \uXXXX after a backslash. Models quoting code in a string
+// sometimes escape another character, such as a template literal's backtick (\`), and JSON.parse then
+// rejects the whole reply. Such a backslash is kept as a literal backslash, never dropped, so a regex
+// like \d or a path like C:\Users reads as written.
+const STRAY_BACKSLASH = /\\(u[0-9a-fA-F]{4}|["\\/bfnrt])?/g;
+
+function parseJsonKeepingStrayBackslashes(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(text.replace(STRAY_BACKSLASH, (escape, valid) => (valid === undefined ? "\\\\" : escape)));
+  }
+}
+
 export function parseRolePayload<Role extends MachineRole>(role: Role, raw: string): ParsedRolePayload<Role> {
   for (const jsonObject of extractJsonObjects(raw)) {
     try {
-      const candidate: unknown = JSON.parse(jsonObject);
+      const candidate: unknown = parseJsonKeepingStrayBackslashes(jsonObject);
       const result = rolePayloadSchemas[role].safeParse(
         role === "review" ? withMissingFindingLocationsAsNull(candidate) : candidate,
       );
