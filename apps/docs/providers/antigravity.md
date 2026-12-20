@@ -33,6 +33,19 @@ On MCP and Pi, use unified `ask-llm` with `provider: "antigravity"`. Pass `model
 
 Set `noFallback: true` to make one model attempt with the selected model and effort, skipping retries and the automatic quota probe. The call follows `ASK_ANTIGRAVITY_SANDBOX` and runs through the same OS sandbox launcher (or requires `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start).
 
+Gemini Helium is available by request only, using one of its four tiered IDs: `gemini-helium-low`, `gemini-helium-medium`, `gemini-helium-high`, or `gemini-helium-xhigh`. Pass the ID as `model` without `reasoningEffort`. Ask LLM rejects a tiered Helium ID with a per-call `reasoningEffort` before starting agy. To get one Helium answer with no rate-limit fallback to `gemini-4-hydrogen`, add `noFallback: true`:
+
+```json
+{
+  "provider": "antigravity",
+  "model": "gemini-helium-high",
+  "noFallback": true,
+  "prompt": "Review this diff for regressions."
+}
+```
+
+Helium does not replace the default or the rate-limit fallback described in [Models](#models).
+
 | Tool | Purpose |
 |------|---------|
 | `ask-antigravity` | Send a prompt to `agy` for a second opinion / code review. Optional `sessionId` resumes a conversation; `includeDirs` maps to `agy --add-dir` for monorepo context |

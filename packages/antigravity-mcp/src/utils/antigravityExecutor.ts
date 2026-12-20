@@ -399,7 +399,8 @@ export function isAntigravityReasoningEffort(value: string): value is Antigravit
 export function isAntigravityTieredModel(model: string): boolean {
   const normalized = model.trim().toLowerCase();
   // Recognize catalog IDs and legacy display names. Custom slugs are validated by agy.
-  const catalogSlug = /^(?:gemini-\d|claude-(?:opus|sonnet|haiku)-\d)/.test(normalized);
+  // Gemini Helium has no version number in its catalog IDs (gemini-helium-high).
+  const catalogSlug = /^(?:gemini-(?:\d|helium-)|claude-(?:opus|sonnet|haiku)-\d)/.test(normalized);
   // Keep recognizing max suffixes when validating model pins.
   return [...ANTIGRAVITY_REASONING_EFFORTS, "max"].some(
     (effort) => (catalogSlug && normalized.endsWith(`-${effort}`)) || normalized.endsWith(` (${effort})`),

@@ -788,16 +788,22 @@ describe("executeAntigravityCLI effort selection", () => {
     expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining("(valid: low, medium, high, xhigh)"));
   });
 
-  it.each(["gemini-4-neon-high", "Gemini 3.1 Pro (High)", "custom-high"])(
-    "preserves the exact model %s without adding an implicit effort",
-    async (model) => {
-      mockExec.mockResolvedValue("answer");
-      await executeAntigravityCLI({ prompt: "q", model, modelFromCall: true });
-      const [, args] = mockExec.mock.calls[0];
-      expect(args[args.indexOf(CLI.FLAGS.MODEL) + 1]).toBe(model);
-      expect(args).not.toContain(CLI.FLAGS.EFFORT);
-    },
-  );
+  it.each([
+    "gemini-4-neon-high",
+    "Gemini 3.1 Pro (High)",
+    "custom-high",
+    // Gemini Helium's four Antigravity catalog IDs (ASL-148).
+    "gemini-helium-low",
+    "gemini-helium-medium",
+    "gemini-helium-high",
+    "gemini-helium-xhigh",
+  ])("preserves the exact model %s without adding an implicit effort", async (model) => {
+    mockExec.mockResolvedValue("answer");
+    await executeAntigravityCLI({ prompt: "q", model, modelFromCall: true });
+    const [, args] = mockExec.mock.calls[0];
+    expect(args[args.indexOf(CLI.FLAGS.MODEL) + 1]).toBe(model);
+    expect(args).not.toContain(CLI.FLAGS.EFFORT);
+  });
 
   it("passes an environment-only tiered model and effort pair to agy unchanged", async () => {
     process.env[ANTIGRAVITY.MODEL_ENV_VAR] = "Gemini 3.1 Pro (High)";
@@ -818,6 +824,29 @@ describe("executeAntigravityCLI effort selection", () => {
     expect(mockAssertSupportedAgyVersion).not.toHaveBeenCalled();
     expect(mockExec).not.toHaveBeenCalled();
   });
+
+  // A tiered Helium ID with a separate per-call effort is a conflicting request (ASL-148).
+  it.each(["gemini-helium-low", "gemini-helium-medium", "gemini-helium-high", "gemini-helium-xhigh"])(
+    "rejects the tiered Helium ID %s with per-call effort before probing agy",
+    async (model) => {
+      await expect(
+        executeAntigravityCLI({ prompt: "q", model, modelFromCall: true, reasoningEffort: "low" }),
+      ).rejects.toThrow(`Antigravity model "${model}" already includes an effort tier`);
+      expect(mockAssertSupportedAgyVersion).not.toHaveBeenCalled();
+      expect(mockExec).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["gemini-helium", "gemini-heliumx-high"])(
+    "passes the untiered or custom model %s with per-call effort to agy",
+    async (model) => {
+      mockExec.mockResolvedValue("answer");
+      await executeAntigravityCLI({ prompt: "q", model, modelFromCall: true, reasoningEffort: "high" });
+      const [, args] = mockExec.mock.calls[0];
+      expect(args[args.indexOf(CLI.FLAGS.MODEL) + 1]).toBe(model);
+      expect(args[args.indexOf(CLI.FLAGS.EFFORT) + 1]).toBe("high");
+    },
+  );
 
   it("gives per-call effort precedence for a custom model", async () => {
     process.env[ANTIGRAVITY.EFFORT_ENV_VAR] = "low";
