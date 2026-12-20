@@ -369,10 +369,37 @@ export type ParsedRolePayload<Role extends MachineRole = MachineRole> =
   | { ok: true; payload: RolePayloadByRole[Role] }
   | { ok: false; failure: { kind: "schema_invalid"; message: string } };
 
+// A null file or line means the finding names no location. Providers that see the schema only in
+// their prompt sometimes leave those keys out instead of writing null, so a missing nullable key is
+// read as null rather than failing the whole review. Every other key stays required, and unknown
+// keys are still rejected.
+const NULLABLE_FINDING_KEYS = Object.entries(reviewFindingSchema.shape)
+  .filter(([, field]) => field.safeParse(null).success)
+  .map(([key]) => key);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function withMissingFindingLocationsAsNull(candidate: unknown): unknown {
+  if (!isPlainObject(candidate) || !Array.isArray(candidate.findings)) return candidate;
+  return {
+    ...candidate,
+    findings: candidate.findings.map((finding) =>
+      isPlainObject(finding)
+        ? { ...Object.fromEntries(NULLABLE_FINDING_KEYS.map((key) => [key, null])), ...finding }
+        : finding,
+    ),
+  };
+}
+
 export function parseRolePayload<Role extends MachineRole>(role: Role, raw: string): ParsedRolePayload<Role> {
   for (const jsonObject of extractJsonObjects(raw)) {
     try {
-      const result = rolePayloadSchemas[role].safeParse(JSON.parse(jsonObject));
+      const candidate: unknown = JSON.parse(jsonObject);
+      const result = rolePayloadSchemas[role].safeParse(
+        role === "review" ? withMissingFindingLocationsAsNull(candidate) : candidate,
+      );
       if (result.success) {
         return { ok: true, payload: result.data as RolePayloadByRole[Role] };
       }

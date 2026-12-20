@@ -534,6 +534,40 @@ describe("runMachineRequest", () => {
     expect(machineDeps.loadExecutor).not.toHaveBeenCalled();
   });
 
+  // From a live Claude Opus 5.5 review of a review recall benchmark case (ADR-221), cut to one of its five
+  // findings and the first clause of its summary. Every finding left out file and line.
+  it("returns a Claude review whose findings leave out file and line as a success with null locations", async () => {
+    const summary =
+      "In commandExecutor, the new error sanitization throws away information that callers and users depend on.";
+    const opusFinding = {
+      id: "F3",
+      severity: "medium",
+      confidence: 60,
+      title: "Any 'ENOENT' in stderr is reported as 'CLI not found on PATH'",
+      evidence:
+        "commandExecutor.ts:14 checks `stderr.includes(\"ENOENT\")` on output from a process that has already started and exited with a non-zero code. When the binary is truly missing, spawn emits an 'error' event, not stderr. So in this code path, ENOENT almost always means the CLI itself failed to open a file, such as a missing @file reference or config. The user would be told the CLI isn't installed, which is wrong and hides the real error.",
+      recommendation:
+        "Report 'not found on PATH' only from the spawn 'error' handler (err.code === 'ENOENT'). In the close handler, show the real stderr instead.",
+    };
+    const executor: ExecutorFn = vi.fn().mockResolvedValue({
+      response: `\`\`\`json\n${JSON.stringify({ summary, findings: [opusFinding] })}\n\`\`\``,
+      model: "claude-opus-5-5",
+      sessionId: "session-claude",
+    });
+
+    const result = await runMachineRequest(
+      request({ provider: "claude", model: "claude-opus-5-5", writerProvider: "codex" }),
+      deps(executor),
+    );
+
+    expect(result).toMatchObject({ status: "success", provider: "claude", failure: null });
+    expect(result.payload).toEqual({
+      summary,
+      findings: [{ ...opusFinding, file: null, line: null }],
+    });
+    expect(machineResultSchema.safeParse(result).success).toBe(true);
+  });
+
   it("turns invalid provider JSON into a schema-valid failure without echoing it", async () => {
     const rawResponse = "credential sk-secret and parser position 17";
     const executor: ExecutorFn = vi.fn().mockResolvedValue({

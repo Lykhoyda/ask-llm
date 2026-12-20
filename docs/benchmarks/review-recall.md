@@ -32,7 +32,7 @@ Known bugs caught, out of completed runs:
 - Run-to-run variance is small on this set. Codex reviewers caught the same bugs in all 4 repeats; Fable, Opus and Neon moved by one bug at most. The bugs split into ones every reviewer catches every time and ones none catches, so 5 known bugs cannot rank the reviewers on recall.
 - Noise separates them more than recall does. Astra and Neon averaged about half a finding per healthy change; Sol and Fable averaged more than one.
 - Carbon's numbers are not comparable. 12 of its 24 reviews ended at ask-llm's 5-minute Antigravity timeout, including every review of `bug-shell-path` and `bug-stop-gate-nested-repos`, so its recall comes only from the two cases it finished.
-- Opus failed 6 of 24 reviews because its findings left out the `file` and `line` keys that the review schema requires.
+- Opus failed 6 of 24 reviews because its findings left out the `file` and `line` keys that the review schema requires. The machine route now reads those missing keys as `null` (ADR-222), so such a review keeps its findings.
 - Line matching miscounts in both directions. Fable's one nested-repo catch was a performance finding that happened to sit on the line the fix changed. In 2 other runs, Fable described the real cause at the prefix check, about 100 lines away: every file under an untracked `dir/` counts as dirty. Line matching missed both. A judge that compares each finding with the fix's description would correct both errors.
 
 ### Allowance used
