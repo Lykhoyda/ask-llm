@@ -40,6 +40,7 @@ ollama pull qwen3.8:27b
 ## Models
 
 - **Default:** `qwen3.8:27b`, Qwen's flagship-level local coding model (~18 GB; needs a capable GPU / plenty of RAM). Set `ASK_OLLAMA_MODEL` to pick a lighter model.
+- **Larger option:** `qwen4:35b-a3b`, Qwen 4's mixture-of-experts model (1M context, vision, tools, thinking). Every published tag is 36 GB or more (37 GB for the default Q4_K_M), about twice the default, so it is opt-in: `ollama pull qwen4:35b-a3b`, then set `ASK_OLLAMA_MODEL=qwen4:35b-a3b`. The `ask-ollama` tool and the brainstorm coordinator's local `ollama run` both read that variable.
 - There is deliberately no model fallback: a missing model fails fast with an actionable ollama pull command. Ollama is local, so you pull the model you want and the server never silently substitutes another.
 
 ## Configuration

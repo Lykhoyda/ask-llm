@@ -65,6 +65,7 @@ Add to `claude_desktop_config.json`:
 | Model | Use Case |
 |-------|----------|
 | `qwen3.8:27b` | Default — Qwen's flagship-level local coding model (~18 GB) |
+| `qwen4:35b-a3b` | Larger option — Qwen 4 mixture-of-experts, 1M context (36 GB or more per tag); opt in with `ASK_OLLAMA_MODEL` |
 
 Override with `ASK_OLLAMA_MODEL`. Ollama is local, so there's no automatic fallback — you pull the model you want, and a missing model returns a clear `ollama pull <model>` error.
 
