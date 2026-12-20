@@ -68,6 +68,18 @@ describe("fake Cursor Agent exit", () => {
     },
   );
 
+  // Cursor's weekly allowance denial can reach the classifier alongside an HTTP auth status (#536).
+  it.each([
+    "ActionRequiredError: GPT-6.2 Sol is not included in your weekly usage",
+    "403\nActionRequiredError: GPT-6.2 Sol is not included in your weekly usage Buy credits or switch to a Grok model",
+  ])("reports a weekly usage denial as quota without retrying: %s", async (diagnostic) => {
+    writeFileSync(join(dir, "stderr.txt"), diagnostic);
+    await expect(
+      executeCursorAgent({ provider: "codex", model: "gpt-6.2-sol-high", prompt: "review" }),
+    ).rejects.toThrow(/quota or spend limit/);
+    expect(readFileSync(join(dir, "invocations.txt"), "utf8").trim().split("\n")).toHaveLength(1);
+  });
+
   it("still serves a successful exact-model response without fallback", async () => {
     writeFileSync(join(dir, "exit.txt"), "0");
     writeFileSync(join(dir, "stderr.txt"), "");
