@@ -1,0 +1,41 @@
+{
+  "id": "bug-input-validation",
+  "kind": "bug",
+  "change": {
+    "commit": "84742f54a39f37fd27acfe083e38a2c6014bd3a3",
+    "subject": "feat: MCP best practices improvements — input validation, error messages, tests",
+    "body": "- Add .max(100000) to all prompt Zod schemas to prevent memory exhaustion\n- Validate includeDirs paths — reject '..' traversal and absolute paths\n- Sanitize CLI error messages for LLM consumption (Node version mismatch,\n  command not found, permission denied → actionable guidance)\n- Add 20 new tests: progressTracker (8), shellPath (4), sanitizeErrorForLLM (6),\n  plus existing commandExecutor additions\n\nTotal test count: 176 → 196\n\nCo-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "4a0863bfb28d739014e72f9f80fdb357afc57046",
+        "subject": "fix: address multi-review findings — quota passthrough, path.isAbsolute, ENOENT scope"
+      },
+      "locations": [
+        {
+          "file": "packages/gemini-mcp/src/tools/ask-gemini-edit.tool.ts",
+          "lines": [
+            [
+              22,
+              23
+            ]
+          ]
+        },
+        {
+          "file": "packages/shared/src/commandExecutor.ts",
+          "lines": [
+            [
+              14,
+              14
+            ],
+            [
+              22,
+              24
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

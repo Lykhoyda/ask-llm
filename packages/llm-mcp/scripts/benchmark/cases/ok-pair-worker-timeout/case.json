@@ -1,0 +1,10 @@
+{
+  "id": "ok-pair-worker-timeout",
+  "kind": "healthy",
+  "change": {
+    "commit": "aa836f26584a38b10c4cd9ba8bcbdbc050908809",
+    "subject": "fix(llm-mcp): honor project timeout in codex-pair worker (#370)",
+    "body": "* fix(llm-mcp): use the project timeout in the codex-pair debounce worker\n\n* no-mistakes(document): Document project timeout precedence for Codex Pair"
+  },
+  "bugs": []
+}

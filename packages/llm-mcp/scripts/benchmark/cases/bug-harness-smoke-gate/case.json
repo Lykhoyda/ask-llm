@@ -1,0 +1,62 @@
+{
+  "id": "bug-harness-smoke-gate",
+  "kind": "bug",
+  "change": {
+    "commit": "00641c702d07e829d1821d46b102ea3711c7b1a9",
+    "subject": "feat: add local multi-harness pre-PR smoke gate (#295)",
+    "body": "* feat: add local multi-harness pre-PR smoke gate\n\n* fix: exercise real harness adapters in smoke gate\n\n* fix: attribute smoke mutations per scenario"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "69519a2adf07646cfa640fd1cdb088abbeac23a1",
+        "subject": "fix(scripts): await Pi provider tool registration in harness smoke adapter (#382)"
+      },
+      "locations": [
+        {
+          "file": "scripts/harness-smoke-adapter.ts",
+          "lines": [
+            [
+              210,
+              210
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "fix": {
+        "commit": "f867cbe54f36c9625c1375ddd93a8f542ef69a96",
+        "subject": "fix(harness): launch the smoke adapter without a TMPDIR socket"
+      },
+      "locations": [
+        {
+          "file": "scripts/harness-smoke-lib.mjs",
+          "lines": [
+            [
+              638,
+              639
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "fix": {
+        "commit": "0f1ea99c98e25352c8e16be03e01d0ef37ae4f5c",
+        "subject": "fix(grok-mcp): read Grok Build's documented json text field"
+      },
+      "locations": [
+        {
+          "file": "scripts/harness-smoke-adapter.ts",
+          "lines": [
+            [
+              87,
+              88
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

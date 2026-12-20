@@ -1,0 +1,82 @@
+{
+  "id": "bug-progress-concurrency",
+  "kind": "bug",
+  "change": {
+    "commit": "e3357c91b4a1fc223f2c02417a397923eb1f7414",
+    "subject": "feat: docs TS conversion, provider SetupTabs, marketplace, MCP concurrency fix (ADR-037/038/039)",
+    "body": "- Convert VitePress config.js and theme/index.js to TypeScript\n- Add provider prop to SetupTabs, embed on all 4 provider pages\n- Add OpenGraph/Twitter meta tags, rewrite README with multi-package badges\n- Create .claude-plugin/marketplace.json for plugin distribution\n- Rename plugin ask-gemini → ask-llm, add all 3 MCP servers to .mcp.json\n- Add agent colors, rewrite hooks to use gemini CLI directly (no dist dependency)\n- Fix concurrent progress state corruption in gemini/codex/ollama MCP servers\n  (module-level state → ProgressHandle closure pattern)\n- Add missing ollama-mcp tsconfig reference in llm-mcp\n- Fix bin shorthand in all 4 package.json, rename prompt_processed → camelCase\n\nCo-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "f8d200cb9f94cad8af59fd48db8aac7c05ca7331",
+        "subject": "fix: await progress stop notification, add trap to hook temp files"
+      },
+      "locations": [
+        {
+          "file": "packages/codex-mcp/src/index.ts",
+          "lines": [
+            [
+              28,
+              28
+            ],
+            [
+              83,
+              86
+            ],
+            [
+              112,
+              112
+            ],
+            [
+              119,
+              119
+            ]
+          ]
+        },
+        {
+          "file": "packages/gemini-mcp/src/index.ts",
+          "lines": [
+            [
+              28,
+              28
+            ],
+            [
+              83,
+              86
+            ],
+            [
+              112,
+              112
+            ],
+            [
+              119,
+              119
+            ]
+          ]
+        },
+        {
+          "file": "packages/ollama-mcp/src/index.ts",
+          "lines": [
+            [
+              28,
+              28
+            ],
+            [
+              82,
+              85
+            ],
+            [
+              111,
+              111
+            ],
+            [
+              118,
+              118
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

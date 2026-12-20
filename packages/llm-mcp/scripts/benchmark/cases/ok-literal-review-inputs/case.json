@@ -1,0 +1,10 @@
+{
+  "id": "ok-literal-review-inputs",
+  "kind": "healthy",
+  "change": {
+    "commit": "52f5230a1e67ea499d18a3250801780ac39bdd4e",
+    "subject": "fix(claude-plugin): render codex-pair review inputs literally (#338)",
+    "body": "* fix(codex-pair): insert file and context text into the review prompt literally\n\nbuildReviewPrompt substituted tokens with chained String.prototype.replace\ncalls, so `$` replacement patterns in a reviewed file or context.md were\ninterpreted: \"$`\" pasted the whole prompt prefix into the <file_content>\npayload (the phantom \"review prompt was pasted into this file\" HIGH from\n#281), \"$&\", \"$'\" and \"$$\" altered the text, and a {{FILE_CONTENT}} token in\ncontext.md captured the file insertion. Both #281 incident lines contain\n\"$`\"; the box/arrow glyphs were never the cause.\n\nRender in one pass with a function replacer in both the production renderer\nand the benchmark mirror. Ordinary inputs stay byte-identical (ADR-089\ngolden unchanged). Record ADR-165 and correct the BUGS.md entry.\n\nRefs #281\n\n* no-mistakes(document): Clarify prompt rendering docs and pass lint checks"
+  },
+  "bugs": []
+}

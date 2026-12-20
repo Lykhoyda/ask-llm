@@ -1,0 +1,10 @@
+{
+  "id": "ok-grok-sandbox-errors",
+  "kind": "healthy",
+  "change": {
+    "commit": "16ddec114dc7b7964176b24ddf546b036ea602da",
+    "subject": "fix(grok-mcp): classify sandbox startup failures as environment errors (#380)",
+    "body": "* fix(grok-mcp): classify Grok CLI sandbox startup failure as harness failure\n\nA read-only sandbox that cannot start (for example an unreachable Docker\nsocket reporting \"connection refused\") matched the safety-refusal pattern.\nDetect sandbox startup failures before auth, quota and safety matching and\nreport them as a Grok CLI harness failure that names the sandbox.\n\n* no-mistakes(review): Target canonical package in Grok sandbox changeset\n\n* no-mistakes(review): Preserve Grok sandbox unavailability in machine failure classification\n\n* no-mistakes(document): Clarify Grok sandbox failure documentation"
+  },
+  "bugs": []
+}

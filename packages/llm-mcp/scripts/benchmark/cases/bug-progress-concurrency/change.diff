@@ -1,0 +1,497 @@
+diff --git a/packages/codex-mcp/src/index.ts b/packages/codex-mcp/src/index.ts
+index ad6a52b..edde801 100644
+--- a/packages/codex-mcp/src/index.ts
++++ b/packages/codex-mcp/src/index.ts
+@@ -18,19 +18,21 @@ function readPackageJson(): { name: string; version: string } {
+ }
+ 
+ const { name, version } = readPackageJson();
+ 
+ type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
+ 
+ const server = new McpServer({ name, version });
+ 
+-let isProcessing = false;
+-let currentOperationName = "";
+-let latestOutput = "";
++interface ProgressHandle {
++  interval: NodeJS.Timeout;
++  stop: (success: boolean) => void;
++  updateOutput: (output: string) => void;
++}
+ 
+ async function sendProgressNotification(extra: ToolExtra, progress: number, total?: number, message?: string) {
+   const progressToken = extra._meta?.progressToken;
+   if (!progressToken) return;
+ 
+   try {
+     const params: Record<string, unknown> = { progressToken, progress };
+     if (total !== undefined) params.total = total;
+@@ -40,91 +42,86 @@ async function sendProgressNotification(extra: ToolExtra, progress: number, tota
+       method: PROTOCOL.NOTIFICATIONS.PROGRESS,
+       params,
+     } as ServerNotification);
+   } catch (error) {
+     Logger.error("Failed to send progress notification:", error);
+   }
+ }
+ 
+-function startProgressUpdates(operationName: string, extra: ToolExtra) {
+-  isProcessing = true;
+-  currentOperationName = operationName;
+-  latestOutput = "";
++function startProgressUpdates(operationName: string, extra: ToolExtra): ProgressHandle {
++  let active = true;
++  let latestOutput = "";
+ 
+   const progressMessages = [
+     `${operationName} - Codex is analyzing your request...`,
+     `${operationName} - Processing and generating insights...`,
+     `${operationName} - Creating structured response for your review...`,
+     `${operationName} - Large analysis in progress (this is normal for big requests)...`,
+     `${operationName} - Still working... Codex takes time for quality results...`,
+   ];
+ 
+   let messageIndex = 0;
+   let progress = 0;
+ 
+   sendProgressNotification(extra, 0, undefined, `Starting ${operationName}`);
+ 
+-  const progressInterval = setInterval(async () => {
+-    if (isProcessing) {
++  const interval = setInterval(async () => {
++    if (active) {
+       progress += 1;
+       const baseMessage = progressMessages[messageIndex % progressMessages.length];
+       const outputPreview = latestOutput.slice(-150).trim();
+       const message = outputPreview ? `${baseMessage}\nOutput: ...${outputPreview}` : baseMessage;
+ 
+       await sendProgressNotification(extra, progress, undefined, message);
+       messageIndex++;
+     } else {
+-      clearInterval(progressInterval);
++      clearInterval(interval);
+     }
+   }, PROTOCOL.KEEPALIVE_INTERVAL);
+ 
+-  return { interval: progressInterval };
+-}
+-
+-function stopProgressUpdates(progressData: { interval: NodeJS.Timeout }, extra: ToolExtra, success: boolean = true) {
+-  const operationName = currentOperationName;
+-  isProcessing = false;
+-  currentOperationName = "";
+-  clearInterval(progressData.interval);
+-
+-  sendProgressNotification(
+-    extra,
+-    100,
+-    100,
+-    success ? `${operationName} completed successfully` : `${operationName} failed`,
+-  );
++  return {
++    interval,
++    stop(success: boolean) {
++      active = false;
++      clearInterval(interval);
++      sendProgressNotification(extra, 100, 100, success ? `${operationName} completed` : `${operationName} failed`);
++    },
++    updateOutput(output: string) {
++      latestOutput = output;
++    },
++  };
+ }
+ 
+ for (const tool of toolRegistry) {
+   const shape = (tool.zodSchema as z.ZodObject<z.ZodRawShape>).shape;
+ 
+   server.registerTool(
+     tool.name,
+     { description: tool.description, inputSchema: shape, annotations: tool.annotations },
+     async (args: Record<string, unknown>, extra: ToolExtra): Promise<CallToolResult> => {
+       const toolName = tool.name;
+-      const progressData = startProgressUpdates(toolName, extra);
++      const handle = startProgressUpdates(toolName, extra);
+ 
+       try {
+         const toolArgs = args as unknown as BaseToolArguments;
+         Logger.toolInvocation(toolName, args);
+ 
+         const result = await executeTool(toolName, toolArgs, (newOutput) => {
+-          latestOutput = newOutput;
++          handle.updateOutput(newOutput);
+         });
+ 
+-        stopProgressUpdates(progressData, extra, true);
++        handle.stop(true);
+ 
+         return {
+           content: [{ type: "text", text: result }],
+           isError: false,
+         };
+       } catch (error) {
+-        stopProgressUpdates(progressData, extra, false);
++        handle.stop(false);
+         Logger.error(`Error in tool '${toolName}':`, error);
+ 
+         const errorMessage = error instanceof Error ? error.message : String(error);
+ 
+         return {
+           content: [{ type: "text", text: `Error executing ${toolName}: ${errorMessage}` }],
+           isError: true,
+         };
+diff --git a/packages/gemini-mcp/src/index.ts b/packages/gemini-mcp/src/index.ts
+index 104a618..ca6b95f 100644
+--- a/packages/gemini-mcp/src/index.ts
++++ b/packages/gemini-mcp/src/index.ts
+@@ -18,19 +18,21 @@ function readPackageJson(): { name: string; version: string } {
+ }
+ 
+ const { name, version } = readPackageJson();
+ 
+ type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
+ 
+ const server = new McpServer({ name, version });
+ 
+-let isProcessing = false;
+-let currentOperationName = "";
+-let latestOutput = "";
++interface ProgressHandle {
++  interval: NodeJS.Timeout;
++  stop: (success: boolean) => void;
++  updateOutput: (output: string) => void;
++}
+ 
+ async function sendProgressNotification(extra: ToolExtra, progress: number, total?: number, message?: string) {
+   const progressToken = extra._meta?.progressToken;
+   if (!progressToken) return;
+ 
+   try {
+     const params: Record<string, unknown> = { progressToken, progress };
+     if (total !== undefined) params.total = total;
+@@ -40,91 +42,86 @@ async function sendProgressNotification(extra: ToolExtra, progress: number, tota
+       method: PROTOCOL.NOTIFICATIONS.PROGRESS,
+       params,
+     } as ServerNotification);
+   } catch (error) {
+     Logger.error("Failed to send progress notification:", error);
+   }
+ }
+ 
+-function startProgressUpdates(operationName: string, extra: ToolExtra) {
+-  isProcessing = true;
+-  currentOperationName = operationName;
+-  latestOutput = "";
++function startProgressUpdates(operationName: string, extra: ToolExtra): ProgressHandle {
++  let active = true;
++  let latestOutput = "";
+ 
+   const progressMessages = [
+     `${operationName} - Gemini is analyzing your request...`,
+     `${operationName} - Processing files and generating insights...`,
+     `${operationName} - Creating structured response for your review...`,
+     `${operationName} - Large analysis in progress (this is normal for big requests)...`,
+     `${operationName} - Still working... Gemini takes time for quality results...`,
+   ];
+ 
+   let messageIndex = 0;
+   let progress = 0;
+ 
+   sendProgressNotification(extra, 0, undefined, `Starting ${operationName}`);
+ 
+-  const progressInterval = setInterval(async () => {
+-    if (isProcessing) {
++  const interval = setInterval(async () => {
++    if (active) {
+       progress += 1;
+       const baseMessage = progressMessages[messageIndex % progressMessages.length];
+       const outputPreview = latestOutput.slice(-150).trim();
+       const message = outputPreview ? `${baseMessage}\nOutput: ...${outputPreview}` : baseMessage;
+ 
+       await sendProgressNotification(extra, progress, undefined, message);
+       messageIndex++;
+     } else {
+-      clearInterval(progressInterval);
++      clearInterval(interval);
+     }
+   }, PROTOCOL.KEEPALIVE_INTERVAL);
+ 
+-  return { interval: progressInterval };
+-}
+-
+-function stopProgressUpdates(progressData: { interval: NodeJS.Timeout }, extra: ToolExtra, success: boolean = true) {
+-  const operationName = currentOperationName;
+-  isProcessing = false;
+-  currentOperationName = "";
+-  clearInterval(progressData.interval);
+-
+-  sendProgressNotification(
+-    extra,
+-    100,
+-    100,
+-    success ? `${operationName} completed successfully` : `${operationName} failed`,
+-  );
++  return {
++    interval,
++    stop(success: boolean) {
++      active = false;
++      clearInterval(interval);
++      sendProgressNotification(extra, 100, 100, success ? `${operationName} completed` : `${operationName} failed`);
++    },
++    updateOutput(output: string) {
++      latestOutput = output;
++    },
++  };
+ }
+ 
+ for (const tool of toolRegistry) {
+   const shape = (tool.zodSchema as z.ZodObject<z.ZodRawShape>).shape;
+ 
+   server.registerTool(
+     tool.name,
+     { description: tool.description, inputSchema: shape, annotations: tool.annotations },
+     async (args: Record<string, unknown>, extra: ToolExtra): Promise<CallToolResult> => {
+       const toolName = tool.name;
+-      const progressData = startProgressUpdates(toolName, extra);
++      const handle = startProgressUpdates(toolName, extra);
+ 
+       try {
+         const toolArgs = args as unknown as BaseToolArguments;
+         Logger.toolInvocation(toolName, args);
+ 
+         const result = await executeTool(toolName, toolArgs, (newOutput) => {
+-          latestOutput = newOutput;
++          handle.updateOutput(newOutput);
+         });
+ 
+-        stopProgressUpdates(progressData, extra, true);
++        handle.stop(true);
+ 
+         return {
+           content: [{ type: "text", text: result }],
+           isError: false,
+         };
+       } catch (error) {
+-        stopProgressUpdates(progressData, extra, false);
++        handle.stop(false);
+         Logger.error(`Error in tool '${toolName}':`, error);
+ 
+         const errorMessage = error instanceof Error ? error.message : String(error);
+ 
+         return {
+           content: [{ type: "text", text: `Error executing ${toolName}: ${errorMessage}` }],
+           isError: true,
+         };
+diff --git a/packages/gemini-mcp/src/utils/geminiExecutor.ts b/packages/gemini-mcp/src/utils/geminiExecutor.ts
+index 769136a..5e978fd 100644
+--- a/packages/gemini-mcp/src/utils/geminiExecutor.ts
++++ b/packages/gemini-mcp/src/utils/geminiExecutor.ts
+@@ -206,20 +206,20 @@ function createGeminiStderrHandler(): (chunk: string) => void {
+       const reason = reasonMatch ? reasonMatch[1] : "rateLimitExceeded";
+       Logger.error(`Gemini Quota Error: code=${status}, model=${model}, reason=${reason}`);
+     }
+   };
+ }
+ 
+ export async function executeGeminiCLI(options: GeminiExecutorOptions): Promise<GeminiExecutorResult> {
+   const { model, sandbox, changeMode, sessionId, includeDirs, onProgress } = options;
+-  let prompt_processed = options.prompt;
++  let promptProcessed = options.prompt;
+ 
+   if (changeMode) {
+-    prompt_processed = prompt_processed.replace(/file:(\S+)/g, "@$1");
++    promptProcessed = promptProcessed.replace(/file:(\S+)/g, "@$1");
+ 
+     const changeModeInstructions = `
+ [CHANGEMODE INSTRUCTIONS]
+ You are generating code modifications that will be processed by an automated system. The output format is critical because it enables programmatic application of changes without human intervention.
+ 
+ INSTRUCTIONS:
+ 1. Analyze each provided file thoroughly
+ 2. Identify locations requiring changes based on the user request
+@@ -269,22 +269,22 @@ NEW:
+         </div>
+       </footer>
+     </section>
+ \`\`\`
+ 
+ IMPORTANT: The OLD section must be an EXACT copy from the file that can be found with Ctrl+F!
+ 
+ USER REQUEST:
+-${prompt_processed}
++${promptProcessed}
+ `;
+-    prompt_processed = changeModeInstructions;
++    promptProcessed = changeModeInstructions;
+   }
+ 
+-  const args = buildArgs(prompt_processed, model || MODELS.PRO, sandbox, sessionId, includeDirs);
++  const args = buildArgs(promptProcessed, model || MODELS.PRO, sandbox, sessionId, includeDirs);
+ 
+   const resolvedModel = model || MODELS.PRO;
+   const isCacheable = !sessionId && !sandbox && !changeMode;
+   const extraContext = includeDirs?.length ? includeDirs.sort().join(":") : undefined;
+   const cacheKey = isCacheable ? ResponseCache.buildKey("gemini", options.prompt, resolvedModel, extraContext) : null;
+ 
+   if (cacheKey) {
+     const cached = responseCache.get(cacheKey);
+@@ -301,17 +301,17 @@ ${prompt_processed}
+       responseCache.set(cacheKey, result.response);
+     }
+     return result;
+   } catch (error) {
+     const errorMessage = error instanceof Error ? error.message : String(error);
+     if (errorMessage.includes(ERROR_MESSAGES.QUOTA_EXCEEDED) && model !== MODELS.FLASH) {
+       Logger.warn(`${ERROR_MESSAGES.QUOTA_EXCEEDED}. Falling back to ${MODELS.FLASH}.`);
+       Logger.debug(`Status: ${STATUS_MESSAGES.FLASH_RETRY}`);
+-      const fallbackArgs = buildArgs(prompt_processed, MODELS.FLASH, sandbox, sessionId, includeDirs);
++      const fallbackArgs = buildArgs(promptProcessed, MODELS.FLASH, sandbox, sessionId, includeDirs);
+       try {
+         const raw = await executeCommand(CLI.COMMANDS.GEMINI, fallbackArgs, onProgress, createGeminiStderrHandler());
+         Logger.warn(`Successfully executed with ${MODELS.FLASH} fallback.`);
+         Logger.debug(`Status: ${STATUS_MESSAGES.FLASH_SUCCESS}`);
+         return parseGeminiJsonOutput(raw);
+       } catch (fallbackError) {
+         const fallbackErrorMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+         throw new Error(`${MODELS.PRO} quota exceeded, ${MODELS.FLASH} fallback also failed: ${fallbackErrorMessage}`);
+diff --git a/packages/ollama-mcp/src/index.ts b/packages/ollama-mcp/src/index.ts
+index 01377c8..599661f 100644
+--- a/packages/ollama-mcp/src/index.ts
++++ b/packages/ollama-mcp/src/index.ts
+@@ -18,19 +18,21 @@ function readPackageJson(): { name: string; version: string } {
+ }
+ 
+ const { name, version } = readPackageJson();
+ 
+ type ToolExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
+ 
+ const server = new McpServer({ name, version });
+ 
+-let isProcessing = false;
+-let currentOperationName = "";
+-let latestOutput = "";
++interface ProgressHandle {
++  interval: NodeJS.Timeout;
++  stop: (success: boolean) => void;
++  updateOutput: (output: string) => void;
++}
+ 
+ async function sendProgressNotification(extra: ToolExtra, progress: number, total?: number, message?: string) {
+   const progressToken = extra._meta?.progressToken;
+   if (!progressToken) return;
+ 
+   try {
+     const params: Record<string, unknown> = { progressToken, progress };
+     if (total !== undefined) params.total = total;
+@@ -40,90 +42,85 @@ async function sendProgressNotification(extra: ToolExtra, progress: number, tota
+       method: PROTOCOL.NOTIFICATIONS.PROGRESS,
+       params,
+     } as ServerNotification);
+   } catch (error) {
+     Logger.error("Failed to send progress notification:", error);
+   }
+ }
+ 
+-function startProgressUpdates(operationName: string, extra: ToolExtra) {
+-  isProcessing = true;
+-  currentOperationName = operationName;
+-  latestOutput = "";
++function startProgressUpdates(operationName: string, extra: ToolExtra): ProgressHandle {
++  let active = true;
++  let latestOutput = "";
+ 
+   const progressMessages = [
+     `${operationName} - Ollama is analyzing your request...`,
+     `${operationName} - Processing locally...`,
+     `${operationName} - Generating response...`,
+     `${operationName} - Still working (local inference can take a moment)...`,
+   ];
+ 
+   let messageIndex = 0;
+   let progress = 0;
+ 
+   sendProgressNotification(extra, 0, undefined, `Starting ${operationName}`);
+ 
+-  const progressInterval = setInterval(async () => {
+-    if (isProcessing) {
++  const interval = setInterval(async () => {
++    if (active) {
+       progress += 1;
+       const baseMessage = progressMessages[messageIndex % progressMessages.length];
+       const outputPreview = latestOutput.slice(-150).trim();
+       const message = outputPreview ? `${baseMessage}\nOutput: ...${outputPreview}` : baseMessage;
+ 
+       await sendProgressNotification(extra, progress, undefined, message);
+       messageIndex++;
+     } else {
+-      clearInterval(progressInterval);
++      clearInterval(interval);
+     }
+   }, PROTOCOL.KEEPALIVE_INTERVAL);
+ 
+-  return { interval: progressInterval };
+-}
+-
+-function stopProgressUpdates(progressData: { interval: NodeJS.Timeout }, extra: ToolExtra, success: boolean = true) {
+-  const operationName = currentOperationName;
+-  isProcessing = false;
+-  currentOperationName = "";
+-  clearInterval(progressData.interval);
+-
+-  sendProgressNotification(
+-    extra,
+-    100,
+-    100,
+-    success ? `${operationName} completed successfully` : `${operationName} failed`,
+-  );
++  return {
++    interval,
++    stop(success: boolean) {
++      active = false;
++      clearInterval(interval);
++      sendProgressNotification(extra, 100, 100, success ? `${operationName} completed` : `${operationName} failed`);
++    },
++    updateOutput(output: string) {
++      latestOutput = output;
++    },
++  };
+ }
+ 
+ for (const tool of toolRegistry) {
+   const shape = (tool.zodSchema as z.ZodObject<z.ZodRawShape>).shape;
+ 
+   server.registerTool(
+     tool.name,
+     { description: tool.description, inputSchema: shape, annotations: tool.annotations },
+     async (args: Record<string, unknown>, extra: ToolExtra): Promise<CallToolResult> => {
+       const toolName = tool.name;
+-      const progressData = startProgressUpdates(toolName, extra);
++      const handle = startProgressUpdates(toolName, extra);
+ 
+       try {
+         const toolArgs = args as unknown as BaseToolArguments;
+         Logger.toolInvocation(toolName, args);
+ 
+         const result = await executeTool(toolName, toolArgs, (newOutput) => {
+-          latestOutput = newOutput;
++          handle.updateOutput(newOutput);
+         });
+ 
+-        stopProgressUpdates(progressData, extra, true);
++        handle.stop(true);
+ 
+         return {
+           content: [{ type: "text", text: result }],
+           isError: false,
+         };
+       } catch (error) {
+-        stopProgressUpdates(progressData, extra, false);
++        handle.stop(false);
+         Logger.error(`Error in tool '${toolName}':`, error);
+ 
+         const errorMessage = error instanceof Error ? error.message : String(error);
+ 
+         return {
+           content: [{ type: "text", text: `Error executing ${toolName}: ${errorMessage}` }],
+           isError: true,
+         };

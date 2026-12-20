@@ -1,0 +1,182 @@
+diff --git a/packages/llm-mcp/src/utils/availability.ts b/packages/llm-mcp/src/utils/availability.ts
+index a278b7b..298c67a 100644
+--- a/packages/llm-mcp/src/utils/availability.ts
++++ b/packages/llm-mcp/src/utils/availability.ts
+@@ -1,15 +1,16 @@
+ import { execFile } from "node:child_process";
+ import { promisify } from "node:util";
++import { getSpawnEnv } from "@ask-llm/shared";
+ 
+ const execFileAsync = promisify(execFile);
+ const IS_WINDOWS = process.platform === "win32";
+ 
+ export async function isCommandAvailable(command: string): Promise<boolean> {
+   try {
+     const which = IS_WINDOWS ? "where" : "which";
+-    await execFileAsync(which, [command], { timeout: 5000 });
++    await execFileAsync(which, [command], { timeout: 5000, env: getSpawnEnv() });
+     return true;
+   } catch {
+     return false;
+   }
+ }
+diff --git a/packages/shared/src/commandExecutor.ts b/packages/shared/src/commandExecutor.ts
+index 9835bb6..a6a4a65 100644
+--- a/packages/shared/src/commandExecutor.ts
++++ b/packages/shared/src/commandExecutor.ts
+@@ -1,11 +1,12 @@
+ import { spawn } from "node:child_process";
+ import { EXECUTION } from "./constants.js";
+ import { Logger } from "./logger.js";
++import { getSpawnEnv } from "./shellPath.js";
+ 
+ const IS_WINDOWS = process.platform === "win32";
+ 
+ function getTimeoutMs(): number {
+   const envVal = process.env[EXECUTION.TIMEOUT_ENV_VAR];
+   if (envVal) {
+     const parsed = Number(envVal);
+     if (Number.isFinite(parsed) && parsed > 0) {
+@@ -31,17 +32,17 @@ export async function executeCommand(
+   onStderr?: (stderr: string) => void,
+ ): Promise<string> {
+   return new Promise((resolve, reject) => {
+     const commandId = Logger.commandExecution(command, args);
+ 
+     const safeArgs = IS_WINDOWS ? quoteArgsForWindows(args) : args;
+ 
+     const childProcess = spawn(command, safeArgs, {
+-      env: process.env,
++      env: getSpawnEnv(),
+       shell: IS_WINDOWS,
+       stdio: ["pipe", "pipe", "pipe"],
+     });
+ 
+     // Close stdin immediately to signal EOF. Using "pipe" + end() instead of
+     // "ignore" (/dev/null) prevents stdin pipe errors in CLIs that probe stdin
+     // (e.g., Codex CLI when spawned from agent sub-processes). See issue #19.
+     childProcess.stdin.on("error", () => {});
+diff --git a/packages/shared/src/index.ts b/packages/shared/src/index.ts
+index 4cfd0da..2d61099 100644
+--- a/packages/shared/src/index.ts
++++ b/packages/shared/src/index.ts
+@@ -12,8 +12,9 @@ export type { BaseToolArguments } from "./constants.js";
+ export { EXECUTION, LOG_LEVEL_ENV_VAR, LOG_PREFIX, PROTOCOL } from "./constants.js";
+ export { Logger } from "./logger.js";
+ export type { ProgressHandle } from "./progressTracker.js";
+ export { createProgressTracker } from "./progressTracker.js";
+ export type { UnifiedTool } from "./registry.js";
+ export { executeTool, getPromptMessage, toolRegistry } from "./registry.js";
+ export type { ResponseCacheOptions } from "./responseCache.js";
+ export { ResponseCache, responseCache } from "./responseCache.js";
++export { getSpawnEnv, resolveShellPath } from "./shellPath.js";
+diff --git a/packages/shared/src/shellPath.ts b/packages/shared/src/shellPath.ts
+new file mode 100644
+index 0000000..e6fdee3
+--- /dev/null
++++ b/packages/shared/src/shellPath.ts
+@@ -0,0 +1,104 @@
++import { execFileSync } from "node:child_process";
++import { existsSync, readdirSync } from "node:fs";
++import { homedir } from "node:os";
++import { delimiter, join } from "node:path";
++import { Logger } from "./logger.js";
++
++const IS_WINDOWS = process.platform === "win32";
++const SHELL_PATH_ENV_VAR = "ASK_LLM_PATH";
++
++let cachedPath: string | null = null;
++
++function extractShellPath(): string | null {
++  if (IS_WINDOWS) return null;
++
++  try {
++    const shell = process.env.SHELL || "/bin/zsh";
++    const output = execFileSync(shell, ["-ilc", 'echo "___PATH___$PATH___END___"'], {
++      encoding: "utf8",
++      stdio: ["ignore", "pipe", "ignore"],
++      timeout: 5000,
++    });
++    const match = output.match(/___PATH___(.*)___END___/);
++    if (match?.[1]) {
++      return match[1].trim();
++    }
++  } catch {
++    Logger.debug("Failed to extract PATH from login shell");
++  }
++  return null;
++}
++
++function findNvmNodePath(): string | null {
++  const nvmDir = join(homedir(), ".nvm", "versions", "node");
++  if (!existsSync(nvmDir)) return null;
++
++  try {
++    const versions = readdirSync(nvmDir)
++      .filter((v) => {
++        const major = parseInt(v.replace("v", "").split(".")[0], 10);
++        return major >= 20;
++      })
++      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
++
++    if (versions.length > 0) {
++      const binDir = join(nvmDir, versions[0], "bin");
++      if (existsSync(binDir)) return binDir;
++    }
++  } catch {
++    Logger.debug("Failed to scan nvm versions");
++  }
++  return null;
++}
++
++function buildAugmentedPath(): string {
++  const currentPath = process.env.PATH || "";
++  const home = homedir();
++  const candidates: string[] = [];
++
++  const nvmBin = findNvmNodePath();
++  if (nvmBin) candidates.push(nvmBin);
++
++  for (const dir of [
++    join(home, ".volta", "bin"),
++    join(home, ".local", "share", "fnm"),
++    "/opt/homebrew/bin",
++    "/usr/local/bin",
++  ]) {
++    if (existsSync(dir)) candidates.push(dir);
++  }
++
++  if (candidates.length === 0) return currentPath;
++  return [...candidates, ...currentPath.split(delimiter)].join(delimiter);
++}
++
++export function resolveShellPath(): string {
++  if (cachedPath !== null) return cachedPath;
++
++  const envOverride = process.env[SHELL_PATH_ENV_VAR];
++  if (envOverride) {
++    Logger.debug(`Using ${SHELL_PATH_ENV_VAR} override`);
++    cachedPath = envOverride;
++    return cachedPath;
++  }
++
++  if (IS_WINDOWS) {
++    cachedPath = process.env.PATH || "";
++    return cachedPath;
++  }
++
++  const shellPath = extractShellPath();
++  if (shellPath) {
++    Logger.debug("Using PATH from login shell");
++    cachedPath = shellPath;
++    return cachedPath;
++  }
++
++  Logger.debug("Login shell PATH extraction failed, using heuristic fallback");
++  cachedPath = buildAugmentedPath();
++  return cachedPath;
++}
++
++export function getSpawnEnv(): NodeJS.ProcessEnv {
++  return { ...process.env, PATH: resolveShellPath() };
++}

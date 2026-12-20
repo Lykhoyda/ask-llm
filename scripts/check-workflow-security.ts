@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { visit, parseDocument, isScalar } from "yaml";
 
 const liveOnly =
-  /\b(?:qa:live|qa-live(?:-cursor)?\.ts|antigravity-smoke\.ts|upstream-poll\.ts|ASK_LLM_HARNESS_SMOKE_LIVE|SMOKE_TEST|ASK_LLM_LEGACY_LIVE_SMOKE)\b/;
+  /\b(?:qa:live|qa-live(?:-cursor)?\.ts|antigravity-smoke\.ts|upstream-poll\.ts|review-recall\.m[jt]s|ASK_LLM_HARNESS_SMOKE_LIVE|SMOKE_TEST|ASK_LLM_LEGACY_LIVE_SMOKE)\b/;
 
 function liveEntrypoint(value: string): string | undefined {
   const direct = liveOnly.exec(value);

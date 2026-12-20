@@ -1,0 +1,45 @@
+{
+  "id": "bug-agy-print-timeout",
+  "kind": "bug",
+  "change": {
+    "commit": "124d93dd6dae941ffac37d6583be7cbf0eb0c30f",
+    "subject": "Fail closed on agy print-timeout truncated answers (#330)",
+    "body": "* fix(antigravity): fail closed on agy print-timeout truncation\n\nagy 1.1.28 exits 0 with a partial JSON answer when --print-timeout\nexpires. Treat that as an error (with a bounded partial preview)\ninstead of a complete second opinion. Keep older agy on the non-zero\ntimeout path. Capture stderr via the existing success-path hook.\n\nCo-authored-by: Anton Lykhoyda <lykhoyda@gmail.com>\n\n* fix(antigravity): do not retry truncation on preview recovery tokens\n\nA truncated-answer error embeds a bounded partial. If that preview\nquotes quota, rate limit, or invalid model selection, the outer catch\nmisclassified it and retried Flash or dropped the model. Classify the\ntruncation prefix first so fail-closed timeout stays a no-retry error.\n\nCo-authored-by: Anton Lykhoyda <lykhoyda@gmail.com>\n\n---------\n\nCo-authored-by: Cursor Agent <cursoragent@cursor.com>"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "20a4e3c660f5913dd6e6fe051f94b6768b399adc",
+        "subject": "fix(antigravity-mcp): refuse unisolated agy execution by default (#351)"
+      },
+      "locations": [
+        {
+          "file": "packages/antigravity-mcp/src/utils/antigravityExecutor.ts",
+          "lines": [
+            [
+              234,
+              237
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "fix": {
+        "commit": "f15c394967d5284aa0ea57458f3e5986e05bfbbc",
+        "subject": "fix(antigravity-mcp): detect partial answers after agy print timeout (#349)"
+      },
+      "locations": [
+        {
+          "file": "packages/antigravity-mcp/src/constants.ts",
+          "lines": [
+            [
+              70,
+              71
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

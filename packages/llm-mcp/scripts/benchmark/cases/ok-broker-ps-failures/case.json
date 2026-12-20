@@ -1,0 +1,10 @@
+{
+  "id": "ok-broker-ps-failures",
+  "kind": "healthy",
+  "change": {
+    "commit": "97030bec4dd923ed64b8f5bf3378493da3e2c316",
+    "subject": "fix(claude-plugin): preserve brokers on ps failures and bound fallback time (#341)",
+    "body": "* fix(claude-plugin): keep unverifiable codex-pair brokers tracked and bound broker stalls to one review timeout\n\nWhen ps fails or times out for a live recorded pid, broker liveness is now\nunknown instead of dead: SessionStart, SessionEnd, and opt-out teardown keep\nthe descriptor and isolated home, start no second broker, and never signal\nthe pid, while reviews go direct. Interrupted-bootstrap recovery looks up the\norphan before claiming the abandoned lock, so a ps failure leaves the lock\nand its spawn record for a later start.\n\nA broker review now gets half the review timeout, connection included, and a\ndirect fallback gets the remainder, so a stalled broker turn no longer costs\nup to twice the timeout and the stop gate's in-flight window still covers\nthe whole review.\n\nCorrect the docs: with Codex 0.156.1 the broker socket path is a symlink\ninto Codex's shared per-user daemon directory.\n\n* fix(claude-plugin): signal an injected broker kill only for a verified pid and state ADR-168 bounds precisely\n\n* no-mistakes(document): Correct broker timeout and recovery documentation"
+  },
+  "bugs": []
+}

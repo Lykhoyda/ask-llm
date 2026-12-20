@@ -1,0 +1,970 @@
+diff --git a/packages/llm-mcp/src/ask-llm.ts b/packages/llm-mcp/src/ask-llm.ts
+index 9cbe319..acac4dc 100644
+--- a/packages/llm-mcp/src/ask-llm.ts
++++ b/packages/llm-mcp/src/ask-llm.ts
+@@ -1,38 +1,51 @@
+ #!/usr/bin/env node
+ 
++import { fileURLToPath } from "node:url";
+ import { Logger } from "@ask-llm/shared";
+ import { runDoctorCli } from "./doctorCli.js";
+ import { readPackageJson } from "./packageMetadata.js";
++import { runSetupCli } from "./setupCli.js";
++
++const serverCli = fileURLToPath(new URL("./cli.js", import.meta.url));
+ 
+ function help(): string {
+   return [
+     "Usage: ask-llm <command> [options]",
+     "",
+     "Commands:",
+-    "  doctor          Report provider and environment diagnostics",
++    "  setup           Preview host registration (ask-llm setup --dry-run [--json])",
++    "  doctor          Report provider, host, and environment diagnostics",
+     "",
+     "Options:",
+     "  -h, --help      Show this help",
+     "  -V, --version   Show the package version",
+     "",
+     "Run ask-llm doctor --help for doctor options.",
+     "",
+   ].join("\n");
+ }
+ 
+ const args = process.argv.slice(2);
+ const command = args[0];
+ if (args.length === 0 || (args.length === 1 && (command === "--help" || command === "-h"))) {
+   process.stdout.write(help());
+ } else if (args.length === 1 && (command === "--version" || command === "-V")) {
+   process.stdout.write(`${readPackageJson().version}\n`);
++} else if (command === "setup") {
++  runSetupCli(args.slice(1), serverCli).then(
++    (code) => process.exit(code),
++    (error) => {
++      Logger.error("setup failed:", error);
++      process.exit(1);
++    },
++  );
+ } else if (command === "doctor") {
+-  runDoctorCli(args.slice(1)).then(
++  runDoctorCli(args.slice(1), serverCli).then(
+     (code) => process.exit(code),
+     (error) => {
+       Logger.error("doctor failed:", error);
+       process.exit(1);
+     },
+   );
+ } else {
+   process.stderr.write(`Error: unsupported command or argument.\n\n${help()}`);
+diff --git a/packages/llm-mcp/src/doctorCli.ts b/packages/llm-mcp/src/doctorCli.ts
+index 2d0ec89..6402244 100644
+--- a/packages/llm-mcp/src/doctorCli.ts
++++ b/packages/llm-mcp/src/doctorCli.ts
+@@ -1,37 +1,96 @@
+-import { type ProviderSpec, runDiagnostics } from "@ask-llm/shared";
++import { type DiagnosticReport, formatDiagnosticReport, type ProviderSpec, runDiagnostics } from "@ask-llm/shared";
++import { type DetectedHost, detectHosts } from "./hosts/detect.js";
++import { buildPlan, DURABLE_SERVER_GUIDANCE, isOwnRegistration, resolveServerPath } from "./plan.js";
+ import {
+   DoctorArgumentError,
+   type DoctorCliOptions,
+   doctorHelp,
+   formatDoctorCliError,
+   formatDoctorOutput,
+   parseDoctorArguments,
+   requestedStructuredFormat,
+ } from "./toonDoctor.js";
+ import { buildProviderSpecs } from "./utils/providerSpecs.js";
+ 
+-async function runDoctor(options: DoctorCliOptions): Promise<number> {
++type DoctorHost = Omit<DetectedHost, "spec"> & { ownServer?: boolean; restart: string; manual?: string };
++
++async function doctorHosts(ownCli: string): Promise<DoctorHost[]> {
++  const server = await resolveServerPath(ownCli).then(
++    ({ path }) => path,
++    () => undefined,
++  );
++  const hosts = await detectHosts();
++  const plan = server ? buildPlan(hosts, server) : undefined;
++  return hosts.map(({ spec, ...host }, index) => {
++    const needsManual =
++      host.registered === null || (host.installed && (!host.supported || (spec.unverified && !host.registered)));
++    return {
++      ...host,
++      ownServer: host.registered && server ? isOwnRegistration({ ...host, spec }, server) : undefined,
++      restart: spec.restart,
++      manual: plan?.[index].manual ?? (!server && needsManual ? DURABLE_SERVER_GUIDANCE : undefined),
++    };
++  });
++}
++
++function formatHost(host: DoctorHost): string[] {
++  if (!host.installed) {
++    const lines = [
++      `  - ${host.name}: not installed${host.leftoverConfig ? " (leftover config)" : ""}${host.error ? `, ${host.error}` : ""}`,
++    ];
++    if (host.manual) lines.push(`      exact manual command: ${host.manual}`);
++    return lines;
++  }
++  const version = host.version ? ` (${host.version})` : host.supported ? "" : " (unrecognized version)";
++  let registration = "not registered";
++  if (host.registered === null) registration = host.error ?? "registration unknown";
++  else if (host.registered && host.ownServer) registration = "registered to this ask-llm-mcp";
++  else if (host.registered && host.ownServer === false) {
++    registration = `registered to \`${host.command?.join(" ") ?? "an unrecognized command"}\``;
++  } else if (host.registered) registration = "registered";
++  const restart = host.restart === "app-restart" ? "restart the app" : "start a new session";
++  const lines = [
++    `  - ${host.name}: installed${version}, ${registration}`,
++    `      after a registration change: ${restart}`,
++  ];
++  if (host.manual) lines.push(`      exact manual command: ${host.manual}`);
++  return lines;
++}
++
++function formatHosts(hosts: DoctorHost[]): string {
++  return ["Hosts:", ...hosts.flatMap(formatHost), ""].join("\n");
++}
++
++async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<number> {
+   if (options.help) {
+-    process.stdout.write(doctorHelp());
++    process.stdout.write(doctorHelp(Boolean(ownCli)));
+     return 0;
+   }
+ 
+   const specs: ProviderSpec[] = await buildProviderSpecs();
+-  const report = await runDiagnostics(specs);
++  const [report, hosts] = await Promise.all([
++    runDiagnostics(specs),
++    ownCli && options.format !== "toon" ? doctorHosts(ownCli) : Promise.resolve(undefined),
++  ]);
+ 
+-  process.stdout.write(formatDoctorOutput(report, options));
++  process.stdout.write(hosts ? formatWithHosts(report, hosts, options) : formatDoctorOutput(report, options));
+ 
+   return report.status === "error" ? 1 : 0;
+ }
+ 
+-export async function runDoctorCli(args: string[]): Promise<number> {
++function formatWithHosts(report: DiagnosticReport, hosts: DoctorHost[], options: DoctorCliOptions): string {
++  if (options.format === "json") return `${JSON.stringify({ ...report, hosts }, null, 2)}\n`;
++  return `${formatDiagnosticReport(report)}${formatHosts(hosts)}`;
++}
++
++export async function runDoctorCli(args: string[], ownCli?: string): Promise<number> {
+   let options: DoctorCliOptions;
+   try {
+     options = parseDoctorArguments(args);
+   } catch (error) {
+     if (!(error instanceof DoctorArgumentError)) throw error;
+     process.stderr.write(formatDoctorCliError(error, requestedStructuredFormat(args)));
+     return 2;
+   }
+-  return runDoctor(options);
++  return runDoctor(options, ownCli);
+ }
+diff --git a/packages/llm-mcp/src/hosts/detect.ts b/packages/llm-mcp/src/hosts/detect.ts
+new file mode 100644
+index 0000000..1a4ad5e
+--- /dev/null
++++ b/packages/llm-mcp/src/hosts/detect.ts
+@@ -0,0 +1,211 @@
++import { execFile } from "node:child_process";
++import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { promisify } from "node:util";
++import { getSpawnEnv } from "@ask-llm/shared";
++import { resolveCommand } from "../utils/availability.js";
++import { type HostId, type HostSpec, hostSpecs, type RegistrationSource, SERVER_NAME } from "./registry.js";
++
++const execFileAsync = promisify(execFile);
++const PROBE_TIMEOUT_MS = 5000;
++
++export interface RegistrationState {
++  registered: boolean | null;
++  command?: string[];
++  error?: string;
++}
++
++export interface DetectedHost extends RegistrationState {
++  id: HostId;
++  name: string;
++  installed: boolean;
++  binary?: string;
++  version?: string;
++  supported: boolean;
++  leftoverConfig: boolean;
++  spec: HostSpec;
++}
++
++async function run(binary: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
++  const { stdout, stderr } = await execFileAsync(binary, args, { env, timeout: PROBE_TIMEOUT_MS });
++  return stdout || stderr;
++}
++
++async function probeVersion(spec: HostSpec, binary: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
++  if (!spec.versionProbe) return undefined;
++  const probeHome = ["gemini", "grok"].includes(spec.id)
++    ? mkdtempSync(join(tmpdir(), "ask-llm-host-probe-"))
++    : undefined;
++  try {
++    const probeEnv = probeHome
++      ? { ...env, HOME: probeHome, XDG_CONFIG_HOME: probeHome, XDG_CACHE_HOME: probeHome, GROK_HOME: probeHome }
++      : env;
++    const firstLine = (await run(binary, spec.versionProbe.args, probeEnv)).split(/\r?\n/)[0]?.trim() ?? "";
++    return spec.versionProbe.pattern.exec(firstLine)?.[1];
++  } catch {
++    return undefined;
++  } finally {
++    if (probeHome) rmSync(probeHome, { recursive: true, force: true });
++  }
++}
++
++function entryCommand(entry: unknown): string[] | undefined {
++  if (entry === null || typeof entry !== "object") return undefined;
++  const { command, args, enabled } = entry as { command?: unknown; args?: unknown; enabled?: unknown };
++  if (
++    enabled === false ||
++    (args !== undefined && (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")))
++  )
++    return undefined;
++  const rest = (args as string[] | undefined) ?? [];
++  if (typeof command === "string" && command.trim()) return [command, ...rest];
++  if (Array.isArray(command) && command.length > 0 && command.every((part) => typeof part === "string" && part.trim()))
++    return [...command, ...rest];
++  return undefined;
++}
++
++function readText(file: string): string | undefined {
++  try {
++    return readFileSync(file, "utf8");
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
++    throw error;
++  }
++}
++
++function readJsonKey(file: string, keyPath: string[]): RegistrationState {
++  const text = readText(file);
++  if (text === undefined) return { registered: false };
++  let value: unknown = JSON.parse(text);
++  for (const key of keyPath) {
++    if (value === null || typeof value !== "object") return { registered: false };
++    value = (value as Record<string, unknown>)[key];
++  }
++  const command = entryCommand(value);
++  return command ? { registered: true, command } : { registered: false };
++}
++
++function readTomlTable(file: string, table: string): RegistrationState {
++  const text = readText(file);
++  if (text === undefined) return { registered: false };
++  let currentTable = "";
++  let inTable = false;
++  let found = false;
++  let command: string | undefined;
++  let args: unknown = [];
++  for (const line of text.split(/\r?\n/)) {
++    const header = /^\s*\[\s*([^\]]+?)\s*\]\s*(#.*)?$/.exec(line);
++    if (header) {
++      currentTable = header[1].replace(/"/g, "");
++      inTable = currentTable === table;
++      if (inTable && header[2]) throw new Error("unsupported Grok TOML trailing comment on ask-llm table");
++      found ||= inTable;
++      continue;
++    }
++    const trimmed = line.trim();
++    if (!trimmed || trimmed.startsWith("#")) continue;
++    if (!inTable && (currentTable === "" || currentTable === "mcp_servers")) {
++      const alternate = /^(?:mcp_servers\.)?"?ask-llm"?\s*(=|\.)/.exec(trimmed);
++      if (alternate) {
++        const form = alternate[1] === "." ? "dotted key" : "inline table";
++        throw new Error(`unsupported Grok TOML ${form} for ask-llm`);
++      }
++    }
++    if (!inTable) continue;
++    if (/^(command|args)\s*\./.test(trimmed)) throw new Error("unsupported Grok TOML dotted key for ask-llm");
++    const pair = /^\s*(command|args)\s*=\s*(.+?)\s*$/.exec(line);
++    if (!pair) continue;
++    let value: unknown;
++    try {
++      value = JSON.parse(pair[2]);
++    } catch {
++      const form = pair[2].startsWith("'")
++        ? "single-quoted value"
++        : pair[2].startsWith("[") && !pair[2].includes("]")
++          ? "multiline array"
++          : pair[2].includes("#")
++            ? "trailing comment"
++            : "value syntax";
++      throw new Error(`unsupported Grok TOML ${form} for ask-llm`);
++    }
++    if (pair[1] === "command") command = value as string;
++    if (pair[1] === "args") args = value;
++  }
++  const entry = found ? entryCommand({ command, args }) : undefined;
++  return entry ? { registered: true, command: entry } : { registered: false };
++}
++
++async function readList(binary: string, args: string[], env: NodeJS.ProcessEnv): Promise<RegistrationState> {
++  const servers = JSON.parse(await run(binary, args, env)) as Array<{
++    name?: string;
++    transport?: { command?: unknown; args?: unknown };
++  }>;
++  const entry = servers.find((server) => server.name === SERVER_NAME);
++  const command = entryCommand(entry?.transport);
++  return command ? { registered: true, command } : { registered: false };
++}
++
++function readPackages(file: string, source: string): RegistrationState {
++  const text = readText(file);
++  if (text === undefined) return { registered: false };
++  const packages = (JSON.parse(text) as { packages?: unknown }).packages;
++  const listed = Array.isArray(packages)
++    ? packages.some((entry) => {
++        const listed = typeof entry === "string" ? entry : (entry as { source?: unknown })?.source;
++        return listed === source || (typeof listed === "string" && listed.startsWith(`${source}@`));
++      })
++    : false;
++  return { registered: listed };
++}
++
++async function readRegistration(
++  state: RegistrationSource,
++  binary: string | undefined,
++  env: NodeJS.ProcessEnv,
++): Promise<RegistrationState> {
++  try {
++    if (state.kind === "json") return readJsonKey(state.file, state.keyPath);
++    if (state.kind === "toml") return readTomlTable(state.file, state.table);
++    if (state.kind === "packages") return readPackages(state.file, state.source);
++    return binary ? await readList(binary, state.args, env) : { registered: false };
++  } catch (error) {
++    const detail = error instanceof Error ? error.message : String(error);
++    return { registered: null, error: `cannot read registration: ${detail.split("\n")[0].slice(0, 200)}` };
++  }
++}
++
++async function findBinary(spec: HostSpec): Promise<string | undefined> {
++  for (const name of spec.binaries) {
++    const path = await resolveCommand(name);
++    if (path) return path;
++  }
++  return undefined;
++}
++
++async function detectHost(spec: HostSpec, env: NodeJS.ProcessEnv): Promise<DetectedHost> {
++  const binary = await findBinary(spec);
++  const installed = binary !== undefined || (spec.apps ?? []).some((app) => existsSync(app));
++  const version = binary ? await probeVersion(spec, binary, env) : undefined;
++  const supported = installed && (!binary || !spec.versionProbe || version !== undefined);
++  const registration =
++    spec.registrationState.kind === "list" && binary && !supported
++      ? { registered: null, error: "unrecognized version output; list command not run" }
++      : await readRegistration(spec.registrationState, binary, env);
++  return {
++    id: spec.id,
++    name: spec.name,
++    installed,
++    binary,
++    version,
++    supported,
++    leftoverConfig: !installed && existsSync(spec.configHome),
++    ...registration,
++    spec,
++  };
++}
++
++export async function detectHosts(env: NodeJS.ProcessEnv = process.env): Promise<DetectedHost[]> {
++  const spawnEnv = { ...env, PATH: getSpawnEnv().PATH };
++  return Promise.all(hostSpecs(env).map((spec) => detectHost(spec, spawnEnv)));
++}
+diff --git a/packages/llm-mcp/src/hosts/registry.ts b/packages/llm-mcp/src/hosts/registry.ts
+new file mode 100644
+index 0000000..40b50cd
+--- /dev/null
++++ b/packages/llm-mcp/src/hosts/registry.ts
+@@ -0,0 +1,177 @@
++import { join } from "node:path";
++
++export type HostId = "claude" | "codex" | "agy" | "grok" | "gemini" | "cursor" | "claude-desktop" | "pi" | "opencode";
++
++export type Registration =
++  | { kind: "command"; argv: (server: string) => string[] }
++  | { kind: "json"; file: string; keyPath: string[]; entry: (server: string) => unknown };
++
++export type RegistrationSource =
++  | { kind: "json"; file: string; keyPath: string[] }
++  | { kind: "toml"; file: string; table: string }
++  | { kind: "list"; args: string[] }
++  | { kind: "packages"; file: string; source: string };
++
++export interface HostSpec {
++  id: HostId;
++  name: string;
++  binaries: string[];
++  apps?: string[];
++  configHome: string;
++  versionProbe?: { args: string[]; pattern: RegExp };
++  registration: Registration;
++  registrationState: RegistrationSource;
++  skillsDir?: string;
++  pluginInstall?: string[][];
++  restart: "new-session" | "app-restart";
++  unverified?: boolean;
++}
++
++export const SERVER_NAME = "ask-llm";
++export const PI_PACKAGE_SOURCE = "npm:@ask-llm/mcp";
++
++const plainVersion = { args: ["--version"], pattern: /^v?(\d+\.\d+\.\d+)\s*$/ };
++
++export function hostSpecs(env: NodeJS.ProcessEnv = process.env, platform = process.platform): HostSpec[] {
++  const home = env.HOME ?? "";
++  const claudeHome = env.CLAUDE_CONFIG_DIR ?? join(home, ".claude");
++  const claudeFile = env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, ".claude.json") : join(home, ".claude.json");
++  const codexHome = env.CODEX_HOME ?? join(home, ".codex");
++  const agyConfig = join(home, ".gemini", "config", "mcp_config.json");
++  const geminiSettings = join(home, ".gemini", "settings.json");
++  const grokHome = env.GROK_HOME ?? join(home, ".grok");
++  const grokConfig = join(grokHome, "config.toml");
++  const cursorConfig = join(home, ".cursor", "mcp.json");
++  const desktopHome =
++    platform === "darwin"
++      ? join(home, "Library", "Application Support", "Claude")
++      : join(env.XDG_CONFIG_HOME ?? join(home, ".config"), "Claude");
++  const desktopConfig = join(desktopHome, "claude_desktop_config.json");
++  const piSettings = join(home, ".pi", "agent", "settings.json");
++  const opencodeHome = join(env.XDG_CONFIG_HOME ?? join(home, ".config"), "opencode");
++  const opencodeConfig = join(opencodeHome, "opencode.json");
++  const serverKey = ["mcpServers", SERVER_NAME];
++  const stdioEntry = (server: string) => ({ command: server, args: [] });
++
++  return [
++    {
++      id: "claude",
++      name: "Claude Code",
++      binaries: ["claude"],
++      configHome: claudeHome,
++      versionProbe: { args: ["--version"], pattern: /^(\d+\.\d+\.\d+) \(Claude Code\)/ },
++      registration: {
++        kind: "command",
++        argv: (server) => ["claude", "mcp", "add", "--scope", "user", SERVER_NAME, "--", server],
++      },
++      // `claude mcp list` health-checks (spawns) every server, so read the user-scope file instead.
++      registrationState: { kind: "json", file: claudeFile, keyPath: serverKey },
++      skillsDir: join(claudeHome, "skills"),
++      pluginInstall: [
++        ["claude", "plugin", "marketplace", "add", "Lykhoyda/ask-llm"],
++        ["claude", "plugin", "install", "ask-llm@ask-llm-plugins"],
++      ],
++      restart: "new-session",
++    },
++    {
++      id: "codex",
++      name: "Codex CLI",
++      binaries: ["codex"],
++      configHome: codexHome,
++      versionProbe: { args: ["--version"], pattern: /^codex-cli (\d+\.\d+\.\d+)/ },
++      registration: { kind: "command", argv: (server) => ["codex", "mcp", "add", SERVER_NAME, "--", server] },
++      registrationState: { kind: "list", args: ["mcp", "list", "--json"] },
++      skillsDir: join(codexHome, "skills"),
++      restart: "new-session",
++    },
++    {
++      id: "agy",
++      name: "Antigravity",
++      binaries: ["agy"],
++      configHome: join(home, ".gemini", "config"),
++      versionProbe: plainVersion,
++      registration: { kind: "command", argv: (server) => ["agy", "mcp", "add", SERVER_NAME, server] },
++      registrationState: { kind: "json", file: agyConfig, keyPath: serverKey },
++      skillsDir: join(home, ".gemini", "config", "skills"),
++      restart: "new-session",
++    },
++    {
++      id: "grok",
++      name: "Grok Build",
++      binaries: ["grok"],
++      configHome: grokHome,
++      versionProbe: { args: ["--version"], pattern: /^grok (\d+\.\d+\.\d+)/ },
++      registration: {
++        kind: "command",
++        argv: (server) => ["grok", "mcp", "add", "--scope", "user", SERVER_NAME, server],
++      },
++      // `grok mcp list` writes logs and docs under ~/.grok, so read the file its add command owns.
++      registrationState: { kind: "toml", file: grokConfig, table: `mcp_servers.${SERVER_NAME}` },
++      skillsDir: join(grokHome, "skills"),
++      restart: "new-session",
++    },
++    {
++      id: "gemini",
++      name: "Gemini CLI",
++      binaries: ["gemini"],
++      configHome: geminiSettings,
++      versionProbe: plainVersion,
++      // `gemini mcp add` defaults to project scope; Ask LLM registers per user.
++      registration: {
++        kind: "command",
++        argv: (server) => ["gemini", "mcp", "add", "--scope", "user", SERVER_NAME, server],
++      },
++      registrationState: { kind: "json", file: geminiSettings, keyPath: serverKey },
++      skillsDir: join(home, ".gemini", "skills"),
++      restart: "new-session",
++    },
++    {
++      id: "cursor",
++      name: "Cursor",
++      binaries: ["agent", "cursor-agent"],
++      apps: platform === "darwin" ? ["/Applications/Cursor.app", join(home, "Applications", "Cursor.app")] : [],
++      configHome: join(home, ".cursor"),
++      registration: { kind: "json", file: cursorConfig, keyPath: serverKey, entry: stdioEntry },
++      registrationState: { kind: "json", file: cursorConfig, keyPath: serverKey },
++      skillsDir: join(home, ".cursor", "skills"),
++      restart: "app-restart",
++    },
++    {
++      id: "claude-desktop",
++      name: "Claude Desktop",
++      binaries: ["claude-desktop"],
++      apps: platform === "darwin" ? ["/Applications/Claude.app", join(home, "Applications", "Claude.app")] : [],
++      configHome: desktopHome,
++      registration: { kind: "json", file: desktopConfig, keyPath: serverKey, entry: stdioEntry },
++      registrationState: { kind: "json", file: desktopConfig, keyPath: serverKey },
++      restart: "app-restart",
++    },
++    {
++      id: "pi",
++      name: "Pi",
++      binaries: ["pi"],
++      configHome: join(home, ".pi"),
++      versionProbe: plainVersion,
++      registration: { kind: "command", argv: () => ["pi", "install", PI_PACKAGE_SOURCE] },
++      registrationState: { kind: "packages", file: piSettings, source: PI_PACKAGE_SOURCE },
++      restart: "new-session",
++    },
++    {
++      id: "opencode",
++      name: "OpenCode",
++      binaries: ["opencode"],
++      configHome: opencodeHome,
++      versionProbe: plainVersion,
++      registration: {
++        kind: "json",
++        file: opencodeConfig,
++        keyPath: ["mcp", SERVER_NAME],
++        entry: (server) => ({ type: "local", command: [server], enabled: true }),
++      },
++      registrationState: { kind: "json", file: opencodeConfig, keyPath: ["mcp", SERVER_NAME] },
++      skillsDir: join(opencodeHome, "skills"),
++      restart: "new-session",
++      unverified: true,
++    },
++  ];
++}
+diff --git a/packages/llm-mcp/src/plan.ts b/packages/llm-mcp/src/plan.ts
+new file mode 100644
+index 0000000..7bad74c
+--- /dev/null
++++ b/packages/llm-mcp/src/plan.ts
+@@ -0,0 +1,123 @@
++import { realpathSync } from "node:fs";
++import { sep } from "node:path";
++import type { DetectedHost } from "./hosts/detect.js";
++import { type HostId, SERVER_NAME } from "./hosts/registry.js";
++import { resolveCommand } from "./utils/availability.js";
++
++export type PlanAction = "register" | "up-to-date" | "conflict" | "manual" | "skip";
++
++export type PlannedRegistration =
++  | { kind: "command"; argv: string[]; command: string }
++  | { kind: "json"; file: string; keyPath: string[]; entry: unknown };
++
++export interface PlanEntry {
++  id: HostId;
++  name: string;
++  installed: boolean;
++  version?: string;
++  action: PlanAction;
++  reason?: string;
++  manual?: string;
++  registration: PlannedRegistration;
++  skillsDir?: string;
++  restart: "new-session" | "app-restart";
++}
++
++export interface ServerPath {
++  path: string;
++  source: "global-bin" | "package-dist";
++}
++
++export const DURABLE_SERVER_GUIDANCE =
++  "Install globally with `npm i -g @ask-llm/mcp`, then run `ask-llm setup --dry-run` for the exact per-host command.";
++
++function shellQuote(arg: string): string {
++  return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
++}
++
++function sameFile(a: string, b: string): boolean {
++  try {
++    return realpathSync(a) === realpathSync(b);
++  } catch {
++    return a === b;
++  }
++}
++
++export function isOwnRegistration(host: DetectedHost, server: string): boolean {
++  if (host.spec.registrationState.kind === "packages") return host.registered === true;
++  return host.command?.length === 1 && sameFile(host.command[0], server);
++}
++
++export async function resolveServerPath(ownCli: string): Promise<ServerPath> {
++  const target = realpathSync(ownCli);
++  if (target.split(sep).includes("_npx")) {
++    throw new Error(
++      `ask-llm is running from an npx cache, which is not a durable server path. ${DURABLE_SERVER_GUIDANCE}`,
++    );
++  }
++  const onPath = await resolveCommand("ask-llm-mcp");
++  if (onPath && sameFile(onPath, target)) return { path: onPath, source: "global-bin" };
++  return { path: target, source: "package-dist" };
++}
++
++export function genericSnippet(server: string) {
++  return { mcpServers: { [SERVER_NAME]: { command: server, args: [] } } };
++}
++
++function plannedRegistration(host: DetectedHost, server: string): PlannedRegistration {
++  const { registration } = host.spec;
++  if (registration.kind === "json") {
++    const { file, keyPath } = registration;
++    return { kind: "json", file, keyPath, entry: registration.entry(server) };
++  }
++  const argv = registration.argv(server);
++  return { kind: "command", argv, command: argv.map(shellQuote).join(" ") };
++}
++
++function manualText(registration: PlannedRegistration): string {
++  if (registration.kind === "command") return registration.command;
++  return `add ${JSON.stringify(registration.entry)} at ${registration.keyPath.join(".")} in ${registration.file}`;
++}
++
++function decide(host: DetectedHost, server: string): { action: PlanAction; reason?: string } {
++  if (host.registered === null) return { action: "manual", reason: host.error };
++  if (!host.installed) {
++    return {
++      action: "skip",
++      reason: host.leftoverConfig ? `not installed; leftover config at ${host.spec.configHome}` : "not installed",
++    };
++  }
++  if (host.registered) {
++    if (isOwnRegistration(host, server))
++      return { action: "up-to-date", reason: "already registered to this ask-llm-mcp" };
++    const current = host.command ? `\`${host.command.join(" ")}\`` : "an unrecognized command";
++    return { action: "conflict", reason: `an ask-llm entry already runs ${current}; setup will not overwrite it` };
++  }
++  if (!host.supported) {
++    const probe = [host.spec.binaries[0], ...(host.spec.versionProbe?.args ?? [])].join(" ");
++    return { action: "manual", reason: `unrecognized \`${probe}\` output; check the syntax and run it manually` };
++  }
++  if (host.spec.unverified) {
++    return { action: "manual", reason: `${host.name} registration is unverified; add the entry manually` };
++  }
++  return { action: "register" };
++}
++
++export function buildPlan(hosts: DetectedHost[], server: string): PlanEntry[] {
++  return hosts.map((host) => {
++    const registration = plannedRegistration(host, server);
++    const { action, reason } = decide(host, server);
++    return {
++      id: host.id,
++      name: host.name,
++      installed: host.installed,
++      version: host.version,
++      action,
++      reason,
++      manual: action === "manual" || (host.installed && !host.supported) ? manualText(registration) : undefined,
++      registration,
++      skillsDir: host.spec.skillsDir,
++      restart: host.spec.restart,
++    };
++  });
++}
+diff --git a/packages/llm-mcp/src/setupCli.ts b/packages/llm-mcp/src/setupCli.ts
+new file mode 100644
+index 0000000..f54edb9
+--- /dev/null
++++ b/packages/llm-mcp/src/setupCli.ts
+@@ -0,0 +1,86 @@
++import { detectHosts } from "./hosts/detect.js";
++import { buildPlan, genericSnippet, type PlanEntry, resolveServerPath, type ServerPath } from "./plan.js";
++
++export function setupHelp(): string {
++  return [
++    "Usage: ask-llm setup --dry-run [--json]",
++    "",
++    "Detect coding-agent hosts and preview the exact command or file each would use",
++    "to register Ask LLM. This release only previews: nothing is written.",
++    "",
++    "Options:",
++    "  --dry-run     Required. Preview only",
++    "  --json        Print the plan as JSON",
++    "  -h, --help    Show this help",
++    "",
++  ].join("\n");
++}
++
++function refuse(message: string): number {
++  process.stderr.write(`Error: ${message}\n\n${setupHelp()}`);
++  return 2;
++}
++
++function formatEntry(entry: PlanEntry): string[] {
++  const version = entry.version ? ` ${entry.version}` : "";
++  const lines = [`  ${entry.name}${version}: ${entry.action}${entry.reason ? ` (${entry.reason})` : ""}`];
++  const { registration } = entry;
++  lines.push(
++    registration.kind === "command"
++      ? `      ${registration.command}`
++      : `      merge ${JSON.stringify(registration.entry)} at ${registration.keyPath.join(".")} in ${registration.file}`,
++  );
++  return lines;
++}
++
++function formatText(server: ServerPath, plan: PlanEntry[]): string {
++  return [
++    "ask-llm setup --dry-run: preview only, nothing was changed.",
++    `Server: ${server.path} (${server.source})`,
++    "",
++    "Hosts:",
++    ...plan.flatMap(formatEntry),
++    "",
++    "Any other MCP client (stdio):",
++    `  ${JSON.stringify(genericSnippet(server.path))}`,
++    "",
++  ].join("\n");
++}
++
++export async function runSetupCli(args: string[], ownCli: string): Promise<number> {
++  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
++    process.stdout.write(setupHelp());
++    return 0;
++  }
++  const unknown = args.find((arg) => arg !== "--dry-run" && arg !== "--json");
++  if (unknown !== undefined) return refuse(`unsupported setup argument: ${unknown}`);
++  if (!args.includes("--dry-run")) {
++    return refuse("this release can only preview registration; nothing was changed. Run ask-llm setup --dry-run.");
++  }
++
++  let server: ServerPath;
++  try {
++    server = await resolveServerPath(ownCli);
++  } catch (error) {
++    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
++    return 1;
++  }
++  const plan = buildPlan(await detectHosts(), server.path);
++  process.stdout.write(
++    args.includes("--json")
++      ? `${JSON.stringify(
++          {
++            schema: "ask-llm.setup-plan",
++            schemaVersion: 1,
++            dryRun: true,
++            server,
++            hosts: plan,
++            otherClients: { snippet: genericSnippet(server.path) },
++          },
++          null,
++          2,
++        )}\n`
++      : formatText(server, plan),
++  );
++  return 0;
++}
+diff --git a/packages/llm-mcp/src/toonDoctor.ts b/packages/llm-mcp/src/toonDoctor.ts
+index 7bcb40d..1acb39d 100644
+--- a/packages/llm-mcp/src/toonDoctor.ts
++++ b/packages/llm-mcp/src/toonDoctor.ts
+@@ -136,24 +136,25 @@ export function parseDoctorArguments(args: string[]): DoctorCliOptions {
+ }
+ 
+ export function requestedStructuredFormat(args: string[]): "json" | "toon" {
+   const formatIndex = args.lastIndexOf("--format");
+   if (formatIndex >= 0 && args[formatIndex + 1] === "toon") return "toon";
+   return "json";
+ }
+ 
+-export function doctorHelp(): string {
++export function doctorHelp(includeHosts = false): string {
+   return [
+     "Usage: ask-llm-mcp doctor [--json | --format <text|json|toon>] [--full]",
+     "",
+     "Formats:",
+-    "  text          Human-readable diagnostics (default)",
+-    "  json          Existing full DiagnosticReport contract (--json remains supported)",
+-    "  toon          Versioned, bounded agent-facing provider diagnostics pilot",
++    `  text          Human-readable provider${includeHosts ? " and host" : ""} diagnostics (default)`,
++    `  json          Provider report${includeHosts ? " and hosts" : ""} (--json remains supported)`,
++    "  toon          Versioned, bounded provider-only diagnostics (no hosts)",
++    ...(includeHosts ? ["", "Host restart field in text/JSON describes what a registration change requires."] : []),
+     "",
+     "Options:",
+     "  --full        TOON: include paths, passing checks, and unbounded text;",
+     "                text/json are always complete, so --full is accepted as a no-op",
+     "  -h, --help    Show this help",
+     "",
+   ].join("\n");
+ }
+diff --git a/packages/llm-mcp/src/utils/availability.ts b/packages/llm-mcp/src/utils/availability.ts
+index 298c67a..7054442 100644
+--- a/packages/llm-mcp/src/utils/availability.ts
++++ b/packages/llm-mcp/src/utils/availability.ts
+@@ -1,16 +1,9 @@
+-import { execFile } from "node:child_process";
+-import { promisify } from "node:util";
+-import { getSpawnEnv } from "@ask-llm/shared";
++import { resolveSpawnCommand } from "@ask-llm/shared";
+ 
+-const execFileAsync = promisify(execFile);
+-const IS_WINDOWS = process.platform === "win32";
++export async function resolveCommand(command: string): Promise<string | undefined> {
++  return resolveSpawnCommand(command);
++}
+ 
+ export async function isCommandAvailable(command: string): Promise<boolean> {
+-  try {
+-    const which = IS_WINDOWS ? "where" : "which";
+-    await execFileAsync(which, [command], { timeout: 5000, env: getSpawnEnv() });
+-    return true;
+-  } catch {
+-    return false;
+-  }
++  return (await resolveCommand(command)) !== undefined;
+ }
+diff --git a/packages/shared/src/doctor.ts b/packages/shared/src/doctor.ts
+index 3157c8c..43023b1 100644
+--- a/packages/shared/src/doctor.ts
++++ b/packages/shared/src/doctor.ts
+@@ -1,14 +1,17 @@
+ import { execFile } from "node:child_process";
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
+ import { promisify } from "node:util";
+ import { z } from "zod";
+ import { resolveTimeoutMs } from "./commandExecutor.js";
+ import { EXECUTION } from "./constants.js";
+-import { resolveShellPath } from "./shellPath.js";
++import { resolveShellPath, resolveSpawnCommand } from "./shellPath.js";
+ 
+ const execFileAsync = promisify(execFile);
+ 
+ export const checkStatusSchema = z.enum(["pass", "warn", "fail", "skip"]);
+ export type CheckStatus = z.infer<typeof checkStatusSchema>;
+ 
+ export const overallStatusSchema = z.enum(["ok", "warning", "error"]);
+ export type OverallStatus = z.infer<typeof overallStatusSchema>;
+@@ -100,35 +103,32 @@ function parseNodeMajor(version: string): number {
+ }
+ 
+ async function probeCommand(
+   command: string,
+   versionArgs: string[],
+   pathEnv: string,
+ ): Promise<{ cliPath: string | undefined; version: string | undefined; error: string | undefined }> {
+   const env = { ...process.env, PATH: pathEnv };
+-  let cliPath: string | undefined;
+-  try {
+-    const which = process.platform === "win32" ? "where" : "which";
+-    const { stdout } = await execFileAsync(which, [command], { env, timeout: VERSION_PROBE_TIMEOUT_MS });
+-    cliPath = stdout.split(/\r?\n/)[0]?.trim() || undefined;
+-  } catch {
+-    return { cliPath: undefined, version: undefined, error: "not found on PATH" };
+-  }
++  const cliPath = resolveSpawnCommand(command, env);
++  if (!cliPath) return { cliPath: undefined, version: undefined, error: "not found on PATH" };
+ 
++  const probeHome = command === "gemini" ? mkdtempSync(join(tmpdir(), "ask-llm-gemini-probe-")) : undefined;
+   try {
+     const { stdout, stderr } = await execFileAsync(command, versionArgs, {
+-      env,
++      env: probeHome ? { ...env, HOME: probeHome, XDG_CONFIG_HOME: probeHome, XDG_CACHE_HOME: probeHome } : env,
+       timeout: VERSION_PROBE_TIMEOUT_MS,
+     });
+     const versionLine = (stdout || stderr).split(/\r?\n/)[0]?.trim();
+     return { cliPath, version: versionLine || undefined, error: undefined };
+   } catch (err) {
+     const msg = err instanceof Error ? err.message : String(err);
+     return { cliPath, version: undefined, error: `version probe failed: ${msg.slice(0, 200)}` };
++  } finally {
++    if (probeHome) rmSync(probeHome, { recursive: true, force: true });
+   }
+ }
+ 
+ export async function runDiagnostics(providers: ProviderSpec[]): Promise<DiagnosticReport> {
+   const checks: DiagnosticCheck[] = [];
+   const resolvedPath = resolveShellPath();
+   const nodeMajor = parseNodeMajor(process.version);
+   const nodeOk = nodeMajor >= NODE_MIN_MAJOR;
+diff --git a/packages/shared/src/index.ts b/packages/shared/src/index.ts
+index 78253ca..e08b749 100644
+--- a/packages/shared/src/index.ts
++++ b/packages/shared/src/index.ts
+@@ -96,11 +96,11 @@ export {
+ export type { SessionMessage, SessionRecord, SessionRole } from "./sessions.js";
+ export {
+   appendAndSaveSession,
+   buildPriorMessages,
+   createSessionId,
+   loadSession,
+   saveSession,
+ } from "./sessions.js";
+-export { getSpawnEnv, resolveShellPath } from "./shellPath.js";
++export { getSpawnEnv, resolveShellPath, resolveSpawnCommand } from "./shellPath.js";
+ export type { ProviderUsageSnapshot, SessionUsage, SessionUsageSnapshot, UsageStats } from "./usage.js";
+ export { createSessionUsage, formatSessionUsage, formatUsageStats } from "./usage.js";
+diff --git a/packages/shared/src/shellPath.ts b/packages/shared/src/shellPath.ts
+index 7f21715..5e8d60a 100644
+--- a/packages/shared/src/shellPath.ts
++++ b/packages/shared/src/shellPath.ts
+@@ -1,12 +1,12 @@
+ import { execFileSync } from "node:child_process";
+-import { existsSync, readdirSync } from "node:fs";
++import { accessSync, constants, existsSync, readdirSync, statSync } from "node:fs";
+ import { homedir } from "node:os";
+-import { delimiter, join } from "node:path";
++import { delimiter, join, resolve } from "node:path";
+ import { Logger } from "./logger.js";
+ 
+ const IS_WINDOWS = process.platform === "win32";
+ const SHELL_PATH_ENV_VAR = "ASK_LLM_PATH";
+ 
+ let cachedPath: string | null = null;
+ 
+ function extractShellPath(): string | null {
+@@ -97,8 +97,21 @@ export function resolveShellPath(): string {
+   Logger.debug("Login shell PATH extraction failed, using heuristic fallback");
+   cachedPath = buildAugmentedPath();
+   return cachedPath;
+ }
+ 
+ export function getSpawnEnv(): NodeJS.ProcessEnv {
+   return { ...process.env, PATH: resolveShellPath() };
+ }
++
++export function resolveSpawnCommand(command: string, env: NodeJS.ProcessEnv = getSpawnEnv()): string | undefined {
++  const candidates = command.includes("/")
++    ? [resolve(command)]
++    : (env.PATH ?? "").split(delimiter).map((dir) => resolve(dir || ".", command));
++  for (const candidate of candidates) {
++    try {
++      accessSync(candidate, constants.X_OK);
++      if (statSync(candidate).isFile()) return candidate;
++    } catch {}
++  }
++  return undefined;
++}

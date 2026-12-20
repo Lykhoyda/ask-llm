@@ -1,0 +1,49 @@
+{
+  "id": "bug-shell-path",
+  "kind": "bug",
+  "change": {
+    "commit": "0bb0b8e97d75c446d788dfcfe579a3e1e1d2e1ad",
+    "subject": "feat: shell PATH resolution for macOS GUI apps (ADR-047)",
+    "body": "macOS GUI apps (Claude Desktop, Cursor) don't inherit the user's shell\nenvironment, so nvm/fnm/Homebrew paths are missing. CLI tools spawned\nby our MCP server resolve to the wrong Node version (e.g., system v18).\n\nAdded 3-tier PATH resolution in @ask-llm/shared:\n1. ASK_LLM_PATH env var override\n2. Login shell extraction via execFileSync(shell, [\"-ilc\", \"echo $PATH\"])\n3. Heuristic fallback scanning ~/.nvm, ~/.volta, /opt/homebrew/bin\n\nResult cached at startup, passed to all spawn() calls via getSpawnEnv().\n\nCo-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "ae3993a419c502c0c48f3c7057ce4261fd848ce7",
+        "subject": "fix: keep the startup PATH lookup from taking over the terminal (#478)"
+      },
+      "locations": [
+        {
+          "file": "packages/shared/src/shellPath.ts",
+          "lines": [
+            [
+              1,
+              1
+            ],
+            [
+              21,
+              21
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "fix": {
+        "commit": "4ce4b0cc9f5ba2cfb1bc547c460df94023790cae",
+        "subject": "fix(shared): read the login-shell PATH correctly (#368)"
+      },
+      "locations": [
+        {
+          "file": "packages/shared/src/shellPath.ts",
+          "lines": [
+            [
+              17,
+              17
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

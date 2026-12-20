@@ -1,0 +1,87 @@
+{
+  "id": "bug-host-preview",
+  "kind": "bug",
+  "change": {
+    "commit": "4c46aeb079150e90a43b9f1e27accc5fa81d04b3",
+    "subject": "feat(llm-mcp): preview host registration and diagnose hosts (#361)",
+    "body": "* feat(llm-mcp): preview host registration and report hosts in doctor\n\nAdd `ask-llm setup --dry-run [--json]` and a `hosts` section in\n`ask-llm doctor`. One HostSpec per host in src/hosts/registry.ts;\ndetectHosts resolves binaries through the shared getSpawnEnv PATH\n(the same `which` lookup the provider availability checks use), then\nthe config home, then a pinned version probe, then a read-only\nregistration read. Setup without --dry-run refuses and writes nothing.\n\nRegistration state is read from each host's own file except Codex,\nwhose `codex mcp list --json` was verified side-effect free:\n`claude mcp list` health-checks every server and `grok mcp list`\nwrites logs and docs under ~/.grok, so both are read from the files\ntheir add commands write. Gemini registers with --scope user because\n`gemini mcp add` defaults to project scope.\n\nOnly `ask-llm doctor` gains `hosts`; `ask-llm-mcp doctor --json` is\nunchanged, so the S1 doctor-json-shape fixture needs no update, and\nhost results never change the provider status or exit code. TOON\noutput stays the provider-only pilot.\n\n* no-mistakes(review): Report complete host registration details across setup and doctor\n\n* no-mistakes(review): Show planned registration instructions for unsupported doctor hosts\n\n* no-mistakes(review): Correct host registration, PATH lookup, and doctor guidance\n\n* no-mistakes(review): Preserve registration arguments when comparing server ownership\n\n* no-mistakes(review): Report unsupported Grok TOML registrations as unknown\n\n* no-mistakes(test): Prevent Cursor version probe from writing during dry runs\n\n* no-mistakes(document): Document host commands and format production sources\n\n* no-mistakes(lint): Format three MCP test files"
+  },
+  "bugs": [
+    {
+      "fix": {
+        "commit": "e2c5531109ed967d2017eabff667d3c6f82d4521",
+        "subject": "fix(setup): recognize OpenCode 2 version output"
+      },
+      "locations": [
+        {
+          "file": "packages/llm-mcp/src/hosts/registry.ts",
+          "lines": [
+            [
+              164,
+              164
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "fix": {
+        "commit": "7868ed30a6ab6c4db4ce82358e6fcedba0da64a9",
+        "subject": "fix(setup): isolate setup and host tests from installed macOS apps"
+      },
+      "locations": [
+        {
+          "file": "packages/llm-mcp/src/hosts/registry.ts",
+          "lines": [
+            [
+              132,
+              132
+            ],
+            [
+              143,
+              143
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "fix": {
+        "commit": "bea46724805856c2addbfe8c4c9ebaacf40961f3",
+        "subject": "fix(llm-mcp): correct Pi removal and workflow cleanup guidance (#394)"
+      },
+      "locations": [
+        {
+          "file": "packages/llm-mcp/src/doctorCli.ts",
+          "lines": [
+            [
+              44,
+              44
+            ]
+          ]
+        },
+        {
+          "file": "packages/llm-mcp/src/hosts/detect.ts",
+          "lines": [
+            [
+              35,
+              36
+            ],
+            [
+              44,
+              47
+            ],
+            [
+              189,
+              189
+            ],
+            [
+              193,
+              193
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

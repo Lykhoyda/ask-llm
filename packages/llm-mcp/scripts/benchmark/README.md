@@ -1,3 +1,62 @@
+# Review benchmarks
+
+This folder holds two local-only benchmarks:
+
+- **Review recall benchmark** (ADR-221): replays changes from this repository that a later fix repaired, and scores each wrapped reviewer on recall and noise across repeated runs.
+- **codex-pair prompt A/B benchmark** (ADR-100): compares two codex-pair prompt templates on hand-written fixtures.
+
+## Review recall benchmark (ADR-221)
+
+The method follows Claude Code's `/eval-builder`: take pull requests that introduced a bug someone later fixed, replay a reviewer on each one several times, and count how often it points at the bug (recall). Replay changes no fix ever touched too, and count every finding there (noise).
+
+### Cases
+
+`cases/<id>/` holds one change each:
+
+- `change.diff` is the change's diff over reviewed source files (no tests, docs or generated `.mjs`).
+- `case.json` names the change and, for a `bug-*` case, each later fix and the lines it replaced. `git blame` traced those lines back to this change, so the line numbers are in the change's own version of the file.
+
+There are 12 `bug-*` cases (20 known bugs) and 6 `ok-*` cases. An `ok-*` change is at least 30 days old, and no later `fix` commit replaced any of its lines.
+
+`mine-cases.mjs` finds and writes them:
+
+```bash
+node packages/llm-mcp/scripts/benchmark/mine-cases.mjs --list           # each fix on main and the change it repaired
+node packages/llm-mcp/scripts/benchmark/mine-cases.mjs --healthy-list   # older changes no fix touched
+node packages/llm-mcp/scripts/benchmark/mine-cases.mjs --bug <fix-sha> [--bug <fix-sha>...] --id bug-<slug>
+node packages/llm-mcp/scripts/benchmark/mine-cases.mjs --healthy <sha> --id ok-<slug>
+```
+
+Pick fixes that repaired a logic error visible in the change. Skip fixes that only followed an outside change, such as a new CLI release or a model rename, and skip fixes whose replaced lines cover most of a file: any finding in that file would count as a catch.
+
+### Scoring
+
+A finding catches a known bug when it names the same file and a line within 3 lines of a replaced line. Every finding on an `ok-*` case is noise. The report gives, per reviewer:
+
+- recall per repeat, with its mean, range and standard deviation;
+- noise per healthy change, and the share of healthy reviews with any finding;
+- findings on bug cases that matched no known bug (some are real problems nobody fixed yet);
+- for every known bug, how many runs caught it.
+
+A failed review (timeout, rate limit, output that does not match the review schema) is reported apart and is never scored as a miss.
+
+### Running it
+
+It runs only on a maintainer's computer, on the signed-in subscriptions of each CLI. It refuses to start on CI, and `scripts/check-workflow-security.ts` rejects it in workflow files. Child CLIs get no API key, cloud-billing variable or base-URL override from the shell. Reviewers run in an empty temporary folder, so they cannot read this checkout, which already contains every fix.
+
+```bash
+yarn build
+node packages/llm-mcp/scripts/benchmark/review-recall.mjs --out ~/review-bench --set small --repeats 2
+node packages/llm-mcp/scripts/benchmark/review-recall.mjs --out ~/review-bench --set small --repeats 1 --first-repeat 3 --reviewers codex-sol
+node packages/llm-mcp/scripts/benchmark/review-recall.mjs --out ~/review-bench --set small --report
+```
+
+Each review goes through ask-llm's `machine` review route with an exact model pin. The reviewers are `codex-sol`, `codex-astra`, `claude-opus`, `claude-fable`, `antigravity-neon` and `antigravity-carbon`. Grok is left out because its API route bills per token, and the deprecated Gemini CLI provider is left out. `--set small` is four bug cases and two healthy ones; without `--set` or `--cases`, every case runs.
+
+Before and after each reviewer, the runner reads how much of its allowance is used: Codex through `codex app-server` (no model call), Antigravity through `agy /quota` (no model call), and Claude Code from the plan windows it reports beside one tiny Haiku call. The reading covers the whole account, so other work running at the same time shows up in it. Readings and every run's findings are appended to `allowance.jsonl` and `runs.jsonl` in the output folder.
+
+Go on to more repeats only for a reviewer whose tightest allowance window still has more than half left.
+
 # codex-pair prompt A/B benchmark (ADR-100)
 
 Empirical harness for validating prompt-template changes. Built initially

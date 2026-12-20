@@ -1,0 +1,444 @@
+diff --git a/packages/antigravity-mcp/src/constants.ts b/packages/antigravity-mcp/src/constants.ts
+index 84a1755..9ba1a89 100644
+--- a/packages/antigravity-mcp/src/constants.ts
++++ b/packages/antigravity-mcp/src/constants.ts
+@@ -61,28 +61,29 @@ export const OUTPUT_FORMATS = {
+ // legacy names remain valid only when no implicit effort flag is added.
+ export const MODELS = {
+   DEFAULT: "gemini-4-neon",
+   FALLBACK: "gemini-4-hydrogen",
+   // Reported as the result model when a model-unavailable retry let agy pick.
+   AGY_DEFAULT_LABEL: "agy default",
+ } as const;
+ 
++export const ANTIGRAVITY_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
++
+ export const ANTIGRAVITY = {
+   MINIMUM_AGY_VERSION,
+   VERSION_CHECK_TIMEOUT_MS: 5_000,
+   TIMEOUT_ENV_VAR: "ASK_ANTIGRAVITY_TIMEOUT_MS",
+   // A deliberate 5m cap; agy >=1.2.6 defaults --print-timeout to unlimited, and we always pass it.
+   DEFAULT_TIMEOUT_MS: 300_000,
+   ALLOW_UNISOLATED_ENV_VAR: "ASK_ANTIGRAVITY_ALLOW_UNISOLATED",
+   SANDBOX_ENV_VAR: "ASK_ANTIGRAVITY_SANDBOX",
+   MODEL_ENV_VAR: "ASK_ANTIGRAVITY_MODEL",
+   EFFORT_ENV_VAR: "ASK_ANTIGRAVITY_EFFORT",
+   DEFAULT_EFFORT: "high",
+-  VALID_EFFORTS: ["low", "medium", "high"],
+   // --disable-slash-commands is a hard "flags provided but not defined" error below 1.1.9.
+   SLASH_COMMANDS_FLAG_MIN_VERSION: "1.1.9",
+   // agy 1.1.28 exits 0 on --print-timeout with a stderr truncation note.
+   PRINT_TIMEOUT_SUCCESS_TRUNCATION_MIN_VERSION: "1.1.28",
+   PARTIAL_OUTPUT_PREVIEW_CHARS: 500,
+   // agy 1.2.12 emits "print timeout"; keep other signals disjoint from quota/model errors.
+   PRINT_TIMEOUT_TRUNCATION_SIGNALS: [
+     "print timeout",
+diff --git a/packages/antigravity-mcp/src/utils/antigravityExecutor.ts b/packages/antigravity-mcp/src/utils/antigravityExecutor.ts
+index 0c670d9..614fb3d 100644
+--- a/packages/antigravity-mcp/src/utils/antigravityExecutor.ts
++++ b/packages/antigravity-mcp/src/utils/antigravityExecutor.ts
+@@ -1,28 +1,35 @@
+ import { EXECUTION, executeCommand, Logger, resolveTimeoutMs, type UsageStats } from "@ask-llm/shared";
+ import {
+   ANTIGRAVITY,
++  ANTIGRAVITY_REASONING_EFFORTS,
+   CLI,
+   ERROR_MESSAGES,
+   MODELS,
+   OUTPUT_FORMATS,
+   READ_ONLY_PREAMBLE,
+   SESSION_SETTINGS_OVERLAY,
+ } from "../constants.js";
+ import { assertSupportedAgyVersion, isVersionAtLeast } from "./agyVersion.js";
+ 
+ export { assessAgyVersion, isVersionAtLeast, probeAgySupport } from "./agyVersion.js";
++export { ANTIGRAVITY_REASONING_EFFORTS } from "../constants.js";
+ export const DOCTOR_QUOTA_MIN_VERSION = ANTIGRAVITY.QUOTA_COMMAND_MIN_VERSION;
+ 
++type AntigravityReasoningEffort = (typeof ANTIGRAVITY_REASONING_EFFORTS)[number];
++
+ export interface AntigravityExecutorOptions {
+   prompt: string;
+   includeDirs?: string[];
+   // agy model slug; legacy effort-carrying display strings remain compatible.
+   model?: string;
++  // The unified tool marks the caller's exact pin. Machine also passes synthesized models.
++  modelFromCall?: boolean;
++  reasoningEffort?: AntigravityReasoningEffort;
+   // Resume the top-level conversation_id returned by agy JSON stdout.
+   sessionId?: string;
+   readOnly?: boolean;
+   onProgress?: (newOutput: string) => void;
+   signal?: AbortSignal;
+   singleAttempt?: boolean;
+ }
+ 
+@@ -300,55 +307,86 @@ export function findAgyErrorLine(stderr: string): string | undefined {
+     return `${prefix} (unparseable)`;
+   }
+ }
+ 
+ export function isTruncatedAnswerError(message: string): boolean {
+   return message.startsWith(ERROR_MESSAGES.TRUNCATED);
+ }
+ 
+-// Invalid explicit effort falls back to default behavior instead of reaching agy.
+-export function resolveExplicitEffort(): string | undefined {
++export function isAntigravityReasoningEffort(value: string): value is AntigravityReasoningEffort {
++  return ANTIGRAVITY_REASONING_EFFORTS.some((effort) => effort === value);
++}
++
++export function isAntigravityTieredModel(model: string): boolean {
++  const normalized = model.trim().toLowerCase();
++  // Recognize catalog IDs and legacy display names. Custom slugs are validated by agy.
++  const catalogSlug = /^(?:gemini-\d|claude-(?:opus|sonnet|haiku)-\d)/.test(normalized);
++  return ANTIGRAVITY_REASONING_EFFORTS.some(
++    (effort) => (catalogSlug && normalized.endsWith(`-${effort}`)) || normalized.endsWith(` (${effort})`),
++  );
++}
++
++// Invalid environment effort falls back to default behavior instead of reaching agy.
++export function resolveExplicitEffort(): AntigravityReasoningEffort | undefined {
+   const raw = process.env[ANTIGRAVITY.EFFORT_ENV_VAR]?.trim().toLowerCase();
+   if (!raw) return undefined;
+-  if ((ANTIGRAVITY.VALID_EFFORTS as readonly string[]).includes(raw)) return raw;
++  if (isAntigravityReasoningEffort(raw)) return raw;
+   Logger.warn(
+-    `antigravity: ignoring invalid ${ANTIGRAVITY.EFFORT_ENV_VAR}="${raw}" (valid: ${ANTIGRAVITY.VALID_EFFORTS.join(", ")}).`,
++    `antigravity: ignoring invalid ${ANTIGRAVITY.EFFORT_ENV_VAR}="${raw}" (valid: ${ANTIGRAVITY_REASONING_EFFORTS.join(", ")}).`,
+   );
+   return undefined;
+ }
+ 
+-// llm-mcp always passes its resolved default, so only value equality is observable.
+ function isOwnDefaultModel(model: string): boolean {
+   return model === MODELS.DEFAULT || model === MODELS.FALLBACK;
+ }
+ 
+ type ModelSource = "options" | "env" | "default";
+ 
+-function modelUnavailableMessage(model: string, detail: string, source: ModelSource, explicitEffort?: string): string {
++function modelUnavailableMessage(model: string, detail: string, source: ModelSource, effortSetting?: string): string {
+   const firstLine = detail.split("\n")[0]?.trim() || detail.trim();
+   // A configured effort can be the rejected half of the model selection.
+-  const remediation = explicitEffort
+-    ? `Your ${ANTIGRAVITY.EFFORT_ENV_VAR}="${explicitEffort}" may not be supported for this model — try unsetting it, or adjust the model.`
++  const remediation = effortSetting
++    ? `${effortSetting} may not be supported for this model. Omit or change the effort, or choose a compatible model.`
+     : source === "options"
+       ? "Pass a valid model (or omit it to use the default)."
+       : source === "env"
+         ? "Update or unset ASK_ANTIGRAVITY_MODEL accordingly."
+-        : "This is ask-llm's built-in default — please report it via the ask-llm repo.";
++        : "Report a rejected built-in model in the ask-llm repository.";
+   return (
+     `Antigravity (agy) rejected model "${model}" (${firstLine}). ` +
+-    `Run \`agy models\` for valid slugs — agy >=1.1.5 expects a base slug (e.g. "${MODELS.DEFAULT}") ` +
+-    `with the effort tier set separately via ASK_ANTIGRAVITY_EFFORT (low|medium|high). ${remediation}`
++    `Run \`agy models\` for valid slugs and tiers. Use a base slug (e.g. "${MODELS.DEFAULT}") with a separate effort, ` +
++    `or a tiered model ID by itself. ${remediation}`
+   );
+ }
+ 
+ export async function executeAntigravityCLI(options: AntigravityExecutorOptions): Promise<AntigravityExecutorResult> {
+   if (process.env[ANTIGRAVITY.ALLOW_UNISOLATED_ENV_VAR] !== "1") {
+     throw new Error(ERROR_MESSAGES.UNISOLATED_REFUSED);
+   }
++
++  const optionModel = options.model?.trim();
++  if (options.modelFromCall && !optionModel) throw new Error("Antigravity model must not be blank.");
++  if (options.reasoningEffort !== undefined && !isAntigravityReasoningEffort(options.reasoningEffort)) {
++    throw new Error(`Antigravity reasoningEffort must be one of: ${ANTIGRAVITY_REASONING_EFFORTS.join(", ")}.`);
++  }
++  const envModel = process.env[ANTIGRAVITY.MODEL_ENV_VAR]?.trim();
++  const primaryModel = optionModel || envModel || MODELS.DEFAULT;
++  const modelSource: ModelSource = optionModel ? "options" : envModel ? "env" : "default";
++  const explicitEffort = options.reasoningEffort ?? resolveExplicitEffort();
++  const effortSettingName = options.reasoningEffort === undefined ? ANTIGRAVITY.EFFORT_ENV_VAR : "reasoningEffort";
++  const effortSetting = explicitEffort && `${effortSettingName}="${explicitEffort}"`;
++  if (options.reasoningEffort !== undefined && isAntigravityTieredModel(primaryModel)) {
++    throw new Error(
++      `Antigravity model "${primaryModel}" already includes an effort tier. Omit reasoningEffort or use a base model slug.`,
++    );
++  }
++  const hasCallSelection = options.modelFromCall || options.reasoningEffort !== undefined;
++
+   Logger.warn(
+     "Antigravity (agy): ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 permits execution, but read-only isolation is not guaranteed; agy may modify files, run shell commands, and access the network.",
+   );
+   const agyVersion = await assertSupportedAgyVersion(options.signal);
+   const disableSlashCommands = isVersionAtLeast(agyVersion, ANTIGRAVITY.SLASH_COMMANDS_FLAG_MIN_VERSION);
+   const sandbox = process.env[ANTIGRAVITY.SANDBOX_ENV_VAR] !== "0";
+   const timeoutMs = resolveTimeoutMs(ANTIGRAVITY.TIMEOUT_ENV_VAR, ANTIGRAVITY.DEFAULT_TIMEOUT_MS);
+   // Keep agy expiry before process timeout to detect exit-0 partial answers (ADR-162).
+@@ -359,23 +397,16 @@ export async function executeAntigravityCLI(options: AntigravityExecutorOptions)
+   const commandLogging = options.readOnly ? { sensitiveValues: [fullPrompt] } : undefined;
+   if (fullPrompt.length > EXECUTION.STDIN_THRESHOLD_BYTES) {
+     // agy -p still risks ARG_MAX for large prompts (spec §10.1).
+     Logger.warn(
+       `antigravity: prompt is ${fullPrompt.length} bytes (> ${EXECUTION.STDIN_THRESHOLD_BYTES}); agy -p passes it as an argv arg, which may hit ARG_MAX. See spec §10.1.`,
+     );
+   }
+ 
+-  const primaryModel = options.model?.trim() || process.env[ANTIGRAVITY.MODEL_ENV_VAR]?.trim() || MODELS.DEFAULT;
+-  const modelSource: ModelSource = options.model?.trim()
+-    ? "options"
+-    : process.env[ANTIGRAVITY.MODEL_ENV_VAR]?.trim()
+-      ? "env"
+-      : "default";
+-  const explicitEffort = resolveExplicitEffort();
+   // Implicit effort is safe only for shipped base slugs; explicit effort always wins.
+   const effortFor = (model: string | undefined): string | undefined => {
+     if (explicitEffort) return explicitEffort;
+     if (!model || isOwnDefaultModel(model)) return ANTIGRAVITY.DEFAULT_EFFORT;
+     return undefined;
+   };
+ 
+   const rateLimitedError = async (): Promise<Error> => {
+@@ -487,50 +518,50 @@ export async function executeAntigravityCLI(options: AntigravityExecutorOptions)
+       `Antigravity rejected model "${rejectedModel}" (slug drift?). Retrying once without an explicit model.`,
+     );
+     try {
+       return await runWithModel(undefined, true);
+     } catch (retryError) {
+       const retryMessage = retryError instanceof Error ? retryError.message : String(retryError);
+       if (isTerminalOwnError(retryMessage)) throw retryError;
+       if (isModelUnavailableError(retryMessage)) {
+-        throw new Error(modelUnavailableMessage(rejectedModel, retryMessage, rejectedSource, explicitEffort));
++        throw new Error(modelUnavailableMessage(rejectedModel, retryMessage, rejectedSource, effortSetting));
+       }
+       if (isRateLimitError(retryMessage)) throw await rateLimitedError();
+       throw retryError;
+     }
+   };
+ 
+   try {
+     return await runWithModel(primaryModel, false);
+   } catch (error) {
+-    if (options.singleAttempt) throw error;
+     const message = error instanceof Error ? error.message : String(error);
+     if (isTerminalOwnError(message)) throw error;
+     if (isModelUnavailableError(message)) {
+-      // Never silently discard a custom model pin.
+-      if (!isOwnDefaultModel(primaryModel)) {
+-        throw new Error(modelUnavailableMessage(primaryModel, message, modelSource, explicitEffort));
++      if (options.singleAttempt || hasCallSelection || !isOwnDefaultModel(primaryModel)) {
++        throw new Error(modelUnavailableMessage(primaryModel, message, modelSource, effortSetting));
+       }
+       return await retryModelless(primaryModel, modelSource);
+     }
+     if (!isRateLimitError(message)) {
+       // A different model cannot repair spawn, auth, NO_OUTPUT, or timeout failures.
+       throw error;
+     }
++    if (options.singleAttempt) throw new Error(ERROR_MESSAGES.RATE_LIMITED);
+     // Retry subscription rate limits once on the fallback model unless it was already selected.
+     if (primaryModel === MODELS.FALLBACK) {
+       throw await rateLimitedError();
+     }
+     Logger.warn(`Antigravity rate limited on "${primaryModel}". Falling back to "${MODELS.FALLBACK}".`);
+     try {
+       return await runWithModel(MODELS.FALLBACK, true);
+     } catch (fallbackError) {
+       const fbMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+       if (isTerminalOwnError(fbMessage)) throw fallbackError;
+-      // Preserve non-quota fallback failures instead of masking them.
++      if (isModelUnavailableError(fbMessage)) {
++        if (!hasCallSelection) return await retryModelless(MODELS.FALLBACK, "default");
++        throw new Error(modelUnavailableMessage(MODELS.FALLBACK, fbMessage, "default", effortSetting));
++      }
+       if (isRateLimitError(fbMessage)) throw await rateLimitedError();
+-      // The executor-selected fallback gets the same bounded recovery.
+-      if (isModelUnavailableError(fbMessage)) return await retryModelless(MODELS.FALLBACK, "default");
+       throw fallbackError;
+     }
+   }
+ }
+diff --git a/packages/llm-mcp/src/index.ts b/packages/llm-mcp/src/index.ts
+index 576ef84..b4ff5f7 100644
+--- a/packages/llm-mcp/src/index.ts
++++ b/packages/llm-mcp/src/index.ts
+@@ -13,16 +13,21 @@ import {
+   SERVER_INSTRUCTIONS,
+   type ProviderName,
+   type ProviderSpec,
+   registerSessionUsageResource,
+   serveMcpStdio,
+   relativeDirSchema,
+   type UsageStats,
+ } from "@ask-llm/shared";
++import {
++  ANTIGRAVITY_REASONING_EFFORTS,
++  isAntigravityReasoningEffort,
++  isAntigravityTieredModel,
++} from "@ask-llm/antigravity-mcp/executor";
+ import type { CodexAttempt } from "@ask-llm/codex-mcp/executor";
+ import { McpServer } from "@modelcontextprotocol/server";
+ import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
+ import { z } from "zod";
+ import { getEligibleProviderKeys, INSTALL_HINTS, PROVIDERS } from "./constants.js";
+ import { executeCursorAgent } from "./cursorAgent.js";
+ import { buildMultiLlmInputSchema, formatMultiLlmReport, multiLlmReportSchema, runMultiLlm } from "./multiLlm.js";
+ import { readPackageJson } from "./packageMetadata.js";
+@@ -61,16 +66,17 @@ interface ProviderSupportProbe {
+   requiredVersion: string;
+   message: string;
+   remediation?: string;
+ }
+ 
+ export type ExecutorFn = (options: {
+   prompt: string;
+   model?: string;
++  modelFromCall?: boolean;
+   sessionId?: string;
+   includeDirs?: string[];
+   sandbox?: "read-only" | "workspace-write";
+   preferred?: boolean;
+   outputSchema?: Record<string, unknown>;
+   readOnly?: boolean;
+   harness?: "xai-api" | "grok-cli";
+   reasoningEffort?: CodexReasoningEffort;
+@@ -286,29 +292,29 @@ export function buildAskLlmSchema(availableProviders: string[], excludedProvider
+         .optional()
+         .describe(
+           'Relative workspace directories exposed to providers that support additional read roots (Codex, Claude, and Antigravity). Unsupported providers are rejected instead of silently dropping this option; Codex only accepts it on a fresh call (sessionId omitted or ""), never on a resumed thread.',
+         ),
+       reasoningEffort: z
+         .enum(CODEX_REASONING_EFFORTS)
+         .optional()
+         .describe(
+-          "Provider-native reasoning effort. Codex accepts low/medium/high/xhigh/max/ultra; Grok accepts low/medium/high/xhigh. Unsupported provider/effort combinations are rejected, never stripped.",
++          `Provider-native reasoning effort. Codex accepts low/medium/high/xhigh/max/ultra. Grok accepts low/medium/high/xhigh. Antigravity accepts ${ANTIGRAVITY_REASONING_EFFORTS.join("/")} with compatible base model slugs; omit this field for tiered model IDs. Unsupported combinations are rejected.`,
+         ),
+       preferred: z
+         .boolean()
+         .optional()
+         .describe(
+           "Codex-only: opt into ASK_CODEX_PREFERRED_MODEL when it differs from the default. Unsupported on other providers; never silently stripped. Leave unset for normal review calls.",
+         ),
+       noFallback: z
+         .boolean()
+         .optional()
+         .describe(
+-          "Read-only Codex only. When true, use the exact model or normal default for one attempt, bypassing the preferred model, fallback and response cache.",
++          "For read-only Codex and Antigravity calls. When true, make one attempt with the exact model or normal default. Codex also bypasses its preferred model and response cache.",
+         ),
+       sandbox: z
+         .enum(["read-only", "workspace-write"])
+         .optional()
+         .describe(
+           "Codex-only sandbox. Defaults to the executor's read-only review contract when omitted. Set workspace-write only for explicit write flows such as image generation. Unsupported on other providers; never silently stripped.",
+         ),
+     })
+@@ -330,17 +336,17 @@ export function buildAskLlmSchema(availableProviders: string[], excludedProvider
+       if (value.provider === "codex" && value.includeDirs && value.sessionId) {
+         ctx.addIssue({
+           code: "custom",
+           path: ["includeDirs"],
+           message:
+             'includeDirs cannot be added to a resumed Codex session because `codex exec resume` has no --add-dir; establish directories on the first call with sessionId "" and omit includeDirs when resuming',
+         });
+       }
+-      if (value.reasoningEffort && value.provider !== "codex" && value.provider !== "grok") {
++      if (value.reasoningEffort && !["codex", "grok", "antigravity"].includes(value.provider)) {
+         ctx.addIssue({
+           code: "custom",
+           path: ["reasoningEffort"],
+           message: `reasoningEffort is not supported by provider=${value.provider}; Ask LLM will not silently strip it`,
+         });
+       }
+       if (
+         value.provider === "grok" &&
+@@ -348,28 +354,50 @@ export function buildAskLlmSchema(availableProviders: string[], excludedProvider
+         !(GROK_REASONING_EFFORTS as readonly string[]).includes(value.reasoningEffort)
+       ) {
+         ctx.addIssue({
+           code: "custom",
+           path: ["reasoningEffort"],
+           message: "Grok reasoningEffort must be low, medium, high, or xhigh",
+         });
+       }
++      if (value.provider === "antigravity") {
++        if (value.model !== undefined && !value.model.trim()) {
++          ctx.addIssue({ code: "custom", path: ["model"], message: "Antigravity model must not be blank" });
++        }
++        if (value.reasoningEffort && !isAntigravityReasoningEffort(value.reasoningEffort)) {
++          ctx.addIssue({
++            code: "custom",
++            path: ["reasoningEffort"],
++            message: `Antigravity reasoningEffort must be one of: ${ANTIGRAVITY_REASONING_EFFORTS.join(", ")}`,
++          });
++        } else if (value.reasoningEffort && value.model && isAntigravityTieredModel(value.model)) {
++          ctx.addIssue({
++            code: "custom",
++            path: ["reasoningEffort"],
++            message:
++              "The Antigravity model already includes an effort tier. Omit reasoningEffort or use a base model slug.",
++          });
++        }
++      }
+       if (value.preferred !== undefined && value.provider !== "codex") {
+         ctx.addIssue({
+           code: "custom",
+           path: ["preferred"],
+           message: `preferred is not supported by provider=${value.provider}; Ask LLM will not silently strip it`,
+         });
+       }
+-      if (value.noFallback !== undefined && (value.provider !== "codex" || value.sandbox === "workspace-write")) {
++      if (
++        value.noFallback !== undefined &&
++        (!["codex", "antigravity"].includes(value.provider) || value.sandbox === "workspace-write")
++      ) {
+         ctx.addIssue({
+           code: "custom",
+           path: ["noFallback"],
+-          message: "noFallback is only supported for read-only calls with provider=codex",
++          message: "noFallback is only supported for read-only calls with provider=codex or provider=antigravity",
+         });
+       }
+       if (value.sandbox && value.provider !== "codex") {
+         ctx.addIssue({
+           code: "custom",
+           path: ["sandbox"],
+           message: `sandbox is not supported by provider=${value.provider}; Ask LLM will not silently strip it`,
+         });
+@@ -386,33 +414,39 @@ export function askLlmArgsToExecutorOptions(args: {
+   includeDirs?: string[];
+   reasoningEffort?: CodexReasoningEffort;
+   preferred?: boolean;
+   noFallback?: boolean;
+   sandbox?: "read-only" | "workspace-write";
+ }): {
+   prompt: string;
+   model?: string;
++  modelFromCall?: boolean;
+   sessionId?: string;
+   includeDirs?: string[];
+   reasoningEffort?: CodexReasoningEffort;
+   preferred?: boolean;
+   singleAttempt?: boolean;
+   strictOutcome?: boolean;
++  readOnly?: boolean;
+   sandbox?: "read-only" | "workspace-write";
+   harness?: "xai-api" | "grok-cli";
+ } {
+   return {
+     prompt: args.prompt,
+     model: args.model,
+     sessionId: args.sessionId,
+     includeDirs: args.includeDirs,
+     reasoningEffort: args.reasoningEffort,
+     preferred: args.preferred,
+     ...(args.provider === "codex" && args.noFallback === true && { singleAttempt: true, strictOutcome: true }),
++    ...(args.provider === "antigravity" && {
++      ...(args.model !== undefined && { modelFromCall: true }),
++      ...(args.noFallback === true && { singleAttempt: true, readOnly: true }),
++    }),
+     sandbox: args.sandbox,
+     harness: args.harness === "xai-api" || args.harness === "grok-cli" ? args.harness : undefined,
+   };
+ }
+ 
+ export type AskLlmSchema = ReturnType<typeof buildAskLlmSchema>;
+ 
+ export const ASK_LLM_DESCRIPTION =
