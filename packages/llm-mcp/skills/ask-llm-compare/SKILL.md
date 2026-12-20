@@ -82,8 +82,8 @@ ollama_rc=0; wait $ollama_pid || ollama_rc=$?
 antigravity_rc=0; wait $antigravity_pid || antigravity_rc=$?
 
 dump_provider() {
-  provider="$1"
-  rc="$2"
+  provider="${1}"
+  rc="${2}"
   echo "===== ${provider} (rc=${rc}) ====="
   cat "$workdir/${provider}.out" 2>/dev/null
   if [ "$rc" -ne 0 ] || [ ! -s "$workdir/${provider}.out" ]; then

@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Mirror the package version to server.json, plugin.json, marketplace.json and each plugin server pin
 // after changesets versioning. Lint uses `--check` to reject stale release metadata, an
-// MCP definition that does not start the pinned server directly, and a skill corpus that disagrees
-// with its manifests.
+// MCP definition that does not start the pinned server directly, and skill contract violations.
 
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -96,20 +95,22 @@ async function syncMcpDefinition(definition: McpDefinition, version: string) {
   return true;
 }
 
-function frontmatterName(file: string): string | undefined {
-  return /^---\n(?:.*\n)*?name: (.+)\n/.exec(readFileSync(file, "utf8"))?.[1]?.trim();
-}
-
 export function skillAgreementErrors(root: string): string[] {
   const pkgDir = join(root, "packages/llm-mcp");
   const skillsDir = join(pkgDir, "skills");
   const errors: string[] = [];
   for (const folder of readdirSync(skillsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
     const file = join(skillsDir, folder.name, "SKILL.md");
-    const name = existsSync(file) ? frontmatterName(file) : undefined;
+    const text = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+    const name = text?.match(/^---\n(?:.*\n)*?name: (.+)\n/)?.[1]?.trim();
     if (name !== folder.name) errors.push(`skills/${folder.name}: frontmatter name is ${name ?? "missing"}`);
-    if (folder.name.startsWith("ask-llm-") || !existsSync(file)) continue;
-    const target = /\.\.\/(ask-llm-[a-z0-9-]+)\/SKILL\.md/.exec(readFileSync(file, "utf8"))?.[1];
+    // Claude Code expands $N even in fenced code, which can suppress the full ARGUMENTS line.
+    const positional = text?.match(/(?<!\\)\$\d+/)?.[0];
+    if (positional) {
+      errors.push(`skills/${folder.name}: unescaped ${positional}; brace shell parameters or escape literal dollars`);
+    }
+    if (folder.name.startsWith("ask-llm-") || text === undefined) continue;
+    const target = /\.\.\/(ask-llm-[a-z0-9-]+)\/SKILL\.md/.exec(text)?.[1];
     if (!target || !existsSync(join(skillsDir, target, "SKILL.md")))
       errors.push(`skills/${folder.name}: points at missing ../${target ?? "ask-llm-<name>"}/SKILL.md`);
   }
@@ -137,8 +138,7 @@ async function main() {
   }
 
   const skillErrors = skillAgreementErrors(ROOT);
-  if (skillErrors.length > 0)
-    throw new Error(`skill corpus disagrees with its manifests:\n  ${skillErrors.join("\n  ")}`);
+  if (skillErrors.length > 0) throw new Error(`skill checks failed:\n  ${skillErrors.join("\n  ")}`);
 
   const server = await readJson(SERVER_JSON);
   const serverChanged = server.version !== version || server.packages[0].version !== version;

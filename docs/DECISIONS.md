@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-220: Keep qwen3.8:27b as the Ollama default and document qwen4:35b-a3b as the larger option
+
+**Status:** Accepted (2026-12-20). Complements ADR-153.
+
+**Context:** Ollama now lists [`qwen4`](https://ollama.com/library/qwen4/tags), a newer Qwen generation than the `qwen3.8:27b` factory default. Its only size is `35b-a3b` (mixture of experts, 1M context, `vision`, `tools`, `thinking`). The library's tags page read on 2026-12-20 lists `qwen4:latest` and `qwen4:35b-a3b` at 37 GB (Q4_K_M), `35b-a3b-nvfp4` (MLX) at 36 GB and the BF16 variants at 114 GB. The current pin `qwen3.8:27b` is still listed at about 18 GB with no deprecation. ADR-153 moved the default only within the same size class; no `qwen4` tag fits that class. No model was pulled and no live inference was run.
+
+**Decision:** Keep `FACTORY_DEFAULT_MODEL` and every mirror of it, including the brainstorm coordinator's raw `ollama run "${ASK_OLLAMA_MODEL:-qwen3.8:27b}"` line in `packages/llm-mcp/agents/brainstorm-coordinator.md`, on `qwen3.8:27b`. Document `qwen4:35b-a3b` as the larger opt-in model in `apps/docs/providers/ollama.md` and the Ollama package README, selected with `ASK_OLLAMA_MODEL`. Do not add `qwen4` to any skill or agent file, where model ids must be current pins.
+
+**Consequences:** Existing installs and the documented `ollama pull` keep the ~18 GB footprint. Operators with 36 GB or more of free memory can opt into Qwen 4 through the same override, and the no-fallback rule still applies: a missing `qwen4:35b-a3b` fails with an `ollama pull` error. Revisit the default when Ollama publishes a `qwen4` tag in the ~18 GB class.
+
 ## ADR-219: Bump Oxlint, its plugin API, and Oxfmt together
 
 **Status:** Accepted (2026-12-16). Updates ADR-190 and ADR-204.

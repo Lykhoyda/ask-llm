@@ -58,6 +58,8 @@ export interface HostSpec {
 export const SERVER_NAME = "ask-llm";
 
 const plainVersion = { args: ["--version"], pattern: /^v?(\d+\.\d+\.\d+)\s*$/ };
+// OpenCode 1.x (npm `opencode-ai`) prints a bare `1.19.6`; OpenCode 2 (npm `@opencode/cli`) prints `opencode v2.6.3`.
+const opencodeVersion = { args: ["--version"], pattern: /^(?:opencode )?v?(\d+\.\d+\.\d+)\s*$/ };
 
 export function hostSpecs(env: NodeJS.ProcessEnv = process.env, platform = process.platform): HostSpec[] {
   const home = env.HOME ?? "";
@@ -247,7 +249,7 @@ export function hostSpecs(env: NodeJS.ProcessEnv = process.env, platform = proce
       binaries: ["opencode"],
       configHome: opencodeHome,
       configFile: opencodeConfig,
-      versionProbe: plainVersion,
+      versionProbe: opencodeVersion,
       registration: { kind: "json", file: opencodeConfig, edit: opencode },
       registrationState: {
         kind: "json",
