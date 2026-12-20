@@ -348,6 +348,37 @@ describe("parseRolePayload", () => {
     });
   });
 
+  // From a live Gemini 4 Carbon (High) review of the bug-unified-orchestrator benchmark case (ADR-221), cut to the
+  // finding that escaped a template literal's backticks as \` and the first clause of its summary.
+  it("keeps a backslash that starts no JSON escape as a literal backslash", () => {
+    const raw =
+      // oxlint-disable-next-line eslint/no-template-curly-in-string -- the provider's text quotes a template literal
+      '{"summary":"The new unified `ask-llm-mcp` orchestrator has a concurrency defect in module-level progress tracking.","findings":[{"id":"F3","severity":"medium","confidence":93,"title":"Dynamic executor import does not verify the target export is a function","evidence":"In `detectProviders` (`packages/llm-mcp/src/index.ts`, lines 38-40), `const mod = await import(provider.executorModule)` is followed by `loadedExecutors.set(key, mod[provider.executorFn] as ExecutorFn)` without checking `typeof mod[provider.executorFn] === \\"function\\"`.","recommendation":"Validate `const fn = mod[provider.executorFn]; if (typeof fn !== \\"function\\") throw new Error(\\`Export ${provider.executorFn} not found in ${provider.executorModule}\\`);` inside the `try` block before storing the executor and marking the provider available.","file":"packages/llm-mcp/src/index.ts","line":39}]}';
+
+    expect(parseRolePayload("review", raw)).toEqual({
+      ok: true,
+      payload: {
+        summary:
+          "The new unified `ask-llm-mcp` orchestrator has a concurrency defect in module-level progress tracking.",
+        findings: [
+          {
+            id: "F3",
+            severity: "medium",
+            confidence: 93,
+            title: "Dynamic executor import does not verify the target export is a function",
+            evidence:
+              'In `detectProviders` (`packages/llm-mcp/src/index.ts`, lines 38-40), `const mod = await import(provider.executorModule)` is followed by `loadedExecutors.set(key, mod[provider.executorFn] as ExecutorFn)` without checking `typeof mod[provider.executorFn] === "function"`.',
+            recommendation:
+              // oxlint-disable-next-line eslint/no-template-curly-in-string -- the provider's text quotes a template literal
+              'Validate `const fn = mod[provider.executorFn]; if (typeof fn !== "function") throw new Error(\\`Export ${provider.executorFn} not found in ${provider.executorModule}\\`);` inside the `try` block before storing the executor and marking the provider available.',
+            file: "packages/llm-mcp/src/index.ts",
+            line: 39,
+          },
+        ],
+      },
+    });
+  });
+
   it("returns a normalized schema failure without parser details", () => {
     expect(parseRolePayload("verify", "not JSON")).toEqual({
       ok: false,

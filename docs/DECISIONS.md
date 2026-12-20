@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-224: Read a backslash that starts no JSON escape as a literal backslash
+
+**Status:** Accepted (2026-12-20). Complements ADR-222.
+
+**Context:** In the 15-minute Carbon measurement (ADR-223), 2 of 12 `gemini-4-carbon-high` reviews through the `machine` route failed as `schema_invalid`, one each of `bug-unified-orchestrator` and `ok-broker-ps-failures`. Their raw replies were not kept, and ADR-222's missing-location rule did not exist yet. Those two cases ran again, 6 repeats each, on agy 1.6.1 with each raw reply kept. One `bug-unified-orchestrator` reply failed again: a finding's recommendation quoted a JavaScript template literal and escaped its backticks as `` \` ``. JSON allows a backslash only before `"`, `\`, `/`, `b`, `f`, `n`, `r`, `t` or `u` plus four hex digits, so `JSON.parse` rejected the whole reply. The other 11 replies parsed.
+
+**Decision:** When `parseRolePayload` cannot parse a balanced JSON object, it retries once with each backslash that starts no JSON escape doubled, so it reads as a literal backslash. Valid escapes keep their meaning. The backslash is kept rather than dropped, so a regex such as `\d` or a path such as `C:\Users` reads as the provider wrote it. The rule sits at the shared boundary and covers every role and provider; the role schemas, the `machine-schema` bundle and its digest are unchanged.
+
+**Consequences:** A reply whose only fault is a stray backslash keeps its findings, with the backslash visible in the text. Other malformed JSON, such as a cut-off reply or a raw line break inside a string, still fails as `schema_invalid`. What failed the earlier `ok-broker-ps-failures` review is unknown: none of its 6 re-runs failed.
+
 ## ADR-223: Give Gemini 4 Carbon (High) a measured 15-minute Antigravity deadline
 
 **Status:** Accepted (2026-12-20). Keeps the ADR-162 rule that `agy --print-timeout` expires before the process timeout.
