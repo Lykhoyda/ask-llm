@@ -446,6 +446,8 @@ describe("MCP and Pi tool contract", () => {
       [{ model: "gemini-4-neon-high", reasoningEffort: "high" }, "already includes an effort tier"],
       [{ model: "gemini-4-neon-max", reasoningEffort: "high" }, "already includes an effort tier"],
       [{ model: "Gemini 4 Neon (High)", reasoningEffort: "high" }, "already includes an effort tier"],
+      [{ model: "gemini-helium-high", reasoningEffort: "low" }, "already includes an effort tier"],
+      [{ model: "gemini-helium-xhigh", reasoningEffort: "high" }, "already includes an effort tier"],
       [{ sandbox: "workspace-write", noFallback: true }, "noFallback"],
     ])("rejects %j before dispatch in both hosts", async (options, message) => {
       const args = { provider: "antigravity", prompt: "review", ...options };
