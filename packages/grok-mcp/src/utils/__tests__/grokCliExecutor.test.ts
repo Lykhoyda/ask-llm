@@ -202,12 +202,26 @@ describe("Grok CLI harness", () => {
     expect(result.response.startsWith('Sure:\n```json\n{"verdict":"ship","score":9}\n```')).toBe(true);
   });
 
-  it("capability-probes the official headless flags and parses model discovery", async () => {
+  it("capability-probes the official headless flags", async () => {
     executeCommandMock.mockResolvedValueOnce("--single --output-format --model --sandbox");
     await expect(probeGrokCli()).resolves.toBe(true);
+  });
 
-    executeCommandMock.mockResolvedValueOnce("grok-4.7  Grok 4.7\n");
-    await expect(listGrokCliModels()).resolves.toEqual(["grok-4.7"]);
+  describe("grok models", () => {
+    const catalog = readFileSync(
+      new URL("../../../../../scripts/fixtures/upstream-poll/grok-1.0.116-models.txt", import.meta.url),
+      "utf8",
+    );
+
+    it("lists the recorded Grok Build model IDs, not status words or bullet markers", async () => {
+      executeCommandMock.mockResolvedValueOnce(catalog);
+      await expect(listGrokCliModels()).resolves.toEqual(["grok-4.6", "grok-4.5"]);
+    });
+
+    it("ignores bullets without the Available models heading", async () => {
+      executeCommandMock.mockResolvedValueOnce(catalog.replace("Available models:", ""));
+      await expect(listGrokCliModels()).resolves.toEqual([]);
+    });
   });
 
   it("does not embed the schema constraint twice when the machine layer already appended it", async () => {

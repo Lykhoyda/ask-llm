@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { EXECUTION, executeCommand, formatUsageStats, resolveTimeoutMs, type UsageStats } from "@ask-llm/shared";
 import {
   ERROR_MESSAGES,
@@ -206,10 +207,20 @@ async function assertPromptFileSupport(promptBytes: number, model: string, signa
 export async function listGrokCliModels(signal?: AbortSignal): Promise<string[]> {
   try {
     const output = await executeCommand("grok", ["models"], undefined, undefined, undefined, 10_000, undefined, signal);
-    return output
+    const lines = stripVTControlCharacters(output)
       .split(/\r?\n/)
-      .map((line) => line.trim().split(/\s+/)[0])
-      .filter((model): model is string => Boolean(model && !model.startsWith("Available")));
+      .map((line) => line.trim());
+    const heading = lines.indexOf("Available models:");
+    if (heading === -1) return [];
+
+    const models = new Set<string>();
+    for (const line of lines.slice(heading + 1)) {
+      if (!line) continue;
+      const id = line.match(/^[*-]\s+([A-Za-z0-9][\w.:/[\]=,-]*)(?:\s|$)/)?.[1];
+      if (!id) break;
+      models.add(id);
+    }
+    return [...models];
   } catch (error) {
     throw classifyCliError(error, GROK_CLI_FACTORY_DEFAULT_MODEL);
   }
