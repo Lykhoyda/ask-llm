@@ -354,6 +354,27 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
       }
     });
 
+    it("reserves missing skill, MCP, binary and settings paths on first launch (ADR-216)", () => {
+      const state = join(scratch, ".gemini", "antigravity-cli");
+      const args = buildLinuxBubblewrapArgs({
+        command: "agy",
+        args: ["--version"],
+        proxySocketPath: "/tmp/proxy/bus",
+        homeDir: scratch,
+        cwd: "/",
+      });
+      const mounts = args.slice(args.indexOf(state) + 2);
+      for (const dir of ["skills", "mcp", "bin"]) {
+        const target = join(state, dir);
+        expect(hasConsecutiveArgs(mounts, ["--tmpfs", target, "--remount-ro", target]), dir).toBe(true);
+      }
+      for (const file of ["settings.json", "keybindings.json"]) {
+        const target = join(state, file);
+        expect(hasConsecutiveArgs(mounts, ["--ro-bind", target, target]), file).toBe(true);
+        expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({});
+      }
+    });
+
     it("adds no bind when XAUTHORITY is a symlink pointing into /run (f11-xauth-symlink)", () => {
       const symlinkDir = mkdtempSync(join(process.cwd(), ".tmp-xauth-symlink-"));
       try {
@@ -378,6 +399,44 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
   });
 
   describe.runIf(process.platform === "linux")("real Linux bubblewrap + xdg-dbus-proxy isolation", () => {
+    it("keeps agy skills, MCP servers, helpers and preferences readable but not writable (ADR-216)", async (ctx) => {
+      const probe = await probeAgySandbox();
+      if (!probe.available) return ctx.skip(probe.missing);
+
+      const home = join(scratch, "home");
+      const state = join(home, ".gemini", "antigravity-cli");
+      const files = {
+        "skills/review/SKILL.md": "# Review\n",
+        "mcp/server.json": '{"enabled":false}\n',
+        "bin/helper": "#!/bin/sh\nexit 0\n",
+        "settings.json": '{"agentMode":""}\n',
+        "keybindings.json": "{}\n",
+      };
+      for (const [file, contents] of Object.entries(files)) {
+        mkdirSync(path.dirname(join(state, file)), { recursive: true });
+        writeFileSync(join(state, file), contents);
+      }
+      const script = `
+        const fs = require('node:fs');
+        const assert = require('node:assert/strict');
+        process.chdir(process.env.HOME + '/.gemini/antigravity-cli');
+        for (const [file, contents] of Object.entries(${JSON.stringify(files)})) {
+          assert.equal(fs.readFileSync(file, 'utf8'), contents, file);
+          assert.throws(() => fs.writeFileSync(file, '{}'), { code: 'EROFS' }, file);
+        }
+      `;
+      const launch = await prepareAgyLaunch(process.execPath, ["-e", script], {
+        cwd: "/",
+        env: { ...process.env, HOME: home },
+      });
+      try {
+        expect(launch.method).toBe("bubblewrap");
+        execFileSync(launch.command, launch.args, { env: launch.env, timeout: 5000 });
+      } finally {
+        await launch.cleanup();
+      }
+    });
+
     it(
       "blocks all five probed write forms, protects agy config/plugin dirs, preserves uncommitted files, blocks escapes, and stops xdg-dbus-proxy",
       { timeout: 20_000 },
