@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { blameFixedLines, git } from "../../scripts/benchmark/lib/git-blame.mjs";
 import { loadCases, numberDiff } from "../../scripts/benchmark/lib/cases.mjs";
 import { scoreCase, summarize } from "../../scripts/benchmark/lib/review-score.mjs";
-import { subscriptionEnvironment } from "../../scripts/benchmark/review-recall.mjs";
+import { parseAntigravityQuota } from "../../scripts/benchmark/lib/allowance.mjs";
+import { recordReview, subscriptionEnvironment } from "../../scripts/benchmark/review-recall.mjs";
 import { PLUGIN_ROOT } from "./_helpers.js";
 
 // The review recall benchmark borrows /eval-builder's method: replay changes a later fix repaired,
@@ -124,6 +125,46 @@ describe("the review prompt", () => {
     }).split("\n");
     const line21 = numbered.find((line) => /^\s+21 [+ ]/.test(line));
     expect(line21?.slice(7)).toBe(newFile[20]);
+  });
+});
+
+describe("recording one review", () => {
+  const neon = {
+    id: "antigravity-neon",
+    provider: "antigravity" as const,
+    model: "gemini-4-neon",
+    pool: "antigravity-gemini" as const,
+  };
+  const findings = [finding("packages/shared/src/shellPath.ts", 15)];
+
+  it("keeps the findings of a review the pinned model answered", () => {
+    const record = recordReview(neon, "bug-shell-path", 1, { actualModel: "gemini-4-neon", payload: { findings } }, 10);
+    expect(record.findings).toEqual(findings);
+    expect(record.failure).toBeUndefined();
+  });
+
+  // A quota fallback (gemini-4-hydrogen for Antigravity, ADR-203) must not be scored as the pinned reviewer.
+  it("counts a review a fallback model answered as failed, not as the pinned reviewer's findings", () => {
+    const record = recordReview(
+      neon,
+      "bug-shell-path",
+      1,
+      { actualModel: "gemini-4-hydrogen", payload: { findings } },
+      10,
+    );
+    expect(record.findings).toBeNull();
+    expect(record.failure).toBe("model_substituted: answered by gemini-4-hydrogen");
+  });
+});
+
+describe("reading Antigravity allowance", () => {
+  it("reads each Gemini window from the sandboxed quota probe's summary and ignores other model groups", () => {
+    const summary =
+      "Gemini Models Weekly Limit Remaining: 93% (resets 2026-12-26T22:00:09Z); Gemini Models Five Hour Limit Remaining: 74% (resets 2026-12-20T06:12:39Z); Claude and GPT models Weekly Limit Remaining: 0% (resets 2026-12-24T02:54:29Z)";
+    expect(parseAntigravityQuota(summary).windows).toEqual([
+      { name: "Gemini Weekly Limit", used: expect.closeTo(0.07, 10) },
+      { name: "Gemini Five Hour Limit", used: expect.closeTo(0.26, 10) },
+    ]);
   });
 });
 

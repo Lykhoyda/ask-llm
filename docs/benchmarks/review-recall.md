@@ -15,7 +15,7 @@ Set: `--set small`, which is 4 fixed-bug changes with 5 known bugs plus 2 health
 | antigravity-neon | `gemini-4-neon` | 24 / 0 | 55% (40-60%, 9) | 0.5 | 50% | 2.3 | 145 s |
 | antigravity-carbon | `gemini-4-carbon-high` | 11 / 13 | 83% (50-100%, 24) | 0.1 | 14% | 0.8 | 292 s |
 
-Recall and its spread are per repeat, in percent; the standard deviation is in percentage points.
+Every completed review was answered by its pinned model; no quota fallback happened. Recall and its spread are per repeat, in percent; the standard deviation is in percentage points.
 
 Known bugs caught, out of completed runs:
 

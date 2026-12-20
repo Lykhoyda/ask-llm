@@ -63,6 +63,32 @@ interface RunRecord extends CaseRun {
   usage?: unknown;
 }
 
+export function recordReview(
+  reviewer: Reviewer,
+  caseId: string,
+  repeat: number,
+  result: Record<string, unknown>,
+  durationMs: number,
+): RunRecord {
+  const payload = result.payload as { findings?: ReviewFinding[] } | null;
+  const failure = result.failure as { kind?: string; message?: string } | null;
+  const actualModel = (result.actualModel as string | null | undefined) ?? null;
+  // A quota fallback answers from another model; its findings must not be scored under the pinned reviewer.
+  const substituted = !failure && actualModel !== null && actualModel !== reviewer.model;
+  return {
+    reviewer: reviewer.id,
+    model: reviewer.model,
+    caseId,
+    repeat,
+    actualModel,
+    findings: substituted ? null : (payload?.findings ?? null),
+    ...(failure ? { failure: `${failure.kind}: ${failure.message}` } : {}),
+    ...(substituted ? { failure: `model_substituted: answered by ${actualModel}` } : {}),
+    durationMs,
+    usage: result.usage,
+  };
+}
+
 function machineReview(reviewer: Reviewer, reviewCase: LoadedCase, cwd: string, env: NodeJS.ProcessEnv) {
   const request = {
     schemaVersion: 1,
@@ -251,19 +277,7 @@ Reviewers: ${REVIEWERS.map((reviewer) => reviewer.id).join(", ")}`;
           let record: RunRecord;
           try {
             const result = await machineReview(reviewer, reviewCase, cwd, env);
-            const payload = result.payload as { findings?: ReviewFinding[] } | null;
-            const failure = result.failure as { kind?: string; message?: string } | null;
-            record = {
-              reviewer: reviewer.id,
-              model: reviewer.model,
-              caseId: reviewCase.id,
-              repeat,
-              actualModel: result.actualModel as string | null,
-              findings: payload?.findings ?? null,
-              ...(failure ? { failure: `${failure.kind}: ${failure.message}` } : {}),
-              durationMs: Date.now() - started,
-              usage: result.usage,
-            };
+            record = recordReview(reviewer, reviewCase.id, repeat, result, Date.now() - started);
           } catch (error) {
             record = {
               reviewer: reviewer.id,

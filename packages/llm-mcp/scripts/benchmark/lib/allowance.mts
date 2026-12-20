@@ -4,6 +4,8 @@
 
 import { spawn } from "node:child_process";
 
+import { probeAntigravityQuota } from "@ask-llm/antigravity-mcp/executor";
+
 export type AllowancePool = "codex" | "claude" | "antigravity-gemini";
 
 export interface AllowanceWindow {
@@ -88,22 +90,20 @@ export async function readCodex(cwd: string, env: NodeJS.ProcessEnv): Promise<Al
   }
 }
 
-// agy's /quota is answered locally without a turn.
-export async function readAntigravity(cwd: string, env: NodeJS.ProcessEnv): Promise<AllowanceReading> {
-  const answer = await run("agy", ["-p", "/quota", "--output-format", "json"], { cwd, env, timeoutMs: 60_000 });
-  const parsed = JSON.parse(answer.stdout) as {
-    command?: {
-      data?: { groups?: { name?: string; buckets?: { window?: string; remaining_fraction?: number }[] }[] };
-    };
-  };
-  const group = parsed.command?.data?.groups?.find((entry) => entry.name === "Gemini Models");
-  const windows = (group?.buckets ?? []).flatMap((bucket) =>
-    typeof bucket.remaining_fraction === "number"
-      ? [{ name: `Gemini ${bucket.window ?? "?"}`, used: 1 - bucket.remaining_fraction }]
-      : [],
-  );
+// The shared probe runs agy's /quota inside the OS sandbox with the session-only deny overlay (ADR-194/216)
+// and refuses when the sandbox cannot start, as every other agy spawn does. /quota takes no turn.
+export async function readAntigravity(): Promise<AllowanceReading> {
+  return parseAntigravityQuota(await probeAntigravityQuota());
+}
+
+// Reads the probe's "Gemini Models Weekly Limit Remaining: 93% (resets ...); ..." summary.
+export function parseAntigravityQuota(summary: string): AllowanceReading {
+  const windows = [...summary.matchAll(/Gemini Models ([^:;]+?)(?: Remaining)?: (\d+(?:\.\d+)?)%/g)].map((match) => ({
+    name: `Gemini ${match[1]}`,
+    used: 1 - Number(match[2]) / 100,
+  }));
   if (windows.length === 0) throw new Error("agy /quota reported no Gemini window");
-  return { pool: "antigravity-gemini", windows, source: "agy /quota (no model call)" };
+  return { pool: "antigravity-gemini", windows, source: "sandboxed agy /quota (no model call)" };
 }
 
 // Claude Code reports its plan windows only beside a turn, so this reading costs one tiny Haiku call.
@@ -142,7 +142,7 @@ export async function readClaude(cwd: string, env: NodeJS.ProcessEnv): Promise<A
 export function readAllowance(pool: AllowancePool, cwd: string, env: NodeJS.ProcessEnv): Promise<AllowanceReading> {
   if (pool === "codex") return readCodex(cwd, env);
   if (pool === "claude") return readClaude(cwd, env);
-  return readAntigravity(cwd, env);
+  return readAntigravity();
 }
 
 /** The tightest window decides how much of the allowance is left. */
