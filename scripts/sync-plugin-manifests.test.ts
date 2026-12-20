@@ -34,6 +34,16 @@ describe("skill list, Pi manifest and packed skills/ agreement", () => {
     expect(skillAgreementErrors(ROOT)).toEqual([]);
   });
 
+  // Claude Code's skill argument syntax can consume the question instead of appending it to the prompt.
+  it.each([
+    ["ask-llm-compare", 'provider="$1"'],
+    ["ask-llm-review", "Cost-sensitive (~$0.04/PR)"],
+  ])("rejects unescaped positional arguments in %s", (skill, line) => {
+    const root = fixture();
+    edit(root, `packages/llm-mcp/skills/${skill}/SKILL.md`, (text) => `${text}\n${line}\n`);
+    expect(skillAgreementErrors(root)).toContainEqual(expect.stringContaining(`skills/${skill}: unescaped $`));
+  });
+
   it("rejects a namespaced skill whose frontmatter name differs from its folder", () => {
     const root = fixture();
     edit(root, "packages/llm-mcp/skills/ask-llm-compare/SKILL.md", (text) =>
