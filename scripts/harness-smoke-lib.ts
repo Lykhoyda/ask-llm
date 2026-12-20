@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import type { CursorProviderName } from "@ask-llm/mcp/cursor";
 
 export const RESULTS = Object.freeze({
@@ -244,6 +245,25 @@ interface CodexCatalogEntry {
   id?: string;
 }
 
+// `grok models` prints a sign-in line and `Default model: <id>` before the catalog, so only
+// the `* <id> (default)` / `- <id>` bullets under `Available models:` are IDs. This reads the
+// same grammar as grok-mcp's listGrokCliModels, so the smoke and the shipped executor agree.
+function parseGrokCatalog(text: string): string[] {
+  const lines = stripVTControlCharacters(text)
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+  const heading = lines.indexOf("Available models:");
+  if (heading === -1) return [];
+  const ids = new Set<string>();
+  for (const line of lines.slice(heading + 1)) {
+    if (!line) continue;
+    const id = line.match(/^[*-]\s+([A-Za-z0-9][\w.:/[\]=,-]*)(?:\s|$)/)?.[1];
+    if (!id) break;
+    ids.add(id);
+  }
+  return [...ids];
+}
+
 export function parseCatalog(tool: string, output: unknown): string[] {
   const text = String(output ?? "");
   if (tool === "agent") {
@@ -267,16 +287,7 @@ export function parseCatalog(tool: string, output: unknown): string[] {
       ),
     ];
   }
-  if (tool === "grok") {
-    return [
-      ...new Set(
-        text
-          .split(/\r?\n/)
-          .map((line) => line.trim().split(/\s+/)[0])
-          .filter((id) => id && !/^(available|model)/i.test(id)),
-      ),
-    ];
-  }
+  if (tool === "grok") return parseGrokCatalog(text);
   if (tool === "codex") {
     try {
       const parsed = JSON.parse(text) as unknown;
