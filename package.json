@@ -49,6 +49,7 @@
   "packageManager": "yarn@4.19.0",
   "resolutions": {
     "@earendil-works/pi-coding-agent@npm:0.84.2/undici": "^8.12.2",
+    "@earendil-works/pi-coding-agent@npm:0.84.2/semver": "^7.8.6",
     "tar": "^8.1.8",
     "glob": "^14.0.9",
     "cross-spawn": "^7.1.2",
