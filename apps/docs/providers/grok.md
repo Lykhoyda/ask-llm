@@ -160,12 +160,16 @@ GROK_LIVE_TEST=1 XAI_API_KEY="$XAI_API_KEY" \
 The API command sends one small low-effort inference after model discovery. Grok CLI and Cursor Agent live runs are also off by default and require an exact model opt-in:
 
 ```bash
-GROK_CLI_LIVE_TEST=1 GROK_CLI_LIVE_MODEL="$(grok models | head -1 | awk '{print $1}')" \
+GROK_CLI_LIVE_MODEL="$(grok models | awk '/^Available models:/ { list = 1; next }
+  list && NF { if ($1 == "*" || $1 == "-") print $2; exit }')"
+GROK_CLI_LIVE_TEST=1 GROK_CLI_LIVE_MODEL="${GROK_CLI_LIVE_MODEL:?no ID under Available models:}" \
   yarn test --project @ask-llm/grok-mcp
 
 CURSOR_LIVE_TEST=1 CURSOR_LIVE_MODEL=grok-4.7-high \
   yarn test --project @ask-llm/mcp
 ```
+
+`grok models` prints a sign-in line and `Default model: <id>` before the catalog, so the Grok CLI command reads the ID from the first `*` or `-` bullet under `Available models:` and stops before running the tests when no bullet follows that heading. To test another listed model, set `GROK_CLI_LIVE_MODEL` to its exact ID instead of the first assignment.
 
 All three may consume metered or plan usage. Their mandatory unit/contract suites mock the HTTP or command boundary. Do not enable it in shared CI unless the owner explicitly accepts the cost.
 
