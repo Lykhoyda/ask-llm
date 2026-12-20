@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +25,12 @@ import {
 const directCodex = SCENARIOS.find(({ id }) => id === "codex-cli:/brainstorm-route");
 const cursorBrainstorm = SCENARIOS.find(({ id }) => id === "cursor-agent:/brainstorm-route");
 const soloBrainstorm = SCENARIOS.find(({ soloBrainstorm }) => soloBrainstorm);
+const grokRoute = SCENARIOS.find(({ id }) => id === "grok-cli:/brainstorm-route");
+// Shared with the upstream poll and grok-mcp tests: one recording of `grok models` from Grok Build 1.0.116.
+const recordedGrokModels = readFileSync(
+  new URL("fixtures/upstream-poll/grok-1.0.116-models.txt", import.meta.url),
+  "utf8",
+);
 
 function invariant(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -72,10 +79,59 @@ describe("authoritative local catalog discovery", () => {
     expect(
       parseCatalog("pi", "provider model context\nopenai-codex gpt-6.2-sol 272K\nanthropic claude-opus-5-5 200K\n"),
     ).toEqual(["openai-codex/gpt-6.2-sol", "anthropic/claude-opus-5-5"]);
-    expect(parseCatalog("grok", "Available models\ngrok-4.7 default\n")).toEqual(["grok-4.7"]);
+    expect(parseCatalog("grok", recordedGrokModels)).toEqual(["grok-4.6", "grok-4.5"]);
     expect(
       parseCatalog("codex", JSON.stringify({ models: [{ slug: "gpt-6.2-sol" }, { id: "gpt-5.6-terra" }] })),
     ).toEqual(["gpt-6.2-sol", "gpt-5.6-terra"]);
+  });
+
+  it("reads Grok IDs only from the bullets under Available models:", () => {
+    expect(parseCatalog("grok", "You are not authenticated.\n\nDefault model: grok-4.6\n")).toEqual([]);
+    expect(parseCatalog("grok", "  * grok-4.6 (default)\n  - grok-4.5\n")).toEqual([]);
+    expect(
+      parseCatalog("grok", "\u001b[1mAvailable models:\u001b[0m\n  * \u001b[32mgrok-4.6\u001b[0m (default)\n"),
+    ).toEqual(["grok-4.6"]);
+  });
+
+  it.each([
+    ["grok-4.5", { status: RESULTS.PASS }],
+    [
+      "grok-4.7",
+      { status: RESULTS.FAIL, reason: "exact host model grok-4.7 is absent from the authoritative grok catalog" },
+    ],
+  ])("checks live Grok pin %s against the recorded grok models catalog", async (model, expected) => {
+    invariant(grokRoute, "direct Grok route scenario missing");
+    const route = grokRoute;
+    const bin = await mkdtemp(join(tmpdir(), "ask-llm-harness-grok-catalog-"));
+    const argv: string[][] = [];
+    try {
+      await writeFile(join(bin, "grok"), "#!/bin/sh\nexit 97\n", { mode: 0o755 });
+      const report = await runIsolatedSuite({
+        mode: "live",
+        env: {
+          HOME: bin,
+          PATH: bin,
+          ASK_LLM_HARNESS_SMOKE_AUTHORIZED: route.id,
+          ASK_LLM_HARNESS_SMOKE_GROK_MODEL: model,
+        },
+        scenarios: [route],
+        commandRunner: async (tool, args) => {
+          argv.push([tool, ...args]);
+          const stdout =
+            args[0] === "--version"
+              ? "grok 1.0.116"
+              : args[0] === "models"
+                ? recordedGrokModels
+                : `${smokeMarker(route, model)}\n{"model":"${model}"}`;
+          return { exitCode: 0, stdout, stderr: "", timedOut: false };
+        },
+      });
+      expect(report.results).toEqual([expect.objectContaining({ id: route.id, ...expected })]);
+      expect(argv).toContainEqual(["grok", "models"]);
+      expect(argv.some((call) => call.includes("-p"))).toBe(expected.status === RESULTS.PASS);
+    } finally {
+      await rm(bin, { recursive: true, force: true });
+    }
   });
 
   it("fails closed when a successful catalog command parses no exact IDs", async () => {
