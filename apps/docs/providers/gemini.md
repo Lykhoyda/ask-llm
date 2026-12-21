@@ -15,7 +15,7 @@ Until then, calls that name `gemini` keep working and each answer starts with a 
 Use the unified `ask-llm` tool with `provider: "gemini"` to consult Gemini CLI with an existing, eligible Gemini Code Assist Standard or Enterprise seat.
 
 ::: warning Individual access ended June 18, 2026
-Google ended Gemini CLI access for individuals, including free, Google AI Pro, and Ultra accounts, on June 18, 2026. If you choose to use Google's successor CLI through Ask LLM, see [Antigravity setup, prerequisites, and Google's consumer-plan terms](/providers/antigravity). [Google's transition announcement](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
+Google ended Gemini CLI access for individuals, including free, Google AI Pro, and Ultra accounts, on June 18, 2026. If you choose to use Google's successor CLI through Ask LLM, see [Antigravity setup, prerequisites, and Google's terms](/providers/antigravity). [Google's transition announcement](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
 
 Google ended new purchases of Gemini Code Assist Standard and Enterprise subscriptions on October 9, 2026. Existing subscriptions auto-renew through the rest of 2026. Automatic renewal ends in 2027. [Gemini Code Assist release notes](https://docs.cloud.google.com/gemini/docs/codeassist/release-notes#October_09_2026)
 :::

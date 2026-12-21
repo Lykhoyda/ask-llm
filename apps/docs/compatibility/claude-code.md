@@ -98,7 +98,7 @@ Sends code changes to OpenAI Codex (GPT-6.2 Sol) for review. Automatic fallback 
 
 #### `antigravity-reviewer`
 
-Sends code changes to Google's Antigravity CLI (`agy`) for review (isolated automatically on Linux and macOS, or with explicit opt-in where the OS sandbox cannot start). See the [Ask LLM route, Google's consumer-plan terms, and account checks](/providers/antigravity).
+Sends code changes to Google's Antigravity CLI (`agy`) for review (isolated automatically on Linux and macOS, or with explicit opt-in where the OS sandbox cannot start). See the [Ask LLM route, Google's Antigravity terms, and account checks](/providers/antigravity).
 
 #### `grok-reviewer`
 

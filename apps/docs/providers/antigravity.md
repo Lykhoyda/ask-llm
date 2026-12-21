@@ -1,5 +1,5 @@
 ---
-description: Consult Google's Antigravity CLI (agy) through the unified Ask LLM tool (isolated automatically with bubblewrap on Linux or sandbox-exec on macOS). Google does not support consumer-plan use through third-party agents.
+description: Consult Google's Antigravity CLI (agy) through the unified Ask LLM tool (isolated automatically with bubblewrap on Linux or sandbox-exec on macOS). Google permits calling the unmodified CLI as a tool and prohibits raw model proxying and credential reuse.
 ---
 
 # Antigravity
@@ -8,7 +8,15 @@ description: Consult Google's Antigravity CLI (agy) through the unified Ask LLM 
 
 If you have a personal Google AI subscription and choose to consult Antigravity through Ask LLM, use the unified `ask-llm` tool with `provider: "antigravity"`. It sends your request through Google's Antigravity CLI (`agy`), Google's successor to Gemini CLI.
 
-Google says consumer plans do not support wrapping headless Antigravity CLI in third-party agents or apps. Google also describes third-party access as a terms violation that can result in account suspension or termination. Review Google's position before deciding whether to use this route. The choice and its account consequences are yours. [Google's Antigravity FAQ](https://antigravity.google/docs/faq#can-i-use-antigravity-cli-headless-mode-in-third-party-coding-agents-or-automate-account-switching)
+Google permits running the unmodified Antigravity CLI in headless mode (`agy -p`), including calling it as a tool or subagent from another harness. Ask LLM starts the `agy` you installed and leaves sign-in to it.
+
+Google prohibits:
+
+- Using Antigravity credentials or entitlements, such as OAuth tokens, directly in software outside the official Antigravity runtime.
+- Modifying or bypassing that runtime, or repurposing it as a raw model proxy for an external agent loop or inference backend.
+- Sharing, pooling, or reselling individual entitlements across multiple users.
+
+Google says violations may result in suspension of your Antigravity access. Its general permission is not a review or approval of Ask LLM, so check that your own use stays within these limits. [Google's Antigravity FAQ](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts) · [Google's Antigravity terms](https://antigravity.google/terms)
 
 ::: warning Experimental
 On Linux hosts with `bubblewrap` (`bwrap`), `xdg-dbus-proxy`, unprivileged user namespaces, and a user session D-Bus, and on macOS with the built-in `sandbox-exec`, Antigravity runs inside an OS sandbox automatically without `ASK_ANTIGRAVITY_ALLOW_UNISOLATED`. Where the OS sandbox cannot start, Ask LLM refuses execution naming the missing piece unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opted-in runs have no read-only guarantee). Review the [prerequisites](#prerequisites) before using the tool.
