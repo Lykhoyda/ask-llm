@@ -390,7 +390,7 @@ Sends code changes to OpenAI Codex (GPT-6.2 Sol) for review. Automatic fallback 
 
 #### `antigravity-reviewer`
 
-Sends code changes to Google's Antigravity CLI (`agy`) for review (isolated automatically on Linux and macOS, or with explicit opt-in where the OS sandbox cannot start). See the [Ask LLM route, Google's consumer-plan terms, and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity).
+Sends code changes to Google's Antigravity CLI (`agy`) for review (isolated automatically on Linux and macOS, or with explicit opt-in where the OS sandbox cannot start). See the [Ask LLM route, Google's Antigravity terms, and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity).
 
 #### `grok-reviewer`
 
@@ -675,7 +675,7 @@ The report distinguishes these states:
 
 Ordinary diagnostics do not make paid inference calls. The host report includes restart instructions, manual guidance and the host's [compatibility matrix](https://lykhoyda.github.io/ask-llm/compatibility/hosts) rows. A leftover config directory is a clue, not proof that a host is installed.
 
-Google route checks run only for an installed Gemini or Antigravity CLI and use environment variable names only. Doctor warns about possible alternate billing when Gemini sees `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI` or `GOOGLE_APPLICATION_CREDENTIALS`, or when Antigravity sees `AGY_ADC_AUTH` or `GEMINI_API_KEY`. With only `GOOGLE_CLOUD_PROJECT` or `GOOGLE_CLOUD_PROJECT_ID`, or with no signals, the route check is skipped and the seat and funding remain unverified. Cached Cloud credentials and pay-as-you-go settings may still affect billing. Doctor leaves Gemini CLI registration unchecked because its settings file also holds authentication preferences. See [Google authentication](https://lykhoyda.github.io/ask-llm/operation/authentication) for the consumer-plan terms boundary.
+Google route checks run only for an installed Gemini or Antigravity CLI and use environment variable names only. Doctor warns about possible alternate billing when Gemini sees `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI` or `GOOGLE_APPLICATION_CREDENTIALS`, or when Antigravity sees `AGY_ADC_AUTH` or `GEMINI_API_KEY`. With only `GOOGLE_CLOUD_PROJECT` or `GOOGLE_CLOUD_PROJECT_ID`, or with no signals, the route check is skipped and the seat and funding remain unverified. Cached Cloud credentials and pay-as-you-go settings may still affect billing. Doctor leaves Gemini CLI registration unchecked because its settings file also holds authentication preferences. See [Google authentication](https://lykhoyda.github.io/ask-llm/operation/authentication) for Google's Antigravity terms.
 
 ## Optional live check
 
@@ -714,7 +714,7 @@ For subscription-backed routes, no separate model API key is needed. Grok's `xai
 
 Provider credentials stay in the provider's login/configuration flow. The xAI API route reads the key from the process environment to authenticate requests; Ask LLM does not log or return it. Keep keys out of committed configuration.
 
-Run `ask-llm doctor` to see what is installed and which providers have local authentication evidence. Gemini and Antigravity report authentication as unknown. Doctor looks only for Google route signal names in its environment and leaves credentials and mixed Google settings unread. Signs of API keys, Vertex AI, ADC, cached Cloud credentials, or pay-as-you-go settings can indicate possible alternate billing. A project variable alone leaves the Gemini seat and account funding unproven. Confirm the intended account and seat or subscription in the provider's own settings. Google's consumer-plan support excludes third-party headless Antigravity wrappers. See the [Antigravity terms guidance](https://lykhoyda.github.io/ask-llm/providers/antigravity).
+Run `ask-llm doctor` to see what is installed and which providers have local authentication evidence. Gemini and Antigravity report authentication as unknown. Doctor looks only for Google route signal names in its environment and leaves credentials and mixed Google settings unread. Signs of API keys, Vertex AI, ADC, cached Cloud credentials, or pay-as-you-go settings can indicate possible alternate billing. A project variable alone leaves the Gemini seat and account funding unproven. Confirm the intended account and seat or subscription in the provider's own settings. Google permits running the unmodified Antigravity CLI headless, including as a tool or subagent from another harness. It prohibits raw model proxying, using Antigravity credentials outside the official runtime, and sharing entitlements across users. See the [Antigravity terms guidance](https://lykhoyda.github.io/ask-llm/providers/antigravity).
 
 Restart the host after adding a provider or changing its environment. See [diagnostics](https://lykhoyda.github.io/ask-llm/operation/diagnostics) for the optional quota-consuming live check.
 
@@ -797,7 +797,7 @@ Different providers excel at different things. Pick by what you're doing, not by
 | Claude second opinion while working in Codex | **Claude** | Opus 5.5 (`opus`) review through Claude Code CLI, with native session continuation and read-only file access |
 | Grok 4.7 independent critique | **Grok** | Exact model selection, configurable reasoning depth, structured JSON Schema output |
 | Private / air-gapped analysis | **Ollama** | Runs locally, nothing leaves your machine |
-| Antigravity second opinion | **Antigravity** | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically on Linux and macOS, or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start). See [Google's consumer-plan terms and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity). |
+| Antigravity second opinion | **Antigravity** | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically on Linux and macOS, or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start). See [Google's Antigravity terms and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity). |
 | Gemini CLI review | **Gemini** | An [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini). Access to the pinned models is unverified. |
 | "What do they all think?" comparison | **Multi-LLM** (`multi-llm` tool or `/ask-llm-compare` skill) | Parallel dispatch, see all responses side-by-side |
 | Code review with verified findings | **`/ask-llm-multi-review` skill** | Antigravity + Codex in parallel, then verifies each finding against source |
@@ -1516,7 +1516,7 @@ Provider CLI isn't authenticated
 
 Each provider has its own auth flow:
 
-- **Gemini:** Sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini). Individual access ended June 18, 2026. If you choose Antigravity through Ask LLM, check [Google's consumer-plan terms and the local prerequisites](https://lykhoyda.github.io/ask-llm/providers/antigravity).
+- **Gemini:** Sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini). Individual access ended June 18, 2026. If you choose Antigravity through Ask LLM, check [Google's Antigravity terms and the local prerequisites](https://lykhoyda.github.io/ask-llm/providers/antigravity).
 - **Codex**: follow `codex` CLI's auth instructions (varies by version)
 - **Ollama**: no auth needed; Ollama just needs to be running locally
 

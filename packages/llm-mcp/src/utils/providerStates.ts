@@ -92,7 +92,7 @@ export function googleRouteCheck(key: string, providerName: string, env = proces
         : `${projectVariables.length > 0 ? `Project variables only (${projectVariables.join(", ")}). ` : "No route signals in the environment. "}${funding}`,
     fix:
       key === "antigravity"
-        ? `${cachedRoutes} Google excludes third-party headless agy wrappers from consumer-plan support.`
+        ? `${cachedRoutes} Google permits calling unmodified agy as a tool, but not raw model proxying, credential reuse outside agy, or shared entitlements.`
         : cachedRoutes,
   };
 }

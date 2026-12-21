@@ -180,12 +180,13 @@ describe("Google route checks", () => {
     expect(check?.fix).toContain("Cached Cloud or pay-as-you-go");
   });
 
-  it("treats AGY_ADC_AUTH as an Antigravity-only signal and shows the consumer-plan boundary", () => {
+  it("treats AGY_ADC_AUTH as an Antigravity-only signal and shows Google's limits on calling agy", () => {
     const env = { AGY_ADC_AUTH: "fake-value" };
     expect(googleRouteCheck("gemini", "Gemini", env)).toMatchObject({ status: "skip" });
     expect(googleRouteCheck("antigravity", "Antigravity", env)).toMatchObject({
       status: "warn",
-      fix: expect.stringContaining("consumer-plan support"),
+      // Google's Antigravity FAQ and terms: calling unmodified agy as a tool is allowed, these three uses are not.
+      fix: expect.stringMatching(/permits .*unmodified agy.* not .*prox.*credential.*shared/),
     });
   });
 });

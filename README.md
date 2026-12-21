@@ -77,7 +77,7 @@ See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts)
 | [Codex](https://lykhoyda.github.io/ask-llm/providers/codex) | Your authenticated Codex CLI/account |
 | [Claude](https://lykhoyda.github.io/ask-llm/providers/claude) | Your authenticated Claude Code account; consult it from a host other than Claude Code |
 | [Grok](https://lykhoyda.github.io/ask-llm/providers/grok) | Authenticated Grok Build, an exact Cursor model, or the explicit metered xAI API option |
-| [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically with `bubblewrap` + `xdg-dbus-proxy` on Linux or `sandbox-exec` on macOS, or refused where the OS sandbox cannot start unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`). Google does not support third-party headless use on consumer plans. |
+| [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically with `bubblewrap` + `xdg-dbus-proxy` on Linux or `sandbox-exec` on macOS, or refused where the OS sandbox cannot start unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`). Google permits calling the unmodified CLI as a tool; see the guide for its limits. |
 | [Ollama](https://lykhoyda.github.io/ask-llm/providers/ollama) | Local models on your machine |
 | [Gemini](https://lykhoyda.github.io/ask-llm/providers/gemini) | Deprecated and removed in the next major release; use Antigravity for Google models. Until then, an existing, eligible Gemini Code Assist Standard or Enterprise seat |
 

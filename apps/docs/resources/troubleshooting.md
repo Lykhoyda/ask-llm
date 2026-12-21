@@ -125,7 +125,7 @@ Earlier cache-based registrations can contain stale package metadata. Use [Migra
 
 Each provider has its own auth flow:
 
-- **Gemini:** Sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](/providers/gemini). Individual access ended June 18, 2026. If you choose Antigravity through Ask LLM, check [Google's consumer-plan terms and the local prerequisites](/providers/antigravity).
+- **Gemini:** Sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](/providers/gemini). Individual access ended June 18, 2026. If you choose Antigravity through Ask LLM, check [Google's Antigravity terms and the local prerequisites](/providers/antigravity).
 - **Codex**: follow `codex` CLI's auth instructions (varies by version)
 - **Ollama**: no auth needed; Ollama just needs to be running locally
 
