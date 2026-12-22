@@ -11,7 +11,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureExtension = join(root, "scripts", "fixtures", "pi-scripted-host.ts");
@@ -20,7 +20,21 @@ const project = join(work, "project");
 const bin = join(work, "bin");
 const invocationLog = join(work, "provider-invocations.jsonl");
 const imagePath = join(project, "smoke-image.png");
-const AT_PATH_CONTENT = "export const written = 1;\n";
+const WRITTEN_CONTENT = "export const written = 1;\n";
+// Paths as a model may give them, each with the project files a host version or a wrong reading could take it
+// for. Pi 1.11.0 keeps a leading @ and Unicode spaces; older hosts drop the @ and write plain spaces.
+const PATH_FORMS: Record<string, { given: string; candidates: string[] }> = {
+  AT: { given: "@types/paired-at.ts", candidates: ["@types/paired-at.ts", "types/paired-at.ts"] },
+  HOME: { given: "~/project/paired-home.ts", candidates: ["paired-home.ts", "~/project/paired-home.ts"] },
+  URL: {
+    given: pathToFileURL(join(project, "url dir", "paired-url.ts")).href,
+    candidates: ["url dir/paired-url.ts", "url%20dir/paired-url.ts"],
+  },
+  SPACE: {
+    given: "~/project/no\u00A0break/paired-space.ts",
+    candidates: ["no\u00A0break/paired-space.ts", "no break/paired-space.ts"],
+  },
+};
 const agentDir = process.env.PI_CODING_AGENT_DIR || join(work, "agent");
 // The package ships no skills: Pi reads them from a skills folder. CI points this at the
 // folder the pinned skills CLI filled; otherwise seed one from this checkout's corpus.
@@ -77,8 +91,9 @@ function scriptedTool(scenario: string) {
       arguments: { path: join(project, `paired${suffix}.ts`), content: "export const paired = 1;\n" },
     };
   }
-  if (scenario.includes("SMOKE_AT_PATH_WRITE")) {
-    return { name: "write", arguments: { path: "@types/paired-atpath.ts", content: AT_PATH_CONTENT } };
+  const pathForm = scenario.match(/SMOKE_PATH_FORM_(\w+)/);
+  if (pathForm) {
+    return { name: "write", arguments: { path: PATH_FORMS[pathForm[1]].given, content: WRITTEN_CONTENT } };
   }
   if (scenario.includes("SMOKE_FAILED_WRITE")) {
     return { name: "write", arguments: { path: "/dev/null/child", content: "must fail\n" } };
@@ -345,6 +360,7 @@ const hostEnv = {
   ASK_CODEX_TIMEOUT_MS: "20000",
   ASK_CLAUDE_TIMEOUT_MS: "20000",
   CLAUDECODE: "",
+  HOME: work,
   PI_CODING_AGENT_DIR: agentDir,
   PI_SKIP_VERSION_CHECK: "1",
   PI_TELEMETRY: "0",
@@ -503,6 +519,32 @@ async function pairWriteAcrossSelection(suffix: string, provider: string) {
   held.end("release");
   heldWrites.delete(path);
   await running;
+}
+
+// Every candidate exists beforehand, so the one this host overwrites is the only correct file to review.
+async function checkPathForm(form: string, given: string, candidates: string[]) {
+  const paths = candidates.map((candidate) => join(canonicalProject, candidate));
+  for (const path of paths) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, "export const untouched = 1;\n");
+  }
+  const { toolEnd } = await runPrompt(`SMOKE_PATH_FORM_${form}`, "write");
+  invariant(!toolEnd.isError, `built-in write to ${given} failed`);
+  const written: string[] = [];
+  for (const path of paths) if ((await readFile(path, "utf8")) === WRITTEN_CONTENT) written.push(path);
+  let reviewed: string[] = [];
+  for (let attempt = 0; attempt < 80 && reviewed.length === 0; attempt++) {
+    await sleep(50);
+    reviewed = (await readFile(join(project, ".codex-pair", "log.jsonl"), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line).file)
+      .filter((file) => file?.endsWith(`paired-${form.toLowerCase()}.ts`));
+  }
+  invariant(
+    written.length === 1 && reviewed.length === 1 && reviewed[0] === written[0],
+    `write to ${given}: Pi wrote ${JSON.stringify(written)}, pairing reviewed ${JSON.stringify(reviewed)}`,
+  );
 }
 
 async function checkQuiescent(suffix: string) {
@@ -686,33 +728,7 @@ try {
   await writeMarker();
   await selectWriter("xai");
 
-  // Pi 1.11.0 keeps a leading @ in tool paths and older hosts drop it. Both spellings exist
-  // beforehand, so the one this host overwrites is the only correct file to review.
-  const atPathSpellings = ["@types", "types"].map((dir) => join(canonicalProject, dir, "paired-atpath.ts"));
-  for (const path of atPathSpellings) {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, "export const untouched = 1;\n");
-  }
-  result = await runPrompt("SMOKE_AT_PATH_WRITE", "write");
-  invariant(!result.toolEnd.isError, "built-in write to a leading-@ path failed");
-  const writtenPaths: string[] = [];
-  for (const path of atPathSpellings) {
-    if ((await readFile(path, "utf8")) === AT_PATH_CONTENT) writtenPaths.push(path);
-  }
-  await waitForRecord((entry) => entry.pair === "paired-atpath.ts");
-  let atPathReviews: string[] = [];
-  for (let attempt = 0; attempt < 80 && atPathReviews.length === 0; attempt++) {
-    await sleep(50);
-    atPathReviews = (await readFile(join(project, ".codex-pair", "log.jsonl"), "utf8"))
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line).file)
-      .filter((file) => file?.endsWith("paired-atpath.ts"));
-  }
-  invariant(
-    writtenPaths.length === 1 && atPathReviews.length === 1 && atPathReviews[0] === writtenPaths[0],
-    `leading-@ write reviewed the wrong file: Pi wrote ${writtenPaths}, pairing reviewed ${atPathReviews}`,
-  );
+  for (const [form, { given, candidates }] of Object.entries(PATH_FORMS)) await checkPathForm(form, given, candidates);
 
   await pairWrite("switch");
   const switching = await waitForRecord((entry) => entry.pair === "paired-switch.ts");
@@ -864,11 +880,13 @@ try {
   );
 
   const invocations = await records();
-  invariant(invocations.filter((entry) => entry.pair).length === 12, "unexpected retry or reviewer invocation");
+  const pairCount = (provider: string) =>
+    invocations.filter((entry) => entry.pair && entry.provider === provider).length;
+  invariant(pairCount("codex") === 12 && pairCount("claude") === 3, "unexpected retry or reviewer invocation");
   const cache = await readdir(join(project, ".codex-pair", "cache"), { recursive: true });
-  invariant(cache.filter((file) => file.endsWith(".json")).length === 4, "cancelled review polluted the cache");
+  invariant(cache.filter((file) => file.endsWith(".json")).length === 7, "cancelled review polluted the cache");
   console.log(
-    "Pi pairing: Codex 8 calls, Claude 3 calls. Passed family and grant refusals, advisory delivery, timeouts, model switch, new session, resume, fork, reload, quit, and descendant exit.",
+    "Pi pairing: Codex 12 calls, Claude 3 calls. Passed path forms, family and grant refusals, advisory delivery, timeouts, model switch, new session, resume, fork, reload, quit, and descendant exit.",
   );
   for (const provider of ["codex", "claude", "gemini", "ollama", "antigravity"]) {
     invariant(

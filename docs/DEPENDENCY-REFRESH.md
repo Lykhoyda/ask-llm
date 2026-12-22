@@ -17,7 +17,7 @@ All workspace manifests were audited and the lockfile was re-resolved recursivel
 | MCP TypeScript SDK | `@modelcontextprotocol/server` and `@modelcontextprotocol/client` 2.5.0 (`@modelcontextprotocol/sdk-v1` alias 1.32.2) |
 | TOON encoder/decoder | `@toon-format/toon` 4.4.0 (within `^4.1.1`) |
 | Zod / AJV | 4.6.7 / 8.20.0 |
-| Pi compile-time SDK / exact CI hosts | 0.84.2 / 0.83.0 and 0.84.2 |
+| Pi compile-time SDK / exact CI hosts | 0.84.2 / 0.83.0, 0.84.2 and 1.11.0 |
 | Mermaid / VitePress | 11.17.2 / 1.6.4 |
 | MCP Registry publisher | 1.8.1, with the Linux amd64 archive SHA-256 pinned in `release.yml` |
 
@@ -35,7 +35,7 @@ Non-major release evidence was also reviewed before updating: [MCP SDK 1.30.0](h
 
 - **Every package requires Node `>=24.0.0`, the current LTS (ADR-171).** The packed-package matrix boots the provider and orchestrator CLIs on Node 24 and Node 26.
 - **`@types/node` tracks the Node 24 line (24.19.5), not 26.2.0.** Compiling against Node 26 declarations would permit accidental use of APIs absent from the supported Node 24 runtime. The additional 26.2.0 lock entry is demanded transitively by protobufjs's broad `>=13.7.0` development type range and cannot be deduplicated with the repository compiler type line.
-- **Pi 0.83.0 remains the published host floor while development uses Pi 0.84.2.** The `pi-package-smoke` matrix installs and asserts exact Pi 0.83.0 and 0.84.2 hosts in isolated per-cell HOME/config trees. The documented support floor must equal the oldest exact CI-exercised Pi pin; raising or removing that matrix leg requires an explicit support-range decision and matching documentation change.
+- **Pi 0.83.0 remains the published host floor while development uses Pi 0.84.2.** The `pi-package-smoke` matrix installs and asserts exact Pi 0.83.0, 0.84.2 and 1.11.0 hosts in isolated per-cell HOME/config trees; 1.11.0 is the first release that takes a leading `@` and Unicode spaces in tool paths as written, which pairing must follow. The documented support floor must equal the oldest exact CI-exercised Pi pin; raising or removing that matrix leg requires an explicit support-range decision and matching documentation change.
 - **The plugin compiles against TypeBox 1.3.7.** Pi 0.84.2 pins TypeBox 1.3.7 exactly in `pi-ai`, `pi-agent-core`, `pi-coding-agent`, and `pi-protocol`; matching the host-provided version prevents the plugin from compiling against APIs unavailable at runtime. TypeBox 1.3.18 was also inside Yarn 4's default 24-hour npm quarantine during this refresh. The host pin, not the quarantine alone, is the continuing blocker.
 - **Pi 0.84.2's exact `undici` 8.9.0 pin is overridden to `^8.12.2`.** The root `package.json` resolution is scoped to `@earendil-works/pi-coding-agent@npm:0.84.2` only, stays within undici's major, and matches the undici 8.12.x line later Pi releases ship. Drop it when the Pi development dependency moves past 0.84.2.
 - **Pi 0.84.2's exact `semver` 7.8.0 pin is overridden to `^7.8.6`** by a second scoped resolution, clearing the `semver` ReDoS advisory (7.8.6 is the first patched release). `yarn up -R semver vite` moves the remaining `semver` entry (`@changesets/*`, `node-gyp`) and Vitest's dev-server Vite (8.3.6 -> 8.4.4, past the 8.3.7 fix) to current in-range releases. Drop the `semver` resolution with the `undici` one.
