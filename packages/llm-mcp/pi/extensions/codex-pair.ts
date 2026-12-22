@@ -322,8 +322,8 @@ function readConfig(markerDir: string, writer: Writer): ReviewContext {
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 
 // Until 1.11.0, Pi's file tools turned Unicode spaces in a path into plain ones and dropped a leading "@"; later
-// versions take both as written. Tool results echo the path as given on every version, so only the host version
-// tells which file was written.
+// versions take both as written. No tool result says which rule applied, so only the host version tells which file
+// was written.
 function hostRewritesPaths(): boolean {
   const [major, minor] = PI_VERSION.split(".").map(Number);
   return major < 1 || (major === 1 && minor < 11);
@@ -337,6 +337,16 @@ function normalizeToolPath(inputPath: unknown, cwd: string): string | undefined 
   if (path.startsWith("~/")) path = join(homedir(), path.slice(2));
   else if (path.startsWith("file://")) path = fileURLToPath(path);
   return resolve(cwd, path);
+}
+
+// Since 1.11.0, when nothing exists at the given path, Pi's edit tool tries other spellings of it, such as a curly
+// apostrophe. Only the result names the file it found, so read it there instead of repeating Pi's list of spellings.
+function changedPath(event: { input: unknown; details: unknown }, cwd: string): string | undefined {
+  const given = normalizeToolPath((event.input as { path?: unknown } | undefined)?.path, cwd);
+  if (!given || existsSync(given)) return given;
+  const patch = (event.details as { patch?: unknown } | undefined)?.patch;
+  const found = typeof patch === "string" ? /^--- (.+?)\n\+\+\+ \1\n@@ /s.exec(patch)?.[1] : undefined;
+  return normalizeToolPath(found, cwd);
 }
 
 function canonicalRegularFile(path: string): string | undefined {
@@ -1000,7 +1010,7 @@ export function registerCodexPair(pi: ExtensionAPI): void {
     toolWriters.delete(event.toolCallId);
     if (closed || ctx.mode === "print" || event.isError || (event.toolName !== "edit" && event.toolName !== "write"))
       return;
-    const target = normalizeToolPath((event.input as { path?: unknown })?.path, ctx.cwd);
+    const target = changedPath(event, ctx.cwd);
     if (!target || shouldSkip(target)) return;
     const file = canonicalRegularFile(target);
     if (!file) return;

@@ -1084,6 +1084,27 @@ describe("Pi codex-pair lifecycle", () => {
     expect(prompt).not.toContain("OTHER_FILE");
   });
 
+  // Bug: when Pi 1.11.0's edit found the file under another spelling, pairing found nothing at the given path and
+  // skipped the review. Each patch is the one Pi 1.11.0's own edit tool returned for the given path.
+  it.each([
+    ["src/it's.ts", "src/it\u2019s.ts"],
+    ["file://<repo>/src/it's.ts", "file://<repo>/src/it%E2%80%99s.ts"],
+  ])("reviews the file an edit of %j changed under the spelling %j", async (given, found) => {
+    const { repo } = await project(0);
+    await writeFile(join(repo, "src", "it\u2019s.ts"), "export const value = -2;\n");
+    piHost.version = "1.11.0";
+    const instance = harness();
+    const ctx = context(repo);
+    const result = await startEdit(instance, given.replace("<repo>", repo), ctx, "edit");
+    const name = found.replace("<repo>", repo);
+    const patch = `--- ${name}\n+++ ${name}\n@@ -1,1 +1,1 @@\n-export const value = -1;\n+export const value = -2;\n`;
+    await instance.emit("tool_result", { ...result, details: { patch } }, ctx);
+    await eventually(() => expect(executeCodexCLI).toHaveBeenCalledTimes(1));
+    const { prompt } = executeCodexCLI.mock.calls[0][0];
+    expect(prompt).toContain("src/it\u2019s.ts");
+    expect(prompt).toContain("export const value = -2;");
+  });
+
   it("normalizes leading-at and relative Pi tool paths", () => {
     const repo = join(root, "repo");
     expect(__testing.normalizeToolPath("@src/a.ts", repo)).toBe(join(repo, "src", "a.ts"));
