@@ -6,6 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const executeCodexCLI = vi.hoisted(() => vi.fn());
 const executeClaudeCLI = vi.hoisted(() => vi.fn());
+const piHost = vi.hoisted(() => ({ version: "1.10.0" }));
+vi.mock("@earendil-works/pi-coding-agent", () => ({
+  get VERSION() {
+    return piHost.version;
+  },
+}));
 vi.mock("@ask-llm/mcp/providers/codex/executor", async (original) => ({
   ...(await original<typeof import("@ask-llm/mcp/providers/codex/executor")>()),
   executeCodexCLI,
@@ -113,6 +119,7 @@ afterEach(async () => {
   if (priorConfigDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
   else process.env.PI_CODING_AGENT_DIR = priorConfigDir;
   vi.unstubAllEnvs();
+  piHost.version = "1.10.0";
   instances = [];
   await rm(root, { recursive: true, force: true });
 });
@@ -1027,6 +1034,28 @@ describe("Pi codex-pair lifecycle", () => {
     expect(executeCodexCLI).not.toHaveBeenCalled();
     expect(executeClaudeCLI).not.toHaveBeenCalled();
     expect(instance.messages).toHaveLength(0);
+  });
+
+  // Bug: Pi 1.11.0 stopped dropping a leading "@" from tool paths, so pairing reviewed another file or none.
+  it.each([
+    ["0.83.0", "types"],
+    ["1.10.0", "types"],
+    ["1.11.0", "@types"],
+    ["2.0.0", "@types"],
+  ])("on Pi %s reviews the file a write to @types/global.d.ts lands in: %s/", async (version, writtenDir) => {
+    const { repo } = await project(0);
+    for (const dir of ["types", "@types"]) {
+      await mkdir(join(repo, dir));
+      const content = dir === writtenDir ? "WRITTEN_BY_PI" : "OTHER_FILE";
+      await writeFile(join(repo, dir, "global.d.ts"), `declare const ${content}: string;\n`);
+    }
+    piHost.version = version;
+    const instance = harness();
+    await emitEdit(instance, "@types/global.d.ts", context(repo));
+    await eventually(() => expect(executeCodexCLI).toHaveBeenCalledTimes(1));
+    const { prompt } = executeCodexCLI.mock.calls[0][0];
+    expect(prompt).toContain("WRITTEN_BY_PI");
+    expect(prompt).not.toContain("OTHER_FILE");
   });
 
   it("normalizes leading-at and relative Pi tool paths", () => {

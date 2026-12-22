@@ -20,6 +20,7 @@ const project = join(work, "project");
 const bin = join(work, "bin");
 const invocationLog = join(work, "provider-invocations.jsonl");
 const imagePath = join(project, "smoke-image.png");
+const AT_PATH_CONTENT = "export const written = 1;\n";
 const agentDir = process.env.PI_CODING_AGENT_DIR || join(work, "agent");
 // The package ships no skills: Pi reads them from a skills folder. CI points this at the
 // folder the pinned skills CLI filled; otherwise seed one from this checkout's corpus.
@@ -75,6 +76,9 @@ function scriptedTool(scenario: string) {
       name: "write",
       arguments: { path: join(project, `paired${suffix}.ts`), content: "export const paired = 1;\n" },
     };
+  }
+  if (scenario.includes("SMOKE_AT_PATH_WRITE")) {
+    return { name: "write", arguments: { path: "@types/paired-atpath.ts", content: AT_PATH_CONTENT } };
   }
   if (scenario.includes("SMOKE_FAILED_WRITE")) {
     return { name: "write", arguments: { path: "/dev/null/child", content: "must fail\n" } };
@@ -681,6 +685,35 @@ try {
 
   await writeMarker();
   await selectWriter("xai");
+
+  // Pi 1.11.0 keeps a leading @ in tool paths and older hosts drop it. Both spellings exist
+  // beforehand, so the one this host overwrites is the only correct file to review.
+  const atPathSpellings = ["@types", "types"].map((dir) => join(canonicalProject, dir, "paired-atpath.ts"));
+  for (const path of atPathSpellings) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, "export const untouched = 1;\n");
+  }
+  result = await runPrompt("SMOKE_AT_PATH_WRITE", "write");
+  invariant(!result.toolEnd.isError, "built-in write to a leading-@ path failed");
+  const writtenPaths: string[] = [];
+  for (const path of atPathSpellings) {
+    if ((await readFile(path, "utf8")) === AT_PATH_CONTENT) writtenPaths.push(path);
+  }
+  await waitForRecord((entry) => entry.pair === "paired-atpath.ts");
+  let atPathReviews: string[] = [];
+  for (let attempt = 0; attempt < 80 && atPathReviews.length === 0; attempt++) {
+    await sleep(50);
+    atPathReviews = (await readFile(join(project, ".codex-pair", "log.jsonl"), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line).file)
+      .filter((file) => file?.endsWith("paired-atpath.ts"));
+  }
+  invariant(
+    writtenPaths.length === 1 && atPathReviews.length === 1 && atPathReviews[0] === writtenPaths[0],
+    `leading-@ write reviewed the wrong file: Pi wrote ${writtenPaths}, pairing reviewed ${atPathReviews}`,
+  );
+
   await pairWrite("switch");
   const switching = await waitForRecord((entry) => entry.pair === "paired-switch.ts");
   await selectWriter("openai-codex");
@@ -831,9 +864,9 @@ try {
   );
 
   const invocations = await records();
-  invariant(invocations.filter((entry) => entry.pair).length === 11, "unexpected retry or reviewer invocation");
+  invariant(invocations.filter((entry) => entry.pair).length === 12, "unexpected retry or reviewer invocation");
   const cache = await readdir(join(project, ".codex-pair", "cache"), { recursive: true });
-  invariant(cache.filter((file) => file.endsWith(".json")).length === 3, "cancelled review polluted the cache");
+  invariant(cache.filter((file) => file.endsWith(".json")).length === 4, "cancelled review polluted the cache");
   console.log(
     "Pi pairing: Codex 8 calls, Claude 3 calls. Passed family and grant refusals, advisory delivery, timeouts, model switch, new session, resume, fork, reload, quit, and descendant exit.",
   );
