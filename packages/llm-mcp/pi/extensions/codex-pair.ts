@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, stat, unlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { executeClaudeCLI, isNestedSessionBlocked } from "@ask-llm/mcp/providers/claude/executor";
@@ -317,16 +319,23 @@ function readConfig(markerDir: string, writer: Writer): ReviewContext {
   };
 }
 
-// Pi's file tools dropped a leading "@" from paths until 1.11.0, which keeps it. Tool results echo the
-// path as given on every version, so only the host version tells which file was written.
-function hostStripsLeadingAt(): boolean {
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+// Until 1.11.0, Pi's file tools turned Unicode spaces in a path into plain ones and dropped a leading "@"; later
+// versions take both as written. Tool results echo the path as given on every version, so only the host version
+// tells which file was written.
+function hostRewritesPaths(): boolean {
   const [major, minor] = PI_VERSION.split(".").map(Number);
   return major < 1 || (major === 1 && minor < 11);
 }
 
+// Repeats the path rules of Pi's file tools, in Pi's order, because Pi does not export them.
 function normalizeToolPath(inputPath: unknown, cwd: string): string | undefined {
   if (typeof inputPath !== "string" || inputPath.trim().length === 0) return undefined;
-  const path = inputPath.startsWith("@") && hostStripsLeadingAt() ? inputPath.slice(1) : inputPath;
+  let path = inputPath;
+  if (hostRewritesPaths()) path = path.replace(UNICODE_SPACES, " ").replace(/^@/, "");
+  if (path.startsWith("~/")) path = join(homedir(), path.slice(2));
+  else if (path.startsWith("file://")) path = fileURLToPath(path);
   return resolve(cwd, path);
 }
 

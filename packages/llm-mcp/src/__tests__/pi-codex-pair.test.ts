@@ -1058,6 +1058,32 @@ describe("Pi codex-pair lifecycle", () => {
     expect(prompt).not.toContain("OTHER_FILE");
   });
 
+  // Bug: pairing resolved "~/", "file://" and Unicode spaces unlike Pi, so it reviewed another file or none.
+  it.each([
+    ["0.83.0", "~/repo/src/a b.ts", "src/a b.ts"],
+    ["1.11.0", "~/repo/src/a b.ts", "src/a b.ts"],
+    ["0.83.0", "file://<home>/repo/src/a%20b.ts", "src/a b.ts"],
+    ["1.11.0", "file://<home>/repo/src/a%20b.ts", "src/a b.ts"],
+    ["1.10.0", "@~/repo/src/a\u00A0b.ts", "src/a b.ts"],
+    ["1.11.0", "~/repo/src/a\u00A0b.ts", "src/a\u00A0b.ts"],
+  ])("on Pi %s reviews the file a write to %j lands in: %j", async (version, given, written) => {
+    const { repo } = await project(0);
+    const home = join(repo, "..");
+    vi.stubEnv("HOME", home);
+    for (const file of ["src/a b.ts", "src/a\u00A0b.ts", "~/repo/src/a b.ts", "~/repo/src/a\u00A0b.ts"]) {
+      await mkdir(join(repo, file, ".."), { recursive: true });
+      const content = file === written ? "WRITTEN_BY_PI" : "OTHER_FILE";
+      await writeFile(join(repo, file), `export const content = "${content}";\n`);
+    }
+    piHost.version = version;
+    const instance = harness();
+    await emitEdit(instance, given.replace("<home>", home), context(repo));
+    await eventually(() => expect(executeCodexCLI).toHaveBeenCalledTimes(1));
+    const { prompt } = executeCodexCLI.mock.calls[0][0];
+    expect(prompt).toContain("WRITTEN_BY_PI");
+    expect(prompt).not.toContain("OTHER_FILE");
+  });
+
   it("normalizes leading-at and relative Pi tool paths", () => {
     const repo = join(root, "repo");
     expect(__testing.normalizeToolPath("@src/a.ts", repo)).toBe(join(repo, "src", "a.ts"));

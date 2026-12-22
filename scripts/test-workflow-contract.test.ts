@@ -38,10 +38,10 @@ describe("Pi host support workflow contract", () => {
   );
   const installStep = piJob.steps?.find((step) => step.name === "Install the pinned Pi host");
 
-  it("keeps the published floor and current compile SDK as exact non-fail-fast smoke cells", () => {
+  it("keeps the published floor, compile SDK and Pi 1.11.0 path rules as exact non-fail-fast smoke cells", () => {
     expect(piJob.strategy).toEqual({
       "fail-fast": false,
-      matrix: { "pi-version": ["0.83.0", "0.84.2"] },
+      matrix: { "pi-version": ["0.83.0", "0.84.2", "1.11.0"] },
     });
     expect(pluginManifest.devDependencies["@earendil-works/pi-ai"]).toBe("^0.84.2");
     expect(pluginManifest.devDependencies["@earendil-works/pi-coding-agent"]).toBe("^0.84.2");
