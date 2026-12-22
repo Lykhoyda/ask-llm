@@ -37,7 +37,7 @@ Claude Code and Grok run their existing hooks. Pi shares the pairing policy and 
 
 | Claude Code behavior | Pi behavior |
 |---|---|
-| `PostToolUse` Edit/Write/MultiEdit | successful built-in `tool_result` for `edit` or `write`, using `event.input.path` |
+| `PostToolUse` Edit/Write/MultiEdit | successful built-in `tool_result` for `edit` or `write`, using `event.input.path`, or the name in the edit result's patch when Pi 1.11.0 or later found the file under another spelling |
 | detached debounce worker | in-process trailing debounce with max cap; no detached worker or daemon |
 | pending hook context | persisted at-least-once custom message delivered with `steer`, `triggerTurn: false`; stable `findingId` supports receiver deduplication across the bounded crash duplicate window |
 | SessionEnd cleanup | idempotent `session_shutdown`: close epoch, clear timers, abort provider work, await bounded settlement, release owned locks |

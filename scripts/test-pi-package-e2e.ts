@@ -20,10 +20,11 @@ const project = join(work, "project");
 const bin = join(work, "bin");
 const invocationLog = join(work, "provider-invocations.jsonl");
 const imagePath = join(project, "smoke-image.png");
+const UNTOUCHED_CONTENT = "export const untouched = 1;\n";
 const WRITTEN_CONTENT = "export const written = 1;\n";
 // Paths as a model may give them, each with the project files a host version or a wrong reading could take it
 // for. Pi 1.11.0 keeps a leading @ and Unicode spaces; older hosts drop the @ and write plain spaces.
-const PATH_FORMS: Record<string, { given: string; candidates: string[] }> = {
+const WRITE_FORMS: Record<string, { given: string; candidates: string[] }> = {
   AT: { given: "@types/paired-at.ts", candidates: ["@types/paired-at.ts", "types/paired-at.ts"] },
   HOME: { given: "~/project/paired-home.ts", candidates: ["paired-home.ts", "~/project/paired-home.ts"] },
   URL: {
@@ -33,6 +34,18 @@ const PATH_FORMS: Record<string, { given: string; candidates: string[] }> = {
   SPACE: {
     given: "~/project/no\u00A0break/paired-space.ts",
     candidates: ["no\u00A0break/paired-space.ts", "no break/paired-space.ts"],
+  },
+};
+// Paths whose file has another spelling on disk. Pi's edit tool finds each of them since 1.11.0; older hosts refuse
+// most of them.
+const EDIT_FORMS: Record<string, { given: string; onDisk: string }> = {
+  APOSTROPHE: { given: "it's/paired-apostrophe.ts", onDisk: "it\u2019s/paired-apostrophe.ts" },
+  MERIDIEM: { given: "at 9 AM.d/paired-meridiem.ts", onDisk: "at 9\u202FAM.d/paired-meridiem.ts" },
+  ACCENT: { given: "caf\u00E9/paired-accent.ts", onDisk: "cafe\u0301/paired-accent.ts" },
+  PLAINSPACE: { given: "~/project/plain\u00A0space/paired-plainspace.ts", onDisk: "plain space/paired-plainspace.ts" },
+  EDITURL: {
+    given: pathToFileURL(join(project, "url's dir", "paired-editurl.ts")).href,
+    onDisk: "url\u2019s dir/paired-editurl.ts",
   },
 };
 const agentDir = process.env.PI_CODING_AGENT_DIR || join(work, "agent");
@@ -91,9 +104,14 @@ function scriptedTool(scenario: string) {
       arguments: { path: join(project, `paired${suffix}.ts`), content: "export const paired = 1;\n" },
     };
   }
-  const pathForm = scenario.match(/SMOKE_PATH_FORM_(\w+)/);
-  if (pathForm) {
-    return { name: "write", arguments: { path: PATH_FORMS[pathForm[1]].given, content: WRITTEN_CONTENT } };
+  const writeForm = scenario.match(/SMOKE_WRITE_FORM_(\w+)/);
+  if (writeForm) {
+    return { name: "write", arguments: { path: WRITE_FORMS[writeForm[1]].given, content: WRITTEN_CONTENT } };
+  }
+  const editForm = scenario.match(/SMOKE_EDIT_FORM_(\w+)/);
+  if (editForm) {
+    const edits = [{ oldText: UNTOUCHED_CONTENT, newText: WRITTEN_CONTENT }];
+    return { name: "edit", arguments: { path: EDIT_FORMS[editForm[1]].given, edits } };
   }
   if (scenario.includes("SMOKE_FAILED_WRITE")) {
     return { name: "write", arguments: { path: "/dev/null/child", content: "must fail\n" } };
@@ -366,6 +384,10 @@ const hostEnv = {
   PI_TELEMETRY: "0",
 };
 const piBin = process.env.PI_BIN || "pi";
+const piVersion = spawnSync(piBin, ["--version"], { encoding: "utf8", env: hostEnv }).stdout?.trim() ?? "";
+invariant(/^\d+\.\d+\.\d+/.test(piVersion), `could not read the Pi host version from ${piBin}`);
+const [piMajor, piMinor] = piVersion.split(".").map(Number);
+const editForms = piMajor > 1 || (piMajor === 1 && piMinor >= 11) ? Object.entries(EDIT_FORMS) : [];
 const child = spawn(piBin, childArgs, {
   cwd: project,
   env: hostEnv,
@@ -521,15 +543,15 @@ async function pairWriteAcrossSelection(suffix: string, provider: string) {
   await running;
 }
 
-// Every candidate exists beforehand, so the one this host overwrites is the only correct file to review.
-async function checkPathForm(form: string, given: string, candidates: string[]) {
+// Every candidate exists beforehand, so the one this host changes is the only correct file to review.
+async function checkPathForm(tool: "write" | "edit", form: string, given: string, candidates: string[]) {
   const paths = candidates.map((candidate) => join(canonicalProject, candidate));
   for (const path of paths) {
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, "export const untouched = 1;\n");
+    await writeFile(path, UNTOUCHED_CONTENT);
   }
-  const { toolEnd } = await runPrompt(`SMOKE_PATH_FORM_${form}`, "write");
-  invariant(!toolEnd.isError, `built-in write to ${given} failed`);
+  const { toolEnd } = await runPrompt(`SMOKE_${tool.toUpperCase()}_FORM_${form}`, tool);
+  invariant(!toolEnd.isError, `built-in ${tool} to ${given} failed: ${toolResultText(toolEnd)}`);
   const written: string[] = [];
   for (const path of paths) if ((await readFile(path, "utf8")) === WRITTEN_CONTENT) written.push(path);
   let reviewed: string[] = [];
@@ -541,9 +563,11 @@ async function checkPathForm(form: string, given: string, candidates: string[]) 
       .map((line) => JSON.parse(line).file)
       .filter((file) => file?.endsWith(`paired-${form.toLowerCase()}.ts`));
   }
+  // macOS opens a file under either form of an accent, so compare the names on disk.
+  reviewed = await Promise.all(reviewed.map((file) => realpath(file)));
   invariant(
     written.length === 1 && reviewed.length === 1 && reviewed[0] === written[0],
-    `write to ${given}: Pi wrote ${JSON.stringify(written)}, pairing reviewed ${JSON.stringify(reviewed)}`,
+    `${tool} to ${given}: Pi wrote ${JSON.stringify(written)}, pairing reviewed ${JSON.stringify(reviewed)}`,
   );
 }
 
@@ -728,7 +752,10 @@ try {
   await writeMarker();
   await selectWriter("xai");
 
-  for (const [form, { given, candidates }] of Object.entries(PATH_FORMS)) await checkPathForm(form, given, candidates);
+  for (const [form, { given, candidates }] of Object.entries(WRITE_FORMS)) {
+    await checkPathForm("write", form, given, candidates);
+  }
+  for (const [form, { given, onDisk }] of editForms) await checkPathForm("edit", form, given, [onDisk]);
 
   await pairWrite("switch");
   const switching = await waitForRecord((entry) => entry.pair === "paired-switch.ts");
@@ -882,11 +909,15 @@ try {
   const invocations = await records();
   const pairCount = (provider: string) =>
     invocations.filter((entry) => entry.pair && entry.provider === provider).length;
-  invariant(pairCount("codex") === 12 && pairCount("claude") === 3, "unexpected retry or reviewer invocation");
+  const codexCalls = 12 + editForms.length;
+  invariant(pairCount("codex") === codexCalls && pairCount("claude") === 3, "unexpected retry or reviewer invocation");
   const cache = await readdir(join(project, ".codex-pair", "cache"), { recursive: true });
-  invariant(cache.filter((file) => file.endsWith(".json")).length === 7, "cancelled review polluted the cache");
+  invariant(
+    cache.filter((file) => file.endsWith(".json")).length === 7 + editForms.length,
+    "cancelled review polluted the cache",
+  );
   console.log(
-    "Pi pairing: Codex 12 calls, Claude 3 calls. Passed path forms, family and grant refusals, advisory delivery, timeouts, model switch, new session, resume, fork, reload, quit, and descendant exit.",
+    `Pi pairing: Codex ${codexCalls} calls, Claude 3 calls. Passed ${Object.keys(WRITE_FORMS).length} written and ${editForms.length} respelled path forms, family and grant refusals, advisory delivery, timeouts, model switch, new session, resume, fork, reload, quit, and descendant exit.`,
   );
   for (const provider of ["codex", "claude", "gemini", "ollama", "antigravity"]) {
     invariant(
