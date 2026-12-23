@@ -97,9 +97,9 @@ export const CLI = {
     JSON: "--json",
     // --full-auto was sugar for `--sandbox workspace-write` (codex 0.128 prints a
     // deprecation warning on every call; 0.129-alpha makes it a hidden trap with
-    // `conflicts_with = "dangerously_bypass_approvals_and_sandbox"`). codex `exec`
-    // is already non-interactive by definition, so we only need the sandbox part —
-    // approval-never is implicit in the subcommand. Issue #46 / ADR-075.
+    // `conflicts_with = "dangerously_bypass_approvals_and_sandbox"`).
+    // Issue #46 / ADR-075. The sandbox flag sets no approval policy: see
+    // NO_SELF_APPROVAL_CONFIG.
     SANDBOX: "--sandbox",
     SANDBOX_WORKSPACE_WRITE: "workspace-write",
     IGNORE_USER_CONFIG: "--ignore-user-config",
@@ -109,6 +109,14 @@ export const CLI = {
     SANDBOX_READ_ONLY: "read-only",
   },
 } as const;
+
+// `codex exec` defaults to approval policy `on-request`. Since codex 0.180.0 a
+// workspace-write session sends those requests to a reviewer model, which can
+// approve a command outside the sandbox (ADR-225). `never` stops the requests; the
+// `user` reviewer makes `exec` reject them where a managed policy forbids `never`.
+// `exec` has no flag for either, and `exec resume` keeps the saved thread's values
+// unless `-c` names them.
+export const NO_SELF_APPROVAL_CONFIG = ['approval_policy="never"', 'approvals_reviewer="user"'] as const;
 
 // JSON Schema handed to `codex exec --output-schema <file>` for ask-codex-edit.
 // Constrains codex's final response to a list of search/replace edits against

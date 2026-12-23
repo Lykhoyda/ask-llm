@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-225: Turn off Codex approval requests on every executor call
+
+**Status:** Accepted (2026-12-23). Corrects ADR-075, which said `codex exec` implies approval policy `never`.
+
+**Context:** `codex exec` starts its thread with approval policy `on-request`. Up to Codex CLI 0.179.0 the approvals reviewer was `user`, and `exec` rejects every approval request sent to a user. Codex CLI 0.180.0 ([openai/codex#68884](https://github.com/openai/codex/pull/68884)) changes the default reviewer of `workspace-write` sessions to `auto_review`: a reviewer model decides, may approve a command outside the workspace sandbox, and spends extra allowance. Our executor set neither value. Thread starts on both versions, with no turn and no network, confirmed the defaults. They also showed that `-c approval_policy="never"` alone is not enough: where a managed `requirements.toml` allows only `on-request`, Codex drops the override without an error, and 0.180.0 stays on `auto_review`.
+
+**Decision:** `buildArgs` passes `-c approval_policy="never"` and `-c approvals_reviewer="user"` on every call: fresh, persisted and resumed, read-only and `workspace-write`. `never` stops the requests. The `user` reviewer keeps `exec` rejecting them where `never` is not allowed. Read-only calls get both because `ASK_CODEX_LOAD_USER_CONFIG=1` can load a user's own `auto_review` setting. The direct `codex exec` fallback in `skills/ask-llm-review/transport.md` passes the same two overrides.
+
+**Consequences:** A writable Codex call that needs more than the workspace sandbox fails inside the sandbox, as it did before 0.180.0. A managed policy that forbids both `never` and the `user` reviewer still wins; Ask LLM cannot override it. The other direct `codex exec` callers (codex-pair, the Sol and brainstorm runners, and the benchmark) are read-only, where 0.180.0 keeps the `user` reviewer, and are unchanged. An automatic approval was not observed, since that needs a live prompt.
+
 ## ADR-224: Read a backslash that starts no JSON escape as a literal backslash
 
 **Status:** Accepted (2026-12-20). Complements ADR-222.
