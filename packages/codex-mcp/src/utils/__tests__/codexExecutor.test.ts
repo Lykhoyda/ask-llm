@@ -1,5 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLI, CODEX_EDIT_SCHEMA, DEFAULT_REASONING_EFFORT, ERROR_MESSAGES, MODELS } from "../../constants.js";
+import {
+  CLI,
+  CODEX_EDIT_SCHEMA,
+  DEFAULT_REASONING_EFFORT,
+  ERROR_MESSAGES,
+  MODELS,
+  NO_SELF_APPROVAL_CONFIG,
+} from "../../constants.js";
 
 // constants.ts reads the effort at import time, so the stub must precede module evaluation.
 vi.hoisted(() => vi.stubEnv("ASK_CODEX_REASONING_EFFORT", undefined));
@@ -64,6 +71,8 @@ describe("executeCodexCLI legacy Astra CLI floor", () => {
   });
 });
 
+const NO_APPROVAL_ARGS = NO_SELF_APPROVAL_CONFIG.flatMap((setting) => [CLI.FLAGS.CONFIG, setting]);
+
 describe("executeCodexCLI argument construction", () => {
   it("uses 'exec' subcommand with correct flags", async () => {
     await executeCodexCLI({ prompt: "explain this code" });
@@ -88,6 +97,7 @@ describe("executeCodexCLI argument construction", () => {
       CLI.FLAGS.SANDBOX_READ_ONLY,
       CLI.FLAGS.CONFIG,
       `model_reasoning_effort="${DEFAULT_REASONING_EFFORT}"`,
+      ...NO_APPROVAL_ARGS,
       CLI.FLAGS.JSON,
       CLI.FLAGS.MODEL,
       MODELS.DEFAULT,
@@ -108,6 +118,7 @@ describe("executeCodexCLI argument construction", () => {
       CLI.FLAGS.SANDBOX_READ_ONLY,
       CLI.FLAGS.CONFIG,
       `model_reasoning_effort="${DEFAULT_REASONING_EFFORT}"`,
+      ...NO_APPROVAL_ARGS,
       CLI.FLAGS.JSON,
       CLI.FLAGS.MODEL,
       MODELS.DEFAULT,
@@ -129,6 +140,7 @@ describe("executeCodexCLI argument construction", () => {
       `sandbox_mode="${CLI.FLAGS.SANDBOX_READ_ONLY}"`,
       CLI.FLAGS.CONFIG,
       `model_reasoning_effort="${DEFAULT_REASONING_EFFORT}"`,
+      ...NO_APPROVAL_ARGS,
       CLI.FLAGS.JSON,
       CLI.FLAGS.MODEL,
       MODELS.DEFAULT,
@@ -138,6 +150,20 @@ describe("executeCodexCLI argument construction", () => {
     expect(args).not.toContain(CLI.FLAGS.SANDBOX);
     expect(args).not.toContain(CLI.FLAGS.ADD_DIR);
     expect(args).not.toContain(CLI.FLAGS.EPHEMERAL);
+  });
+
+  // Intent: ADR-225. Codex 0.180.0 lets a reviewer model approve commands outside a workspace-write sandbox.
+  it.each([
+    ["fresh", undefined],
+    ["persisted", ""],
+    ["resumed", "thread-abc-123"],
+  ])("turns Codex approval requests off on a %s workspace-write call", async (_kind, sessionId) => {
+    await executeCodexCLI({ prompt: "write a file", sandbox: "workspace-write", sessionId });
+
+    const [, args] = mockExecuteCommand.mock.calls[0];
+    expect(args.join(" ")).toContain("workspace-write");
+    expect(args[args.indexOf('approval_policy="never"') - 1]).toBe("-c");
+    expect(args[args.indexOf('approvals_reviewer="user"') - 1]).toBe("-c");
   });
 
   it("uses custom model when specified", async () => {
@@ -260,6 +286,7 @@ describe("reasoning effort", () => {
           "read-only",
           "-c",
           `model_reasoning_effort="${expected}"`,
+          ...NO_APPROVAL_ARGS,
           "--json",
           "-m",
           "gpt-6.2-astra",
@@ -880,6 +907,7 @@ describe("executeCodexCLI ASK_CODEX_LOAD_USER_CONFIG opt-out (#31 follow-up)", (
       CLI.FLAGS.SANDBOX_READ_ONLY,
       CLI.FLAGS.CONFIG,
       `model_reasoning_effort="${DEFAULT_REASONING_EFFORT}"`,
+      ...NO_APPROVAL_ARGS,
       CLI.FLAGS.JSON,
       CLI.FLAGS.MODEL,
       MODELS.DEFAULT,

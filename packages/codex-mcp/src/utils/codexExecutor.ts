@@ -22,6 +22,7 @@ import {
   DEFAULT_REASONING_EFFORT,
   ERROR_MESSAGES,
   MODELS,
+  NO_SELF_APPROVAL_CONFIG,
   STATUS_MESSAGES,
 } from "../constants.js";
 import { assertCodexSupportsModel, CodexModelSupportError } from "./codexVersion.js";
@@ -445,7 +446,9 @@ function buildArgs(
   } else {
     base.push(CLI.FLAGS.SANDBOX, sandboxMode);
   }
-  base.push(CLI.FLAGS.CONFIG, `model_reasoning_effort="${reasoningEffort}"`, CLI.FLAGS.JSON, CLI.FLAGS.MODEL, model);
+  base.push(CLI.FLAGS.CONFIG, `model_reasoning_effort="${reasoningEffort}"`);
+  for (const setting of NO_SELF_APPROVAL_CONFIG) base.push(CLI.FLAGS.CONFIG, setting);
+  base.push(CLI.FLAGS.JSON, CLI.FLAGS.MODEL, model);
   if (schemaPath) base.push(CLI.FLAGS.OUTPUT_SCHEMA, schemaPath);
   if (!isResume && includeDirs?.length) {
     for (const dir of includeDirs) base.push(CLI.FLAGS.ADD_DIR, dir);
