@@ -57,7 +57,7 @@
     ]
   },
   "dependencies": {
-    "@ask-llm/mcp": "^1.12.0"
+    "@ask-llm/mcp": "^1.13.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
