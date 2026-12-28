@@ -1,8 +1,9 @@
 # Review benchmarks
 
-This folder holds two local-only benchmarks:
+This folder holds three local-only benchmarks:
 
 - **Review recall benchmark** (ADR-221): replays changes from this repository that a later fix repaired, and scores each wrapped reviewer on recall and noise across repeated runs.
+- **Shipped review benchmark** (ADR-229): runs the review people get on the same changes, at high effort with the project to read, and has a judge compare each finding with the later fix.
 - **codex-pair prompt A/B benchmark** (ADR-100): compares two codex-pair prompt templates on hand-written fixtures.
 
 ## Review recall benchmark (ADR-221)
@@ -16,7 +17,7 @@ The method follows Claude Code's `/eval-builder`: take pull requests that introd
 - `change.diff` is the change's diff over reviewed source files (no tests, docs or generated `.mjs`).
 - `case.json` names the change and, for a `bug-*` case, each later fix and the lines it replaced. `git blame` traced those lines back to this change, so the line numbers are in the change's own version of the file.
 
-There are 12 `bug-*` cases (20 known bugs) and 6 `ok-*` cases. An `ok-*` change is at least 30 days old, and no later `fix` commit replaced any of its lines.
+There are 12 `bug-*` cases (19 known bugs) and 6 `ok-*` cases. An `ok-*` change is at least 30 days old, and no later `fix` commit replaced any of its lines.
 
 `mine-cases.mjs` finds and writes them:
 
@@ -31,7 +32,7 @@ Pick fixes that repaired a logic error visible in the change. Skip fixes that on
 
 ### Scoring
 
-A finding catches a known bug when it names the same file and a line within 3 lines of a replaced line. Every finding on an `ok-*` case is noise. The report gives, per reviewer:
+A finding catches a known bug when it names the same file and a line within 3 lines of a replaced line. The report counts every finding on an `ok-*` case as noise, although some can be real problems that no fix has reached yet. The report gives, per reviewer:
 
 - recall per repeat, with its mean, range and standard deviation;
 - noise per healthy change, and the share of healthy reviews with any finding;
@@ -58,6 +59,54 @@ The report groups runs by reviewer name, not by model. After a reviewer's model 
 Before and after each reviewer, the runner reads how much of its allowance is used: Codex through `codex app-server` (no model call), Antigravity through the same sandboxed `agy /quota` probe `ask-llm doctor` uses (no model call; it refuses when the OS sandbox cannot start), and Claude Code from the plan windows it reports beside one tiny Haiku call. The reading covers the whole account, so other work running at the same time shows up in it. A review that a fallback model answered instead of the pinned one is recorded as failed (`model_substituted`), so its findings are never scored as the pinned reviewer's. Readings and every run's findings are appended to `allowance.jsonl` and `runs.jsonl` in the output folder.
 
 Go on to more repeats only for a reviewer whose tightest allowance window still has more than half left.
+
+## Shipped review benchmark (ADR-229)
+
+The recall benchmark above uses its own prompt, medium effort for Codex and no project files. This one measures the review ask-llm ships, to choose its default reviewer. It uses the same cases.
+
+- **Prompt:** the block `/ask-llm-review` sends, read from `agents/codex-reviewer.md` at run time, with the case's `CLAUDE.md` rules, cited ADRs and diff pasted in. All three reviewers get the same prompt.
+- **Reviewers:** `gpt-6.2-sol` and `gpt-6.3-astra` through the Codex executor, and `claude-fable-5-2` with `ask-claude`'s read-only flags. All run at high effort, pinned, with no fallback model.
+- **Clean Codex home:** Codex puts the `AGENTS.md` and skills from its home folders into every prompt; `--ignore-user-config` leaves out only `config.toml`. Its reviews run with an empty `HOME` and a temporary `CODEX_HOME` that holds only a link to the sign-in, so they show what a new user gets. The run refuses to start when Codex still shows its model personal instructions or skills, or would not write a refreshed sign-in through the link. Fable runs in safe mode, which already leaves out personal setup.
+- **Checkout:** each case gets a folder with the project as it stood at the change, and the change uncommitted. It has a history of one commit, so the later fix is not in it. Only one copy exists at a time, because another case's copy can hold the fix. The report lists any review that read outside its copy, searched the web or called another tool; read those by hand. Apps connected to the ChatGPT account stay available to Codex, and a call to one is listed too.
+- **Judge:** `claude-opus-5-6`, with no tools and without the reviewer's name, lists each review's findings and matches them to the known bugs by comparing them with the fix. On an `ok-*` case it only counts them.
+
+### The rule
+
+Astra is recommended as the default only if it misses at most one more known bug per repeat than Sol, with no more findings on `ok-*` changes. Otherwise Sol stays. A missing Sol review counts as if it found every bug, and a missing Astra review as if it found none. A healthy change that either of them has no result for keeps Sol. The run changes no default.
+
+### Result (2026-12-28)
+
+The rule keeps Sol: Astra missed no more known bugs, but had 11 findings on `ok-*` changes against Sol's 5. The recommendation given with the result was to keep Sol too. The maintainer chose Astra instead, for its additional true problems, which a check by hand confirmed, and accepts slower and longer reviews. A separate change makes the switch, only for the reviews people ask for; plain `ask-codex` questions and codex-pair stay on Sol. ADR-229 has the numbers and the missing results.
+
+### What it does not show
+
+- Two repeats show only large differences.
+- A finding on an `ok-*` change can be a real problem that no fix has reached yet. The rule counts it either way, so the count alone does not show which reviewer is better. Check these findings against the code.
+- In Claude Code, a Claude agent checks Codex's findings before a person sees them. That step is not measured.
+- The Codex executor returns the model it asked for, so an answer from another Codex model cannot be seen. An answer from another Claude model counts as failed.
+- The split of the allowance between reviewers is an estimate; the totals per plan are measured.
+- `/fable-review` sends Fable its own instructions, not this prompt.
+
+### Running it
+
+```bash
+yarn install --immutable && yarn build
+node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --check   # sign-ins and allowance left, no review
+node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --yes     # 108 reviews, each judged against the fix
+node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --report  # write the report again
+```
+
+It refuses CI, an API-key sign-in and a plan with less left than the limit. It reads each plan's weekly allowance after every call, judge calls included. It follows each weekly window on its own, because Claude reports one of them only beside Fable's answers, and counts the one that grew most. It starts no call that could take a plan past 15 points of its week, and it also stops when the five-hour window is 90% used. The readings cover the whole account, so other work at the same time counts too.
+
+`--max-reviews` caps the live reviews in all, those of an earlier run included, at 108 unless you name another number. The run starts no change whose reviews would pass it, and running the command again does not reset the count.
+
+It takes one change at a time, and judges the finished reviews before the next Fable review. The first repeat goes through all three reviewers. Later repeats run Sol and Astra on every change first, then Fable. A stop at the limit then leaves Sol and Astra compared on the same changes.
+
+The same command goes on where a run stopped. A review that was started is never sent twice, so the count never passes the plan. A review whose judging failed is judged again. To stop early, create a file named `stop` in the output folder or send SIGTERM: the calls in progress finish first. Exit code 3 means it stopped with work left. A folder goes on only at the commit it started with.
+
+`--keep-fable-from DIR` starts a new output folder with the Fable reviews, their judgements and the allowance count of an earlier run, and repeats its Codex reviews. It is for a run made before the clean Codex home. It needs the same prompt, cases, repeats, limit and models, and unchanged judge, checkout and `ask-claude` sources. The earlier folder stays as it is.
+
+Everything is in `run.jsonl` and `report.md` in the output folder.
 
 # codex-pair prompt A/B benchmark (ADR-100)
 

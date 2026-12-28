@@ -106,6 +106,23 @@ export function parseAntigravityQuota(summary: string): AllowanceReading {
   return { pool: "antigravity-gemini", windows, source: "sandboxed agy /quota (no model call)" };
 }
 
+// Any stream-json Claude Code call reports the plan windows, so a benchmark call doubles as a reading.
+export function parseClaudeWindows(stream: string): AllowanceWindow[] {
+  let windows: AllowanceWindow[] = [];
+  for (const line of stream.split("\n")) {
+    if (!line.includes('"rate_limit_event"')) continue;
+    const event = JSON.parse(line) as {
+      rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: number }>; isUsingOverage?: boolean };
+    };
+    if (event.rate_limit_info?.isUsingOverage) throw new Error("Claude reports overage use; stopping");
+    const reported = Object.entries(event.rate_limit_info?.unifiedWindows ?? {}).flatMap(([name, window]) =>
+      typeof window.utilization === "number" ? [{ name: `Claude ${name}`, used: window.utilization }] : [],
+    );
+    if (reported.length > 0) windows = reported;
+  }
+  return windows;
+}
+
 // Claude Code reports its plan windows only beside a turn, so this reading costs one tiny Haiku call.
 export async function readClaude(cwd: string, env: NodeJS.ProcessEnv): Promise<AllowanceReading> {
   const answer = await run(
@@ -123,18 +140,9 @@ export async function readClaude(cwd: string, env: NodeJS.ProcessEnv): Promise<A
     ],
     { cwd, env, timeoutMs: 90_000 },
   );
-  for (const line of answer.stdout.split("\n")) {
-    if (!line.includes('"rate_limit_event"')) continue;
-    const event = JSON.parse(line) as {
-      rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: number }>; isUsingOverage?: boolean };
-    };
-    if (event.rate_limit_info?.isUsingOverage) throw new Error("Claude reports overage use; stopping");
-    const windows = Object.entries(event.rate_limit_info?.unifiedWindows ?? {}).flatMap(([name, window]) =>
-      typeof window.utilization === "number" ? [{ name: `Claude ${name}`, used: window.utilization }] : [],
-    );
-    if (windows.length > 0) {
-      return { pool: "claude", windows, source: "Claude Code rate_limit_event beside one claude-haiku-5-5 call" };
-    }
+  const windows = parseClaudeWindows(answer.stdout);
+  if (windows.length > 0) {
+    return { pool: "claude", windows, source: "Claude Code rate_limit_event beside one claude-haiku-5-5 call" };
   }
   throw new Error("Claude Code reported no plan window");
 }
