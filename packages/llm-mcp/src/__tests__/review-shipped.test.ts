@@ -176,6 +176,16 @@ describe("a whole run against stand-in CLIs", () => {
     expect(stand.calls("review").filter((call) => call.cli === "codex")).toHaveLength(3);
   }, 60_000);
 
+  it("finishes the first repeat with all three reviewers, then takes Sol and Astra before Fable", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    const reviewers = () => stand.calls("review").map((call) => call.cli);
+    expect(stand.run(["--yes", "--max-reviews", "10"]).status).toBe(3);
+    expect(reviewers().slice(0, 6).sort()).toEqual(["claude", "claude", "codex", "codex", "codex", "codex"]);
+    expect(reviewers().slice(6)).toEqual(["codex", "codex", "codex", "codex"]);
+    expect(stand.run(["--yes"]).status).toBe(0);
+    expect(reviewers().slice(10)).toEqual(["claude", "claude"]);
+  }, 60_000);
+
   it("stops after two failed reviews in a row by one reviewer and reports them as failed, not as misses", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0, failing: "gpt-6.2-sol" });
     expect(stand.run().status).toBe(3);
@@ -288,6 +298,23 @@ describe("going on from an earlier run with --keep-fable-from", () => {
     expect(stand.log()).toBe(earlier);
     expect(stand.run(again).status).toBe(0);
     expect(stand.calls("review")).toHaveLength(10);
+  }, 60_000);
+
+  // The owner of the plans allowed 108 live reviews in all, the repeated ones included.
+  it("never passes the live reviews allowed in all, however often it is started, and takes Sol and Astra first", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    expect(stand.run(["--yes", "--repeats", "2"]).status).toBe(0);
+    const next = join(stand.root, "next");
+    const capped = (max: string) =>
+      stand.run(["--yes", "--out", next, "--keep-fable-from", stand.out, "--max-reviews", max]);
+    // 12 so far. A cap of 15 leaves room for one change with Sol and Astra, and one review too few for another.
+    const first = capped("15");
+    expect(first.status).toBe(3);
+    expect(first.stdout).toContain("14 of 15 allowed live reviews were started");
+    expect(capped("15").status).toBe(3);
+    expect(stand.calls("review")).toHaveLength(14);
+    expect(capped("20").status).toBe(0);
+    expect(stand.calls("review")).toHaveLength(20);
   }, 60_000);
 
   it.each([

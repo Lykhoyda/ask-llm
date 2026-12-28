@@ -31,8 +31,11 @@ export interface ReviewKey {
 
 export type Entry =
   | { type: "plan"; commit: string; promptDigest: string; cases: string[]; repeats: number; limit: number }
-  /** Fable's reviews and every allowance reading came from an earlier run at this commit. */
-  | { type: "kept"; commit: string; reviews: number }
+  /**
+   * Fable's reviews and every allowance reading came from an earlier run at this commit. `repeated` counts the reviews
+   * that run started and this one does again: they were live reviews too.
+   */
+  | { type: "kept"; commit: string; reviews: number; repeated: number }
   | ({ type: "started" } & ReviewKey)
   | ({
       type: "review";
@@ -92,5 +95,14 @@ export function keptEntries(old: Entry[], plan: Entry & { type: "plan" }, judgeM
     }
   }
   const reviews = kept.filter((entry) => entry.type === "review").length;
-  return [{ type: "kept", commit: before.commit, reviews }, ...kept];
+  const repeated = liveReviews(old) - liveReviews(kept);
+  return [{ type: "kept", commit: before.commit, reviews, repeated }, ...kept];
+}
+
+/** Every live review started so far, those of an earlier run included. */
+export function liveReviews(entries: Entry[]): number {
+  return entries.reduce(
+    (sum, entry) => sum + (entry.type === "started" ? 1 : entry.type === "kept" ? entry.repeated : 0),
+    0,
+  );
 }

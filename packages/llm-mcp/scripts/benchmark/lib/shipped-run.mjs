@@ -40,5 +40,10 @@ export function keptEntries(old, plan, judgeModel) {
         }
     }
     const reviews = kept.filter((entry) => entry.type === "review").length;
-    return [{ type: "kept", commit: before.commit, reviews }, ...kept];
+    const repeated = liveReviews(old) - liveReviews(kept);
+    return [{ type: "kept", commit: before.commit, reviews, repeated }, ...kept];
+}
+/** Every live review started so far, those of an earlier run included. */
+export function liveReviews(entries) {
+    return entries.reduce((sum, entry) => sum + (entry.type === "started" ? 1 : entry.type === "kept" ? entry.repeated : 0), 0);
 }

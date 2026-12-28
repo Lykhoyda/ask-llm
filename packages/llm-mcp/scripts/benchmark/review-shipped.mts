@@ -26,6 +26,7 @@ import {
   type Entry,
   keptEntries,
   keyOf,
+  liveReviews,
   readEntries,
   type ReviewKey,
   SHIPPED_REVIEWERS,
@@ -42,6 +43,8 @@ const CLAUDE_TIMEOUT_MS = 600_000;
 export const JUDGE_MODEL = "claude-opus-5-6";
 /** The share of each plan's week the owner of the plans allowed for the whole run. */
 const LIMIT = 0.15;
+/** The live reviews that owner allowed, counting those of an earlier run whose results are not kept. */
+const MAX_REVIEWS = 108;
 // Read before the run gives Codex another home.
 const HOME = homedir();
 // What decides a Fable review and its judgement besides this file, relative to the repository.
@@ -203,10 +206,12 @@ function signIns(claudeEnv: NodeJS.ProcessEnv): string[] {
   return problems;
 }
 
-const USAGE = `Usage: node review-shipped.mjs --out DIR [--check | --report] [--cases ids] [--repeats N] [--keep-fable-from DIR] --yes
+const USAGE = `Usage: node review-shipped.mjs --out DIR [--check | --report] [--cases ids] [--repeats N] [--keep-fable-from DIR]
+         [--max-reviews N] --yes
   --check   read both sign-ins and the weekly allowance left, then stop before any review
   --report  write the report again from DIR without any call
   --keep-fable-from  start DIR with the Fable reviews and the allowance count of an earlier run, which stays as it is
+  --max-reviews  live reviews allowed in all, an earlier run's included (${MAX_REVIEWS})
 Run the same command again to go on after a stop. Create DIR/stop to stop after the calls in progress.`;
 
 async function main(): Promise<number> {
@@ -216,6 +221,7 @@ async function main(): Promise<number> {
       cases: { type: "string" },
       repeats: { type: "string", default: "2" },
       "keep-fable-from": { type: "string" },
+      "max-reviews": { type: "string", default: String(MAX_REVIEWS) },
       check: { type: "boolean" },
       report: { type: "boolean" },
       yes: { type: "boolean" },
@@ -223,7 +229,8 @@ async function main(): Promise<number> {
     },
   });
   const repeats = Number(values.repeats);
-  if (values.help || !values.out || !Number.isInteger(repeats) || repeats < 1) {
+  const maxReviews = Number(values["max-reviews"]);
+  if (values.help || !values.out || !Number.isInteger(repeats) || repeats < 1 || !Number.isInteger(maxReviews)) {
     console.log(USAGE);
     return values.help ? 0 : 2;
   }
@@ -441,21 +448,35 @@ async function main(): Promise<number> {
 
     // One change at a time for all reviewers, judged before the next Fable review: a stop at the limit then leaves Sol
     // and Astra compared on the same changes, instead of reviews with no allowance left to judge them.
-    const reviewChange = async (reviewCase: LoadedCase, repeat: number, reversed: boolean) => {
-      const plans = await Promise.allSettled([
-        reviewWith("codex", reviewCase, repeat, reversed),
-        judgeAll().then(() => reviewWith("claude", reviewCase, repeat, reversed)),
-      ]);
+    const reviewChange = async ({ reviewCase, repeat, reversed, pools }: (typeof changes)[number]) => {
+      const reviewIn = async (pool: "codex" | "claude") => {
+        if (pools.includes(pool)) await reviewWith(pool, reviewCase, repeat, reversed);
+      };
+      const plans = await Promise.allSettled([reviewIn("codex"), judgeAll().then(() => reviewIn("claude"))]);
       for (const result of plans) if (result.status === "rejected") stops.add(`Reviews stopped: ${result.reason}.`);
       // Another change's copy can hold this one's fix, and a reviewer can read outside its folder: keep one at a time.
       rmSync(checkout, { recursive: true, force: true });
     };
+    // The first repeat is finished with all three before any second one. Later repeats take Sol and Astra first: the
+    // default is chosen between those two, so a run that must stop early leaves out Fable's repeats.
     const changes = Array.from({ length: repeats }, (_, index) => index + 1).flatMap((repeat) =>
-      // The first model alternates, so neither always gets the fresher allowance window.
-      cases.map((reviewCase, index) => ({ reviewCase, repeat, reversed: (repeat + index) % 2 === 0 })),
+      (repeat === 1 ? [["codex", "claude"]] : [["codex"], ["claude"]]).flatMap((pools) =>
+        // The first model alternates, so neither always gets the fresher allowance window.
+        cases.map((reviewCase, index) => ({ reviewCase, repeat, reversed: (repeat + index) % 2 === 0, pools })),
+      ),
     );
-    for (const { reviewCase, repeat, reversed } of changes) {
-      await reviewChange(reviewCase, repeat, reversed);
+    for (const change of changes) {
+      // Counted before a change starts, so that a stop here never separates Sol from Astra.
+      const next = SHIPPED_REVIEWERS.filter(
+        ({ id, pool }) =>
+          change.pools.includes(pool) &&
+          !begun.has(keyOf({ reviewer: id, caseId: change.reviewCase.id, repeat: change.repeat })),
+      ).length;
+      if (next > 0 && liveReviews(entries) + next > maxReviews) {
+        stops.add(`Reviews stopped: ${liveReviews(entries)} of ${maxReviews} allowed live reviews were started.`);
+        break;
+      }
+      await reviewChange(change);
       if (stops.size > 0) break;
     }
     try {

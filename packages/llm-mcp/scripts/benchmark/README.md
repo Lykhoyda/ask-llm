@@ -93,7 +93,9 @@ node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shippe
 
 It refuses CI, an API-key sign-in and a plan with less left than the limit. It reads each plan's weekly allowance after every call, judge calls included. It follows each weekly window on its own, because Claude reports one of them only beside Fable's answers, and counts the one that grew most. It starts no call that could take a plan past 15 points of its week, and it also stops when the five-hour window is 90% used. The readings cover the whole account, so other work at the same time counts too.
 
-It takes one change at a time through all three reviewers, and judges the finished reviews before the next Fable review. A stop at the limit then leaves Sol and Astra compared on the same changes.
+`--max-reviews` caps the live reviews in all, those of an earlier run included, at 108 unless you name another number. The run starts no change whose reviews would pass it, and running the command again does not reset the count.
+
+It takes one change at a time, and judges the finished reviews before the next Fable review. The first repeat goes through all three reviewers. Later repeats run Sol and Astra on every change first, then Fable. A stop at the limit then leaves Sol and Astra compared on the same changes.
 
 The same command goes on where a run stopped. A review that was started is never sent twice, so the count never passes the plan. A review whose judging failed is judged again. To stop early, create a file named `stop` in the output folder or send SIGTERM: the calls in progress finish first. Exit code 3 means it stopped with work left. A folder goes on only at the commit it started with.
 
