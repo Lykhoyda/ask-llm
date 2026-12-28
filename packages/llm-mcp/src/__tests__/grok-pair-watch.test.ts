@@ -163,11 +163,11 @@ process.stdin.on('end', () => {
   it("selects pinned Claude Opus with a hard read-tool boundary and a separate cache", () => {
     run();
     writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
-    expect(run()).toContain("claude / claude-opus-5-5");
+    expect(run()).toContain("claude / claude-opus-5-6");
     const call = calls()[1];
     expect(call.name).toBe("claude");
     expect(call.args).toEqual(
-      expect.arrayContaining(["--model", "claude-opus-5-5", "--safe-mode", "--tools", "Read,Glob,Grep"]),
+      expect.arrayContaining(["--model", "claude-opus-5-6", "--safe-mode", "--tools", "Read,Glob,Grep"]),
     );
     expect(call.args).not.toContain("--fallback-model");
     expect(call.prompt).toContain("export const x = 1;");
@@ -178,14 +178,14 @@ process.stdin.on('end', () => {
       .split("\n")
       .map((line) => JSON.parse(line));
     expect(entries.slice(-2)).toMatchObject([
-      { verdict: "concerns", reviewer: "claude", model: "claude-opus-5-5", reasoningEffort: "unknown" },
-      { verdict: "cached", reviewer: "claude", model: "claude-opus-5-5", reasoningEffort: "unknown" },
+      { verdict: "concerns", reviewer: "claude", model: "claude-opus-5-6", reasoningEffort: "unknown" },
+      { verdict: "cached", reviewer: "claude", model: "claude-opus-5-6", reasoningEffort: "unknown" },
     ]);
   });
 
   it.each([
     ["codex", "gpt-6.2-sol"],
-    ["claude", "claude:claude-opus-5-5"],
+    ["claude", "claude:claude-opus-5-6"],
   ])("reuses attribution-less %s entries under the original cache key", (reviewer, cacheModel) => {
     const projectContext = "Project context";
     const filePath = join(root, "file.ts");

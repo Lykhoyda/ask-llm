@@ -83,7 +83,7 @@ it("reports the effective Claude reviewer rather than unused Codex settings", ()
   for (const value of [
     "State: active",
     "Reviewer: claude",
-    "Model: claude-opus-5-5",
+    "Model: claude-opus-5-6",
     "Timeout: 600000ms",
     "Fallback model: not used (Claude reviewer)",
     "Reasoning effort: not used (Claude reviewer)",

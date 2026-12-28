@@ -109,7 +109,7 @@ beforeEach(async () => {
   executeCodexCLI.mockReset();
   executeCodexCLI.mockResolvedValue(CODEX_RESULT);
   executeClaudeCLI.mockReset();
-  executeClaudeCLI.mockResolvedValue({ ...CODEX_RESULT, observedModel: "claude-opus-5-5-20261101" });
+  executeClaudeCLI.mockResolvedValue({ ...CODEX_RESULT, observedModel: "claude-opus-5-6-20261101" });
 });
 
 afterEach(async () => {
@@ -526,7 +526,7 @@ describe("Pi codex-pair lifecycle", () => {
     const consent = pairCommand(instance);
     await consent.handler("status", ctx);
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      expect.stringContaining("Claude CLI (claude-opus-5-5) is unauthorized"),
+      expect.stringContaining("Claude CLI (claude-opus-5-6) is unauthorized"),
       "info",
     );
     await emitEdit(instance, source, ctx);
@@ -539,7 +539,7 @@ describe("Pi codex-pair lifecycle", () => {
     expect(JSON.parse(await readFile(__testing.allowlistPath(), "utf8"))).toEqual(grants);
     expect(ctx.ui.confirm).toHaveBeenCalledWith(
       expect.stringContaining("Claude CLI"),
-      expect.stringMatching(/claude-opus-5-5.*account configured on this machine.*bounded.*quota/),
+      expect.stringMatching(/claude-opus-5-6.*account configured on this machine.*bounded.*quota/),
     );
 
     await consent.handler("", ctx);
@@ -547,7 +547,7 @@ describe("Pi codex-pair lifecycle", () => {
     await eventually(() => expect(instance.messages).toHaveLength(1));
     expect(executeClaudeCLI).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         cwd: repo,
         timeoutMs: 600_000,
         singleAttempt: true,
@@ -555,7 +555,7 @@ describe("Pi codex-pair lifecycle", () => {
       }),
     );
     expect(instance.messages[0].message.content).toContain(
-      "selected claude-opus-5-5, observed claude-opus-5-5-20261101, effort unknown",
+      "selected claude-opus-5-6, observed claude-opus-5-6-20261101, effort unknown",
     );
     expect(instance.messages[0].message.content).toContain("Writer: openai-codex/native-writer");
     expect(JSON.parse(await readFile(__testing.allowlistPath(), "utf8"))).toEqual({

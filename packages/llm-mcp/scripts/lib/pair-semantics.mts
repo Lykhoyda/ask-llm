@@ -5,7 +5,7 @@ import type { ReviewAttribution } from "./state.mts";
 export type Reviewer = "codex" | "claude";
 export type WriterFamily = Reviewer | "grok" | "unknown";
 
-export const CLAUDE_PAIR_MODEL = "claude-opus-5-5";
+export const CLAUDE_PAIR_MODEL = "claude-opus-5-6";
 
 export function resolveReviewer(setting: unknown, writerFamily: WriterFamily): Reviewer {
   const reviewer = setting ?? "codex";

@@ -16,7 +16,7 @@ Codex-pair supports each host with a different lifecycle adapter. The detailed d
 
 ```text
 Grok file edit / shell call -> shared pair hook -> Codex Sol (default)
-                                             └-> Claude Opus 5.5 (opt-in)
+                                             └-> Claude Opus 5.6 (opt-in)
                                                       |
                                        additionalContext -> next Grok step
 ```
@@ -32,7 +32,7 @@ reviewer: codex
 Project invariants for the reviewer.
 ```
 
-`reviewer: codex` is the default (`gpt-6.2-sol`, high effort, existing disclosed Terra quota fallback). `reviewer: claude` opts into pinned `claude-opus-5-5`, read tools only, no model/provider fallback. Marker `reviewer` is the sole reviewer setting. Invalid settings refuse; choosing a reviewer from the writer's own family also refuses (for example Claude reviewing Claude Code). The Claude timeout is marker `timeoutMs`, then `ASK_CLAUDE_TIMEOUT_MS`, then 600 seconds. Existing Codex settings still apply to Codex.
+`reviewer: codex` is the default (`gpt-6.2-sol`, high effort, existing disclosed Terra quota fallback). `reviewer: claude` opts into pinned `claude-opus-5-6`, read tools only, no model/provider fallback. It needs Claude Code 2.1.354 or later and an account that can use Opus 5.6; on Enterprise plans an admin must allow the model first. Marker `reviewer` is the sole reviewer setting. Invalid settings refuse; choosing a reviewer from the writer's own family also refuses (for example Claude reviewing Claude Code). The Claude timeout is marker `timeoutMs`, then `ASK_CLAUDE_TIMEOUT_MS`, then 600 seconds. Existing Codex settings still apply to Codex.
 
 Register this yourself in `~/.grok/hooks/ask-llm-pair.json` (or `$GROK_HOME/hooks/ask-llm-pair.json`), using the absolute installed `@ask-llm/mcp` directory as `<package-root>`. Keep a single pair hook registration and remove any duplicate imported Claude pair hook for Grok:
 
