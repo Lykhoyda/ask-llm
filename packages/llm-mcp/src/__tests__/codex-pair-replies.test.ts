@@ -5,9 +5,12 @@ const NO_CONCERNS = { high: [], med: [], low: [] };
 
 // ADR-231
 describe("which reviewer replies count as a review without concerns", () => {
-  it.each(["error", "failed", "", null])("does not take verdict %j with no findings for a clean review", (verdict) => {
-    expect(parseRecognizedConcerns(JSON.stringify({ verdict, findings: [] }))).toBeNull();
-  });
+  it.each([["error"], ["failed"], [""], [null], [["clean"]], [{ toString: "clean" }]])(
+    "does not take verdict %j with no findings for a clean review",
+    (verdict) => {
+      expect(parseRecognizedConcerns(JSON.stringify({ verdict, findings: [] }))).toBeNull();
+    },
+  );
 
   it("keeps the findings of a reply whose verdict it does not know", () => {
     const findings = [{ severity: "high", title: "Unchecked index", file: "src/list.ts", line_start: 12 }];
@@ -21,6 +24,7 @@ describe("which reviewer replies count as a review without concerns", () => {
     '```json\n{"verdict":"error","summary":"Expected [HIGH] or NONE"}\n```',
     'The review failed: {"verdict":"error","findings":[],"summary":"[HIGH] or NONE"}',
     '{"verdict":"error","findings":[],"summary":"Expected [HIGH] or',
+    'The review failed: {"verdict":"error","findings":[],"summary":"Expected [HIGH] or',
   ])("does not take a label inside the rejected reply %j for a finding", (reply) => {
     expect(parseRecognizedConcerns(reply)).toBeNull();
   });
@@ -28,6 +32,14 @@ describe("which reviewer replies count as a review without concerns", () => {
   it("keeps a labelled finding that quotes a rejected reply", () => {
     const finding = 'The parser takes {"verdict":"error","findings":[]} for a clean review';
     expect(parseRecognizedConcerns(`One concern:\n[HIGH] ${finding}`)?.high).toEqual([finding]);
+  });
+
+  it.each([
+    '{"file":"a.ts"}\n[HIGH] Unchecked index',
+    '{"verdict":"error","findings":[],"summary":"[LOW] or NONE"}\n[HIGH] Unchecked index',
+    '{"verdict":"error","summary":"cut o\n[HIGH] Unchecked index',
+  ])("keeps the labelled finding after the JSON in %j", (reply) => {
+    expect(parseRecognizedConcerns(reply)).toEqual({ ...NO_CONCERNS, high: ["Unchecked index"] });
   });
 
   // The review prompt offers clean and needs-attention; the broker's output schema offers clean and concerns.

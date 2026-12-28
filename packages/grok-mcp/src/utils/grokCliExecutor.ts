@@ -56,14 +56,17 @@ export const GROK_CLI_PROMPT_FILE_THRESHOLD_BYTES = EXECUTION.STDIN_THRESHOLD_BY
 const GROK_CLI_PROMPT_FILE_FLAG = "--prompt-file";
 const CAPABILITY_PROBE_TIMEOUT_MS = 5000;
 const SANDBOX_SETUP = String.raw`(?:start|creat|launch|initiali[sz]|set up|appl|enabl|enforc|prepar|buil|connect)`;
-// The sandbox itself must be what failed. An error can name it for another reason: a rejected `--sandbox` flag, a
-// refusal ("I can't build a sandbox escape"), or Grok Build's warning that it goes on without a built-in profile.
+const NOT_ABLE_TO = String.raw`(?:failed to|could not|couldn't|cannot|can't|unable to|refus\w+ to)`;
+const SANDBOX = String.raw`\bsandbox(?: (?:profile|policy|backend|environment|container|deny glob)\b|(?! \w))`;
+// The sandbox itself, or a named part of it, must be what could not be set up. An error can mention it for another
+// reason: a rejected `--sandbox` flag, a refusal ("cannot create code that escapes the sandbox"), or Grok Build's
+// warning that it goes on without a built-in profile.
 const SANDBOX_STARTUP_FAILURE = [
   new RegExp(
-    String.raw`(?<!\b(?:i|we|i['’]m|i am) )\b(?:failed to|could not|couldn't|cannot|can't|unable to|refus\w+ to) ${SANDBOX_SETUP}[^:;\n]*(?<!--)\bsandbox(?: (?:profile|policy|backend|environment|container)\b|(?! \w))`,
+    String.raw`(?<!\b(?:i|we|i['’]m|i am) )\b${NOT_ABLE_TO} ${SANDBOX_SETUP}\w*(?: with)?(?: (?:a|the|its))?(?: ['"]?(?:read-only|partial|linux|macos|docker|os)['"]?)? ${SANDBOX}`,
   ),
   new RegExp(
-    String.raw`(?<!--|warning: )\bsandbox(?! escape)(?: [\w-]+){0,3} (?:unavailable|not available|failed|error|(?:could not|couldn't|cannot|can't|unable to) (?:be )?${SANDBOX_SETUP})`,
+    String.raw`(?<!--|warning: )\bsandbox(?: (?:profile|policy|backend|environment|container|deny glob))?(?: (?:resolve|setup|startup|start))? (?:unavailable|not available|failed|error|${NOT_ABLE_TO} (?:be )?${SANDBOX_SETUP})`,
   ),
 ];
 

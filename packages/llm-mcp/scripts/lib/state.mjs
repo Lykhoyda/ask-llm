@@ -302,18 +302,17 @@ function lockIdentity(lockPath) {
 }
 // The locks this process holds. A review can outlast its lock, which another review then takes.
 const heldLocks = new Map();
-// Also for a lock that another process acquired for this one.
-export function takeOverInflightLock(lockPath) {
-    try {
-        heldLocks.set(lockPath, lockIdentity(lockPath));
-    }
-    catch {
-        // already gone — fine
-    }
+export function heldLockIdentity(lockPath) {
+    return heldLocks.get(lockPath);
+}
+// For a lock that another process acquired for this one. The identity comes from that process, because the file can
+// hold another review's lock by now.
+export function takeOverInflightLock(lockPath, identity) {
+    heldLocks.set(lockPath, identity);
 }
 function createInflightLock(lockPath) {
     writeFileSync(lockPath, String(process.pid), { flag: "wx" });
-    takeOverInflightLock(lockPath);
+    heldLocks.set(lockPath, lockIdentity(lockPath));
 }
 export function tryAcquireInflightLock(markerDir, filePath, ttlMs) {
     const lockPath = inflightLockPath(markerDir, filePath);
@@ -384,6 +383,7 @@ export function releaseInflightLock(lockPath) {
     catch {
         // already gone — fine
     }
+    heldLocks.delete(lockPath);
 }
 export function computeCacheKey({ model, reasoningEffort, prompt, fileContent, surfaceThreshold, }) {
     const h = createHash("sha256");

@@ -39,10 +39,11 @@ function runReview(markerDir, file, tool, timeoutMs, deadline) {
         timeout: deadline === undefined ? Math.ceil(timeoutMs) + 60_000 : Math.max(1, deadline - Date.now()) + 1000,
     });
 }
-async function runCatchUpPass({ targets, activeMarkers, firstLock, deadline }) {
+async function runCatchUpPass({ targets, activeMarkers, firstLock, firstLockIdentity, deadline }) {
     // The first lock is held by the launcher until this worker takes over.
     let lock = firstLock;
-    takeOverInflightLock(firstLock);
+    if (firstLockIdentity)
+        takeOverInflightLock(firstLock, firstLockIdentity);
     try {
         for (const target of targets) {
             const { markerDir, file, timeoutMs } = target;

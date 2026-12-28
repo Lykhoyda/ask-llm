@@ -52,10 +52,10 @@ function runReview(markerDir: string, file: string, tool: string, timeoutMs: num
   });
 }
 
-async function runCatchUpPass({ targets, activeMarkers, firstLock, deadline }: CatchUpPass) {
+async function runCatchUpPass({ targets, activeMarkers, firstLock, firstLockIdentity, deadline }: CatchUpPass) {
   // The first lock is held by the launcher until this worker takes over.
   let lock: string | undefined = firstLock;
-  takeOverInflightLock(firstLock);
+  if (firstLockIdentity) takeOverInflightLock(firstLock, firstLockIdentity);
   try {
     for (const target of targets) {
       const { markerDir, file, timeoutMs } = target;

@@ -58,7 +58,34 @@ export function buildVerdictMessage({ filePath, concerns, fellBack, durationMs, 
     }
     return body;
 }
-// Raw parse, then fenced block, then the first balanced top-level object (string-aware).
+// Where the object that opens at `start` ends (string-aware), or -1 when the text ends first.
+function objectEnd(text, start) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+        const ch = text[i];
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (ch === "\\" && inString) {
+            escaped = true;
+            continue;
+        }
+        if (ch === '"')
+            inString = !inString;
+        else if (!inString && ch === "{")
+            depth++;
+        else if (!inString && ch === "}") {
+            depth--;
+            if (depth === 0)
+                return i + 1;
+        }
+    }
+    return -1;
+}
+// Raw parse, then fenced block, then the first balanced top-level object.
 export function tryExtractJson(message) {
     const trimmed = message.trim();
     if (trimmed.length === 0)
@@ -75,38 +102,15 @@ export function tryExtractJson(message) {
         catch { }
     }
     const start = trimmed.indexOf("{");
-    if (start !== -1) {
-        let depth = 0;
-        let inString = false;
-        let escaped = false;
-        for (let i = start; i < trimmed.length; i++) {
-            const ch = trimmed[i];
-            if (escaped) {
-                escaped = false;
-                continue;
-            }
-            if (ch === "\\" && inString) {
-                escaped = true;
-                continue;
-            }
-            if (ch === '"')
-                inString = !inString;
-            else if (!inString && ch === "{")
-                depth++;
-            else if (!inString && ch === "}") {
-                depth--;
-                if (depth === 0) {
-                    try {
-                        return JSON.parse(trimmed.slice(start, i + 1));
-                    }
-                    catch {
-                        return null;
-                    }
-                }
-            }
-        }
+    const end = start === -1 ? -1 : objectEnd(trimmed, start);
+    if (end === -1)
+        return null;
+    try {
+        return JSON.parse(trimmed.slice(start, end));
     }
-    return null;
+    catch {
+        return null;
+    }
 }
 export function formatFindingBody(finding) {
     const parts = [];
@@ -153,10 +157,9 @@ export function parseConcernsJson(message) {
         concerns[bucket].push(rendered);
     }
     // A verdict such as "error" without a concern reports a failed review, not a clean one.
-    const total = concerns.high.length + concerns.med.length + concerns.low.length;
-    if (total === 0 && obj.verdict !== undefined && !REVIEW_VERDICTS.has(String(obj.verdict).toLowerCase()))
-        return null;
-    return concerns;
+    const isEmpty = concerns.high.length + concerns.med.length + concerns.low.length === 0;
+    const knowsVerdict = typeof obj.verdict === "string" && REVIEW_VERDICTS.has(obj.verdict.toLowerCase());
+    return isEmpty && obj.verdict !== undefined && !knowsVerdict ? null : concerns;
 }
 function isLegacyNone(trimmed) {
     return /^NONE(\r?\n|$)/i.test(trimmed);
@@ -185,12 +188,21 @@ export function parseConcernsLegacy(message) {
     }
     return concerns;
 }
-// A label inside a JSON reply is part of its text, not a finding. A legacy finding can quote such a reply after its label.
-function isRejectedJson(message) {
-    const reply = tryExtractJson(message);
-    const isReview = typeof reply === "object" && reply !== null && ("verdict" in reply || "findings" in reply);
-    const isCutOff = /^(```(json)?\s*)?\{/i.test(message.trim());
-    return (isReview || isCutOff) && !/\[(HIGH|MED|LOW)\]/.test(message.slice(0, message.indexOf("{")));
+// A label inside a JSON object is part of its text, not a finding, so this drops every object ahead of the first label.
+// An object after a label stays, because a finding can quote one.
+function withoutLeadingJson(message) {
+    let rest = message;
+    for (;;) {
+        const start = rest.search(/\{\s*"/);
+        const label = rest.search(/\[(?:HIGH|MED|LOW)\]/);
+        if (start === -1 || label < start)
+            return rest;
+        const end = objectEnd(rest, start);
+        // A JSON string holds no line break, so in a reply that was cut off, a label is a finding when it starts a line.
+        if (end === -1)
+            return rest.slice(start).match(/^\[(?:HIGH|MED|LOW)\][\s\S]*/m)?.[0] ?? "";
+        rest = rest.slice(end);
+    }
 }
 // Null means no accepted format matched; a legacy reply is recognised only as NONE or with a labelled concern (W8).
 export function parseRecognizedConcerns(message) {
@@ -199,9 +211,7 @@ export function parseRecognizedConcerns(message) {
         return fromJson;
     if (isLegacyNone(message.trim()))
         return { high: [], med: [], low: [] };
-    if (isRejectedJson(message))
-        return null;
-    const legacy = parseConcernsLegacy(message);
+    const legacy = parseConcernsLegacy(withoutLeadingJson(message));
     return legacy.high.length + legacy.med.length + legacy.low.length > 0 ? legacy : null;
 }
 export function parseConcerns(message) {

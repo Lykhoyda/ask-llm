@@ -516,19 +516,26 @@ describe("scripts/codex-pair-watch.mjs — structural invariants (ADR-077)", () 
 
   it("parseRecognizedConcerns returns null only for replies no accepted format recognises (W8)", async () => {
     const { parseConcerns, parseRecognizedConcerns } = await import("../../scripts/lib/parser.mjs");
-    const recognised = [
-      "NONE",
-      "none\nnothing to flag",
-      '{"verdict":"clean","findings":[]}',
-      '```json\n{"verdict":"clean","findings":[]}\n```',
-      JSON.stringify({ verdict: "needs-attention", findings: [{ severity: "medium", title: "T", body: "B" }] }),
-      JSON.stringify({ verdict: "needs-attention", findings: [] }),
-      "[HIGH] critical issue\n[MED] watch this\n[LOW] style nit",
-      "Preamble text\n[MED] only a medium concern",
+    const none = { high: [], med: [], low: [] };
+    const recognised: [reply: string, concerns: Record<string, string[]>][] = [
+      ["NONE", none],
+      ["none\nnothing to flag", none],
+      ['{"verdict":"clean","findings":[]}', none],
+      ['```json\n{"verdict":"clean","findings":[]}\n```', none],
+      [
+        JSON.stringify({ verdict: "needs-attention", findings: [{ severity: "medium", title: "T", body: "B" }] }),
+        { high: [], med: ["T\nB"], low: [] },
+      ],
+      [JSON.stringify({ verdict: "needs-attention", findings: [] }), none],
+      [
+        "[HIGH] critical issue\n[MED] watch this\n[LOW] style nit",
+        { high: ["critical issue"], med: ["watch this"], low: ["style nit"] },
+      ],
+      ["Preamble text\n[MED] only a medium concern", { high: [], med: ["only a medium concern"], low: [] }],
     ];
-    for (const reply of recognised) {
-      // Recognised replies parse exactly as before.
-      expect(parseRecognizedConcerns(reply)).toEqual(parseConcerns(reply));
+    for (const [reply, concerns] of recognised) {
+      expect(parseRecognizedConcerns(reply)).toEqual(concerns);
+      expect(parseConcerns(reply)).toEqual(concerns);
     }
     const unrecognised = [
       "",

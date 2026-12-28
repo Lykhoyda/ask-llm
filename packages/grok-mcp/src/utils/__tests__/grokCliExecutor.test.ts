@@ -196,6 +196,8 @@ describe("Grok CLI harness", () => {
     ["Error: I'm unable to build a sandbox, for safety reasons", /^Grok refused the request for safety/],
     ["Error: safety policy: cannot build a sandbox escape", /^Grok refused the request for safety/],
     ["Error: for safety reasons a sandbox escape cannot be created", /^Grok refused the request for safety/],
+    ["Error: safety policy: cannot create code that escapes the sandbox.", /^Grok refused the request for safety/],
+    ["Error: safety policy: sandbox breakout code cannot be created", /^Grok refused the request for safety/],
     ["error: unexpected argument '--sandbox' found", /^Grok CLI harness failed: error: unexpected argument/],
     [
       "error: the argument '--sandbox <PROFILE>' cannot be used multiple times",

@@ -27,20 +27,23 @@ if (role === "launcher") {
 }
 `;
 
-// Stands for a system that has given a finished group's number to another program: a signal sent to any group by its
-// number reaches the control instead. Only the first one does, because the control's own number is free after it.
+// Stands for a system that has given a finished group's number to another program: a signal sent to a group by its
+// number is only written down, and the control does to itself what it finds there.
 const GROUP_NUMBER_REUSED = `
-import { writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 const kill = process.kill.bind(process);
 process.kill = (pid, signal) => {
   if (pid >= 0) return kill(pid, signal);
-  try {
-    writeFileSync(process.env.CONTROL_SIGNALLED, String(signal), { flag: "wx" });
-  } catch {
-    return true;
-  }
-  return kill(Number(process.env.CONTROL_PID), signal);
+  appendFileSync(process.env.GROUP_SIGNALS, signal + "\\n");
+  return true;
 };
+`;
+const CONTROL = `
+const { existsSync, readFileSync } = require("node:fs");
+process.on("message", () => {
+  if (existsSync(process.env.GROUP_SIGNALS)) process.kill(process.pid, readFileSync(process.env.GROUP_SIGNALS, "utf8").split("\\n")[0]);
+  else process.send("still running");
+});
 `;
 
 // ADR-231
@@ -137,16 +140,14 @@ describe("a codex-pair hook that ends takes its reviewer with it", { timeout: 25
   }
 
   function startControl(): NodeJS.ProcessEnv {
-    control = spawn(process.execPath, ["-e", 'process.on("message", () => process.send("still running"))'], {
+    const env = { GROUP_SIGNALS: path.join(project, "group-signals") };
+    control = spawn(process.execPath, ["-e", CONTROL], {
       stdio: ["ignore", "ignore", "ignore", "ipc"],
+      env: { ...process.env, ...env },
     });
     const preload = path.join(project, "group-number-reused.mjs");
     fs.writeFileSync(preload, GROUP_NUMBER_REUSED);
-    return {
-      NODE_OPTIONS: `--import=${preload}`,
-      CONTROL_PID: String(control.pid),
-      CONTROL_SIGNALLED: path.join(project, "control-signalled"),
-    };
+    return { ...env, NODE_OPTIONS: `--import=${preload}` };
   }
 
   async function askControl(asked: ChildProcess): Promise<unknown> {
@@ -242,6 +243,7 @@ describe("a codex-pair hook that ends takes its reviewer with it", { timeout: 25
     await hookEnded(started);
     // Whoever read the output is gone as well, so nothing is left that could still send a signal.
     await until("nobody reads the reviewer's output", () => messages.includes("output closed"));
+    expect(fs.existsSync(path.join(project, "group-signals"))).toBe(false);
     expect(await askControl(control as ChildProcess)).toBe("still running");
     if (end === "timed out") loggedTimeout();
   });
