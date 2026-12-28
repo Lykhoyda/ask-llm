@@ -4,6 +4,15 @@ import { spawn } from "node:child_process";
 import { CLAUDE_PAIR_MODEL } from "./pair-semantics.mts";
 import { IS_WINDOWS, terminateProcessTree } from "./process.mts";
 
+type ModelUsage = Record<string, { inputTokens?: number; outputTokens?: number }>;
+
+// Claude Code can answer with another model, without an error, when an organization restricts the requested one or
+// the provider refuses it. Side calls share modelUsage, so the most tokens mark the reviewer, as in claudeExecutor.
+function answeringModel(modelUsage: ModelUsage | undefined): string | undefined {
+  const tokens = (usage: ModelUsage[string]) => (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  return Object.entries(modelUsage ?? {}).sort(([, a], [, b]) => tokens(b) - tokens(a))[0]?.[0];
+}
+
 export function runClaudeReview(
   prompt: string,
   timeoutMs: number,
@@ -57,6 +66,10 @@ export function runClaudeReview(
         }
         if (typeof output.result !== "string" || !output.result.trim())
           return fail("Claude returned no review", "parse_failed");
+        const model = answeringModel(output.modelUsage);
+        if (model && !model.toLowerCase().includes(CLAUDE_PAIR_MODEL)) {
+          return fail(`Claude Code answered with ${model} instead of ${CLAUDE_PAIR_MODEL}`, "error");
+        }
         resolve({ response: output.result, fellBack: false });
       } catch {
         fail("Claude returned invalid JSON", "parse_failed");

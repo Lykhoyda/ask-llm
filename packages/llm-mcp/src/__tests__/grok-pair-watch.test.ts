@@ -99,7 +99,7 @@ process.stdin.on('end', () => {
   if (process.env.REVIEW_FAIL === '1') { console.log(JSON.stringify({is_error:true, result:'review unavailable'})); return; }
   const findings = process.env.REVIEW_FINDINGS ? JSON.parse(process.env.REVIEW_FINDINGS) : [{severity:'high',title:'Review note',body:'Check the invariant',file:'file.ts',line_start:1}];
   const result = JSON.stringify({verdict:'needs-attention', findings});
-  console.log(JSON.stringify(${JSON.stringify(name)} === 'codex' ? {type:'item.completed',item:{type:'agent_message',text:result}} : {subtype:'success',result}));
+  console.log(JSON.stringify(${JSON.stringify(name)} === 'codex' ? {type:'item.completed',item:{type:'agent_message',text:result}} : {subtype:'success',result,modelUsage:process.env.CLAUDE_MODEL_USAGE ? JSON.parse(process.env.CLAUDE_MODEL_USAGE) : undefined}));
 });
 `,
         { mode: 0o755 },
@@ -327,5 +327,23 @@ process.stdin.on('end', () => {
     writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
     env.REVIEW_FAIL = "1";
     expect(run()).toContain("review failed: review unavailable");
+  });
+
+  // Intent: the Claude pair reviewer has no fallback and fails where its pinned model is unavailable (ADR-226).
+  it("reports a failed review when Claude Code answers with another model", () => {
+    writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
+    env.CLAUDE_MODEL_USAGE = JSON.stringify({ "claude-opus-5-5": { inputTokens: 2400, outputTokens: 310 } });
+    const note = run();
+    expect(note).toContain("review failed: Claude Code answered with claude-opus-5-5 instead of claude-opus-5-6");
+    expect(note).not.toContain("Review note");
+  });
+
+  it("accepts the pinned model's review beside a smaller side call to another model", () => {
+    writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
+    env.CLAUDE_MODEL_USAGE = JSON.stringify({
+      "claude-haiku-5-5": { inputTokens: 350, outputTokens: 12 },
+      "claude-opus-5-6": { inputTokens: 2400, outputTokens: 310 },
+    });
+    expect(run()).toContain("Review note");
   });
 });
