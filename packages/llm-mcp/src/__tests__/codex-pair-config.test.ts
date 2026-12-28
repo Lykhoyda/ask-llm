@@ -152,7 +152,7 @@ describe("pair configuration contract (ADR-079/187/192)", () => {
   it("resolves Claude's fixed model and provider-specific timeout", () => {
     expect(resolveConfig({ reviewer: "claude", model: "ignored" }, "grok", env, defaults)).toMatchObject({
       reviewer: "claude",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       timeoutMs: 600000,
     });
     expect(

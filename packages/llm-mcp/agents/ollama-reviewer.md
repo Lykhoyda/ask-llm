@@ -2,6 +2,7 @@
 name: ollama-reviewer
 description: Runs a focused local Ollama code review with confidence-based filtering and source verification. Runs entirely locally, so no project data leaves the machine.
 model: opus
+effort: high
 color: yellow
 tools:
   - Bash

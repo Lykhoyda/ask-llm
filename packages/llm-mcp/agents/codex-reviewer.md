@@ -2,6 +2,7 @@
 name: codex-reviewer
 description: Runs a focused Codex code review with confidence-based filtering and source verification. Use for a second opinion on code changes, diffs, or architecture decisions.
 model: opus
+effort: high
 color: green
 tools:
   - Bash

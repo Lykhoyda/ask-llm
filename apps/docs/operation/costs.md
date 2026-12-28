@@ -14,7 +14,7 @@ Hosted CLI providers (Gemini, Codex, Claude, Antigravity) auto-select a sensible
 |---|---|---|---|
 | Gemini | `gemini-4-neon` | `gemini-3.8-flash` | `RESOURCE_EXHAUSTED` quota error or "exhausted your capacity" pattern |
 | Codex | `gpt-6.2-sol` | `gpt-6.1-terra` | Quota errors (`rate_limit_exceeded`, `429`, `insufficient_quota`) |
-| Claude | `opus` (Opus 5.5, `claude-opus-5-5`) | `sonnet` | Claude Code native fallback when Opus is overloaded or unavailable |
+| Claude | `opus` (Opus 5.6, `claude-opus-5-6`, on most plans) | `sonnet` | Claude Code native fallback when Opus is overloaded or unavailable |
 | Grok | `grok-4.7` (`reasoning.effort=high`) | none | Every error is terminal; requested ID is sent unchanged |
 | Antigravity | Submits `gemini-4-neon` with `--effort high` | Submits `gemini-4-hydrogen` on a rate limit. Retries once without `--model` if agy rejects a shipped slug, unless the call set `model` or `reasoningEffort`. Both retain the effective effort (per-call `reasoningEffort`, then `ASK_ANTIGRAVITY_EFFORT`, then `high`). `noFallback: true` skips both retries and follows `ASK_ANTIGRAVITY_SANDBOX`. | Rate limit or model-unavailable error for a shipped slug |
 | Ollama | `qwen3.8:27b` | none | Local, no fallback; a missing model returns a clear `ollama pull` error |
@@ -36,7 +36,7 @@ Different providers excel at different things. Pick by what you're doing, not by
 | Task | Suggested provider | Why |
 |---|---|---|
 | Targeted code reasoning, refactor critique | **Codex** | GPT-6.2 Sol is the default; see [Codex Pair](/advanced/codex-pair#configuration-knobs) for pair-review defaults |
-| Claude second opinion while working in Codex | **Claude** | Opus 5.5 (`opus`) review through Claude Code CLI, with native session continuation and read-only file access |
+| Claude second opinion while working in Codex | **Claude** | Opus 5.6 (`opus`) review through Claude Code CLI, with native session continuation and read-only file access |
 | Grok 4.7 independent critique | **Grok** | Exact model selection, configurable reasoning depth, structured JSON Schema output |
 | Private / air-gapped analysis | **Ollama** | Runs locally, nothing leaves your machine |
 | Antigravity second opinion | **Antigravity** | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically on Linux and macOS, or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start). See [Google's Antigravity terms and account checks](/providers/antigravity). |

@@ -1,6 +1,6 @@
 # Grok CLI per-edit pairing
 
-Use this adapter on Grok CLI 1.0.70 or newer. The worker is Grok; the reviewer is Codex Sol by default (`gpt-6.2-sol`, high effort), or opt-in Claude Opus 5.5 (`claude-opus-5-5`). This is one hook with a reviewer setting. Cursor Agent's per-edit adapter and Codex CLI per-edit hooks are outside this integration.
+Use this adapter on Grok CLI 1.0.70 or newer. The worker is Grok; the reviewer is Codex Sol by default (`gpt-6.2-sol`, high effort), or opt-in Claude Opus 5.6 (`claude-opus-5-6`). This is one hook with a reviewer setting. Cursor Agent's per-edit adapter and Codex CLI per-edit hooks are outside this integration.
 
 ## Setup
 
@@ -14,7 +14,7 @@ Use this adapter on Grok CLI 1.0.70 or newer. The worker is Grok; the reviewer i
    Project invariants for the reviewer.
    ```
 
-   Set `reviewer: claude` for Opus 5.5. The sole setting is marker `reviewer`, defaulting to `codex`. Unknown settings refuse without calling a reviewer. A reviewer cannot review its own family's edits: selecting Claude in the Claude Code hook refuses. Existing Claude Code defaults and debounce behavior are unchanged. Codex model/effort/fallback settings retain their existing meaning; the Claude option always pins Opus 5.5, has no fallback, and uses marker `timeoutMs`, then `ASK_CLAUDE_TIMEOUT_MS`, then 600 seconds.
+   Set `reviewer: claude` for Opus 5.6, which needs Claude Code 2.1.354 or later and an account that can use the model (on Enterprise plans an admin must allow it first). The sole setting is marker `reviewer`, defaulting to `codex`. Unknown settings refuse without calling a reviewer. A reviewer cannot review its own family's edits: selecting Claude in the Claude Code hook refuses. Existing Claude Code defaults and debounce behavior are unchanged. Codex model/effort/fallback settings retain their existing meaning; the Claude option always pins Opus 5.6, has no fallback, and uses marker `timeoutMs`, then `ASK_CLAUDE_TIMEOUT_MS`, then 600 seconds.
 3. Have the user register the following as their own `~/.grok/hooks/ask-llm-pair.json`, replacing `<package-root>` with the absolute installed directory. With a custom `GROK_HOME`, use `$GROK_HOME/hooks/ask-llm-pair.json`. Setup does not install this file automatically. Keep only one pair hook registration; this adapter replaces any imported Claude pair hook for Grok.
 
    ```json

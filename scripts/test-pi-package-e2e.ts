@@ -309,7 +309,7 @@ const provider = "claude";
 const args = process.argv.slice(2);
 const input = fs.readFileSync(0, "utf8");
 ${recordPair}
-console.log(JSON.stringify({ type: "result", subtype: "success", result: "[HIGH] PI_CLAUDE_FINDING", modelUsage: { "claude-opus-5-5-20261101": { inputTokens: 1 } } }));
+console.log(JSON.stringify({ type: "result", subtype: "success", result: "[HIGH] PI_CLAUDE_FINDING", modelUsage: { "claude-opus-5-6-20261101": { inputTokens: 1 } } }));
 `;
 const fakeGemini = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -809,7 +809,7 @@ try {
   await pairWriteAcrossSelection("raceclaude", "xai");
   finding = await waitForMessage("PI_CLAUDE_FINDING");
   invariant(
-    JSON.stringify(finding.data?.messages).includes("observed claude-opus-5-5-20261101, effort unknown"),
+    JSON.stringify(finding.data?.messages).includes("observed claude-opus-5-6-20261101, effort unknown"),
     "Claude finding omitted the observed model",
   );
   invariant(
@@ -838,7 +838,7 @@ try {
   const [claudeReview] = claudeCalls;
   invariant(
     claudeReview.cwd === canonicalProject &&
-      claudeReview.args.includes("claude-opus-5-5") &&
+      claudeReview.args.includes("claude-opus-5-6") &&
       claudeReview.args.includes("--safe-mode") &&
       claudeReview.args.includes("Read,Glob,Grep") &&
       claudeReview.args.includes("dontAsk") &&

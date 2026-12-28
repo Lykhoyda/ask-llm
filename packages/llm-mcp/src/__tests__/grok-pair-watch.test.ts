@@ -96,10 +96,11 @@ let prompt = '';
 process.stdin.on('data', chunk => prompt += chunk);
 process.stdin.on('end', () => {
   fs.appendFileSync(process.env.CAPTURE, JSON.stringify({name: ${JSON.stringify(name)}, args: process.argv.slice(2), prompt}) + '\\n');
+  if (process.env.CLAUDE_REFUSAL) { console.log(JSON.stringify({type:'result',subtype:'success',is_error:true,result:process.env.CLAUDE_REFUSAL})); process.exitCode = 1; return; }
   if (process.env.REVIEW_FAIL === '1') { console.log(JSON.stringify({is_error:true, result:'review unavailable'})); return; }
   const findings = process.env.REVIEW_FINDINGS ? JSON.parse(process.env.REVIEW_FINDINGS) : [{severity:'high',title:'Review note',body:'Check the invariant',file:'file.ts',line_start:1}];
   const result = JSON.stringify({verdict:'needs-attention', findings});
-  console.log(JSON.stringify(${JSON.stringify(name)} === 'codex' ? {type:'item.completed',item:{type:'agent_message',text:result}} : {subtype:'success',result}));
+  console.log(JSON.stringify(${JSON.stringify(name)} === 'codex' ? {type:'item.completed',item:{type:'agent_message',text:result}} : {subtype:'success',result,modelUsage:process.env.CLAUDE_MODEL_USAGE ? JSON.parse(process.env.CLAUDE_MODEL_USAGE) : undefined}));
 });
 `,
         { mode: 0o755 },
@@ -163,11 +164,11 @@ process.stdin.on('end', () => {
   it("selects pinned Claude Opus with a hard read-tool boundary and a separate cache", () => {
     run();
     writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
-    expect(run()).toContain("claude / claude-opus-5-5");
+    expect(run()).toContain("claude / claude-opus-5-6");
     const call = calls()[1];
     expect(call.name).toBe("claude");
     expect(call.args).toEqual(
-      expect.arrayContaining(["--model", "claude-opus-5-5", "--safe-mode", "--tools", "Read,Glob,Grep"]),
+      expect.arrayContaining(["--model", "claude-opus-5-6", "--safe-mode", "--tools", "Read,Glob,Grep"]),
     );
     expect(call.args).not.toContain("--fallback-model");
     expect(call.prompt).toContain("export const x = 1;");
@@ -178,14 +179,14 @@ process.stdin.on('end', () => {
       .split("\n")
       .map((line) => JSON.parse(line));
     expect(entries.slice(-2)).toMatchObject([
-      { verdict: "concerns", reviewer: "claude", model: "claude-opus-5-5", reasoningEffort: "unknown" },
-      { verdict: "cached", reviewer: "claude", model: "claude-opus-5-5", reasoningEffort: "unknown" },
+      { verdict: "concerns", reviewer: "claude", model: "claude-opus-5-6", reasoningEffort: "unknown" },
+      { verdict: "cached", reviewer: "claude", model: "claude-opus-5-6", reasoningEffort: "unknown" },
     ]);
   });
 
   it.each([
     ["codex", "gpt-6.2-sol"],
-    ["claude", "claude:claude-opus-5-5"],
+    ["claude", "claude:claude-opus-5-6"],
   ])("reuses attribution-less %s entries under the original cache key", (reviewer, cacheModel) => {
     const projectContext = "Project context";
     const filePath = join(root, "file.ts");
@@ -327,5 +328,32 @@ process.stdin.on('end', () => {
     writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
     env.REVIEW_FAIL = "1";
     expect(run()).toContain("review failed: review unavailable");
+  });
+
+  // Intent: someone without access to the pinned model learns why each review failed (ADR-226).
+  it("shows the reason Claude Code printed when it exits with an error", () => {
+    writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
+    // Printed by Claude Code 2.1.358, with exit code 1 and an empty stderr, when the endpoint answers 404 for the model.
+    env.CLAUDE_REFUSAL =
+      "There's an issue with the selected model (claude-opus-5-6). It may not exist or you may not have access to it. Run --model to pick a different model.";
+    expect(run()).toContain("review failed: There's an issue with the selected model (claude-opus-5-6).");
+  });
+
+  // Intent: the Claude pair reviewer has no fallback and fails where its pinned model is unavailable (ADR-226).
+  it("reports a failed review when Claude Code answers with another model", () => {
+    writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
+    env.CLAUDE_MODEL_USAGE = JSON.stringify({ "claude-opus-5-5": { inputTokens: 2400, outputTokens: 310 } });
+    const note = run();
+    expect(note).toContain("review failed: Claude Code answered with claude-opus-5-5 instead of claude-opus-5-6");
+    expect(note).not.toContain("Review note");
+  });
+
+  it("accepts the pinned model's review beside a smaller side call to another model", () => {
+    writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
+    env.CLAUDE_MODEL_USAGE = JSON.stringify({
+      "claude-haiku-5-5": { inputTokens: 350, outputTokens: 12 },
+      "claude-opus-5-6": { inputTokens: 2400, outputTokens: 310 },
+    });
+    expect(run()).toContain("Review note");
   });
 });

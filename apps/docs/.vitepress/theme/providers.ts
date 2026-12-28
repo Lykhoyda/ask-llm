@@ -47,7 +47,7 @@ export const PROVIDER_DOCS: Record<ProviderId, ProviderDoc> = {
     defaultModel: "opus",
     fallbackModel: "sonnet",
     tier: "hero",
-    tagline: "Opus 5.5 read-only reviewer for Codex CLI and other non-Claude hosts. The reverse path.",
+    tagline: "Opus 5.6 read-only reviewer for Codex CLI and other non-Claude hosts. The reverse path.",
     tools: ["ask-claude", "get-usage-stats", "ping"],
     docPath: "/providers/claude",
   },

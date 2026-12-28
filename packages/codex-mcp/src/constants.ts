@@ -114,8 +114,9 @@ export const CLI = {
 // workspace-write session sends those requests to a reviewer model, which can
 // approve a command outside the sandbox (ADR-225). `never` stops the requests; the
 // `user` reviewer makes `exec` reject them where a managed policy forbids `never`.
-// `exec` has no flag for either, and `exec resume` keeps the saved thread's values
-// unless `-c` names them.
+// `exec` has no flag for the policy. Its `--approvals-reviewer` flag is new in 0.180.0,
+// and older versions reject it, so both go through `-c`. `exec resume` keeps the saved
+// thread's values unless they are named again.
 export const NO_SELF_APPROVAL_CONFIG = ['approval_policy="never"', 'approvals_reviewer="user"'] as const;
 
 // JSON Schema handed to `codex exec --output-schema <file>` for ask-codex-edit.

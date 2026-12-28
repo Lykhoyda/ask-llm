@@ -98,7 +98,7 @@ export const WORKFLOW_MODEL_PINS = {
   // Gemini CLI brainstorm participant; agy lists only tiered ids, so /carbon-review sends gemini-4-carbon-high.
   carbon: "gemini-4-carbon",
   // Opt-in Claude reviewer for codex-pair on Grok CLI and Pi.
-  pairClaudeReviewer: "claude-opus-5-5",
+  pairClaudeReviewer: "claude-opus-5-6",
 } as const;
 
 export const INSTALL_HINTS: Record<string, string> = {

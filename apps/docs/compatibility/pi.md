@@ -113,7 +113,7 @@ Plain markers use the defaults. A setting below the initial fence is project con
 | Codex `model` | Marker, `ASK_CODEX_MODEL`, then `gpt-6.2-sol` |
 | Codex `reasoningEffort` | Marker, `ASK_CODEX_REASONING_EFFORT`, then `high`. Accepted values are `low`, `medium`, `high`, `xhigh`, `max`, and `ultra`. CLI and model support determines which values work. |
 | Codex `fallbackModel` | Marker, `ASK_CODEX_FALLBACK_MODEL`, then `gpt-6.1-terra`. A primary quota failure can make one attempt at a distinct configured fallback on the same CLI and account. |
-| Claude model and effort | The Claude CLI always selects `claude-opus-5-5`. Effort is unknown and there is no fallback. Codex pins and `ASK_CLAUDE_MODEL` do not influence this route. |
+| Claude model and effort | The Claude CLI always selects `claude-opus-5-6`. It needs Claude Code 2.1.354 or later and an account that can use Opus 5.6. Effort is unknown and there is no fallback. Codex pins and `ASK_CLAUDE_MODEL` do not influence this route. |
 | `timeoutMs` | Per attempt, marker then `ASK_CODEX_TIMEOUT_MS` or `ASK_CLAUDE_TIMEOUT_MS`. Codex also uses legacy `GMCPT_TIMEOUT_MS` before its 800000 ms default. Claude defaults to 600000 ms. |
 | `debounceMs` and `debounceMaxMs` | Marker, `ASK_CODEX_DEBOUNCE_MS` and `ASK_CODEX_DEBOUNCE_MAX_MS`, then 15000 and 60000 ms. A zero settle delay is valid. The cap must be positive. |
 | `maxFileBytes` | Positive UTF-8 byte cap from the marker, `CODEX_PAIR_MAX_FILE_BYTES`, then 20000 bytes. Oversized file or marker content gets a partial view. |

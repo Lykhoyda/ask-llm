@@ -19,7 +19,7 @@ const CALL_TIMEOUT_MS = 20 * 60_000;
 export const REVIEWERS = [
     { id: "codex-sol", provider: "codex", model: "gpt-6.2-sol", pool: "codex" },
     { id: "codex-astra", provider: "codex", model: "gpt-6.3-astra", pool: "codex" },
-    { id: "claude-opus", provider: "claude", model: "claude-opus-5-5", pool: "claude" },
+    { id: "claude-opus", provider: "claude", model: "claude-opus-5-6", pool: "claude" },
     { id: "claude-fable", provider: "claude", model: "claude-fable-5-2", pool: "claude" },
     { id: "antigravity-neon", provider: "antigravity", model: "gemini-4-neon", pool: "antigravity-gemini" },
     { id: "antigravity-carbon", provider: "antigravity", model: "gemini-4-carbon-high", pool: "antigravity-gemini" },

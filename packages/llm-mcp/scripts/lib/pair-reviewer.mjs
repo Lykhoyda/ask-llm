@@ -2,6 +2,22 @@
 import { spawn } from "node:child_process";
 import { CLAUDE_PAIR_MODEL } from "./pair-semantics.mjs";
 import { IS_WINDOWS, terminateProcessTree } from "./process.mjs";
+// Claude Code can answer with another model, without an error, when an organization restricts the requested one or
+// the provider refuses it. Side calls share modelUsage, so the most tokens mark the reviewer, as in claudeExecutor.
+function answeringModel(modelUsage) {
+    const tokens = (usage) => (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+    return Object.entries(modelUsage ?? {}).sort(([, a], [, b]) => tokens(b) - tokens(a))[0]?.[0];
+}
+// Claude Code prints some failures, such as a refused model, as the JSON result on stdout and leaves stderr empty.
+function printedFailure(stdout) {
+    try {
+        const { result } = JSON.parse(stdout);
+        return typeof result === "string" && result.trim() ? result : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 export function runClaudeReview(prompt, timeoutMs, cwd) {
     return new Promise((resolve, reject) => {
         const child = spawn("claude", [
@@ -40,7 +56,7 @@ export function runClaudeReview(prompt, timeoutMs, cwd) {
         child.on("close", (code) => {
             clearTimeout(timer);
             if (code !== 0)
-                return fail(stderr || `claude exit ${code}`, "error");
+                return fail(printedFailure(stdout) ?? (stderr || `claude exit ${code}`), "error");
             try {
                 const output = JSON.parse(stdout);
                 if (output.is_error || (output.subtype && output.subtype !== "success")) {
@@ -48,6 +64,10 @@ export function runClaudeReview(prompt, timeoutMs, cwd) {
                 }
                 if (typeof output.result !== "string" || !output.result.trim())
                     return fail("Claude returned no review", "parse_failed");
+                const model = answeringModel(output.modelUsage);
+                if (model && !model.toLowerCase().includes(CLAUDE_PAIR_MODEL)) {
+                    return fail(`Claude Code answered with ${model} instead of ${CLAUDE_PAIR_MODEL}`, "error");
+                }
                 resolve({ response: output.result, fellBack: false });
             }
             catch {
