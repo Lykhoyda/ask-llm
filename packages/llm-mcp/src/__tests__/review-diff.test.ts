@@ -92,9 +92,11 @@ describe("the reviewed range", () => {
 
   it("covers the whole repository when it starts in a subfolder", () => {
     write("sub/inner.ts", "export const inner = 1;\n");
+    write("top.ts", "export const top = 1;\n");
     const result = parse(spawnSync(process.execPath, [SCRIPT], { cwd: path.join(repo, "sub"), env, encoding: "utf8" }));
     expect(result.diff).toContain("committed = 1");
     expect(result.diff).toContain("+++ b/sub/inner.ts");
+    expect(result.diff).toContain("+++ b/top.ts");
   });
 
   it("uses the remote's default branch before a local one of a common name", () => {
@@ -189,6 +191,20 @@ describe("the reviewed range", () => {
     const result = review();
     expect(result.diff).toContain("staged bug");
     expect(result.stdout).toContain("Staged versions that differ from disk: 1");
+  });
+
+  it("sees a same-size edit made in the same second as the last git command", () => {
+    // Whole seconds, as git compares them: the file, its index entry and the index all carry one time.
+    const second = Math.floor(Date.now() / 1000) - 5;
+    const file = path.join(repo, "app.ts");
+    fs.utimesSync(file, second, second);
+    git("update-index", "--refresh");
+    write("app.ts", "export const app = 2;\n");
+    fs.utimesSync(file, second, second);
+    fs.utimesSync(path.join(repo, ".git", "index"), second, second);
+    // ctime cannot be set, so git must compare on mtime and size alone here.
+    git("config", "core.trustctime", "false");
+    expect(review().diff).toContain("app = 2");
   });
 
   it("applies path filters and counts what they left out", () => {
