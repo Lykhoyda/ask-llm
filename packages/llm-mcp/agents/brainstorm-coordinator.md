@@ -2,6 +2,7 @@
 name: brainstorm-coordinator
 description: Coordinates multi-LLM brainstorming by forming an independent host-model view before consulting external providers, then cross-checking and synthesizing evidence, disagreements, and actionable recommendations.
 model: opus
+effort: high
 color: magenta
 tools:
   - Bash

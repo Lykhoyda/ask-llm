@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-226: Set high effort on every Opus agent, and benchmark Opus 5.6
+
+**Status:** Accepted (2026-12-28)
+
+**Context:** Claude Code 2.1.354 makes Opus 5.6 (`claude-opus-5-6`) the `opus` alias on most plans and clouds; Enterprise plans keep Opus 5.5 until an admin allows 5.6. The Claude provider default and ten plugin agents use the alias, so they move without a change here. `astra-reviewer`, `carbon-reviewer` and `sol-reviewer` set `effort: high`; the other seven set none. A subagent without `effort` runs at the session's level when it shares the session's model, and otherwise at the model's default. That default was `high` for Opus 5 and earlier and is `medium` from Opus 5.5. Claude Code 2.1.358 requests, captured by a local stand-in for the Messages API from a Sonnet session, confirmed `claude-opus-5-6` at `medium` for those seven and at `high` for the other three.
+
+**Decision:** Set `effort: high` on `antigravity-reviewer`, `brainstorm-coordinator`, `codex-reviewer`, `codex-verifier`, `gemini-reviewer`, `grok-reviewer` and `ollama-reviewer`. Each checks claims or findings against source before reporting, the same job as the three that already set it. Every agent must now declare an effort. Move the review recall benchmark's `claude-opus` reviewer to `claude-opus-5-6`, because it measures the model the Claude provider uses by default.
+
+**Consequences:** These agents no longer follow the session: a session at `low` or `medium` spends more Claude tokens on them, and one at `xhigh` or `max` spends fewer. `CLAUDE_CODE_EFFORT_LEVEL` still overrides the field. Anthropic suggests starting Opus 5.6 at `medium`; no quality comparison of the two levels was run on these agents. Published `claude-opus` benchmark results were measured on Opus 5.5, so use a new `--out` folder for 5.6 runs. The opt-in Claude pair reviewer keeps its exact `claude-opus-5-5` pin, which is a separate choice.
+
 ## ADR-225: Turn off Codex approval requests on every executor call
 
 **Status:** Accepted (2026-12-23). Corrects ADR-075, which said `codex exec` implies approval policy `never`.

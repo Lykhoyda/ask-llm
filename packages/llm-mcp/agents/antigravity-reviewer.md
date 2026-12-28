@@ -2,6 +2,7 @@
 name: antigravity-reviewer
 description: Reviews code changes through Google's Antigravity CLI with OS-sandbox isolation on Linux and macOS, confidence-based filtering, and source verification.
 model: opus
+effort: high
 color: cyan
 tools:
   - Bash

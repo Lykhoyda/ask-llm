@@ -2,6 +2,7 @@
 name: grok-reviewer
 description: Runs a focused Grok review through the metered xAI API, then verifies findings against source. Never changes billing or substitutes another model.
 model: opus
+effort: high
 color: blue
 tools:
   - Bash

@@ -2,6 +2,7 @@
 name: codex-verifier
 description: Verifies the assistant's claims against actual state using OpenAI Codex with a read-only tool surface. Decomposes the assistant's last message and the diff into atomic claims, proves or disproves each with deterministic evidence, returns STATUS + CONFIDENCE on a five-grade ladder. Use when you want to confirm what was actually done versus what was claimed — not to find new issues. Distinct from `codex-reviewer` (issue hunt) by contract.
 model: opus
+effort: high
 color: cyan
 tools:
   - Bash

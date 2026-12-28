@@ -107,6 +107,12 @@ describe("agents/", () => {
     expect(frontmatter.color).toBeTruthy();
   });
 
+  // Intent: ADR-226. Without `effort`, an agent runs at whatever level the session or model default gives it.
+  it.each(expectedAgents)("%s sets its own effort level", (agentFile) => {
+    const { frontmatter } = parseMarkdownFrontmatter(readFile(`agents/${agentFile}`));
+    expect(["low", "medium", "high", "xhigh", "max"]).toContain(frontmatter.effort);
+  });
+
   it("each reviewer agent has its provider's MCP tool in the tools list", () => {
     const cases: Array<{ file: string; tool: string }> = [
       { file: "gemini-reviewer.md", tool: "mcp__gemini__ask-gemini" },

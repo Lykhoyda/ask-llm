@@ -2,6 +2,7 @@
 name: gemini-reviewer
 description: Deprecated with the Gemini CLI provider; prefer antigravity-reviewer or carbon-reviewer. Runs a focused Gemini code review with confidence-based filtering and source verification. Use for a second opinion on code changes, diffs, or architecture decisions.
 model: opus
+effort: high
 color: cyan
 tools:
   - Bash
