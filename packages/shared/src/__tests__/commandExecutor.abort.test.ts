@@ -1,9 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { executeCommand } from "../commandExecutor.js";
+
+// The first spawn would otherwise read PATH from the developer's interactive login shell, whose startup can use up
+// the whole test limit.
+beforeAll(() => {
+  vi.stubEnv("ASK_LLM_PATH", process.env.PATH);
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("executeCommand AbortSignal", () => {
   it("terminates and rejects an active provider command when the caller aborts", async () => {

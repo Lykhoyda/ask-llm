@@ -348,6 +348,9 @@ it("uses one ten-file bound across known repositories and excludes ignored, dele
   for (let i = 0; i < 3; i++) shellWrite(`sibling-${i}.ts`, undefined, sibling);
 
   stop();
+  // Ten real reviews run one after another here. Each report starts a process that competes with them, so wait for the
+  // last review to start before polling it.
+  await expect.poll(receivedCalls, { timeout: 7000 }).toBe(10);
   await expect
     .poll(() => report(), { timeout: 5000 })
     .toEqual([
@@ -360,7 +363,7 @@ it("uses one ten-file bound across known repositories and excludes ignored, dele
   );
   expect(log(unknown)).toEqual([]);
   expect([...log(), ...log(sibling)].filter((entry) => entry.source === "catch-up")).toHaveLength(10);
-});
+}, 8000);
 
 it("allows the marker to disable turn-end catch-up while leaving activation enabled", async () => {
   marker("catchUpOnStop: false");

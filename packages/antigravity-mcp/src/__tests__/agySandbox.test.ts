@@ -31,6 +31,9 @@ describe("Antigravity OS sandbox launcher (ADR-216)", () => {
   beforeEach(() => {
     scratch = mkdtempSync(join(tmpdir(), "agy-sandbox-test-"));
     vi.spyOn(Logger, "warn").mockImplementation(() => {});
+    // The first probe would otherwise read PATH from the developer's interactive login shell, whose startup can use up
+    // the whole test limit.
+    vi.stubEnv("ASK_LLM_PATH", process.env.PATH);
   });
 
   afterEach(() => {
