@@ -72,7 +72,8 @@ export function outsideReads(texts, checkout) {
         });
     });
 }
-// A clean home leaves connected apps available, so treat unrecognized tools as outside calls.
+// What Codex says, thinks or plans. Any other item but a command or a web search is a tool that reaches outside, such as
+// an app connected to the signed-in account, which a clean home does not remove.
 const CODEX_OWN_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "file_change", "error"]);
 async function askCodex(model, prompt, cwd) {
     let stream = "";
@@ -93,9 +94,6 @@ async function askCodex(model, prompt, cwd) {
             return [];
         const item = JSON.parse(line).item;
         if (!item || CODEX_OWN_ITEMS.has(item.type))
-            return [];
-        // Code Mode emits commands separately. An exec call with a server or arguments can be a real tool.
-        if (item.type === "tool_call" && item.tool === "exec" && !item.server && item.arguments == null)
             return [];
         if (item.type === "command_execution")
             return [item.command ?? ""];

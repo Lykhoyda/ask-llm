@@ -21,7 +21,7 @@ interface StubPlan {
   replacesSignIn?: boolean;
   /** Codex also loads skills from this folder, wherever its home is. */
   sharedSkills?: string;
-  /** Codex calls an app connected to the signed-in account during each review. */
+  /** Each Codex review reads outside the checkout, searches the web and calls connected tools. */
   connectedApp?: boolean;
 }
 
@@ -138,11 +138,8 @@ function codexExec(prompt: string): void {
       item: { id: "item_4", type: "command_execution", command: "ls ..", exit_code: 0 },
     });
     print({ type: "item.completed", item: { id: "item_5", type: "web_search", query: "fish login shell PATH" } });
-    print({ type: "item.completed", item: { id: "item_6", type: "tool_call", server: "docs", tool: "exec" } });
-    print({
-      type: "item.completed",
-      item: { id: "item_7", type: "tool_call", tool: "exec", arguments: { command: "ls .." } },
-    });
+    const exec = { server: "docs", tool: "exec", arguments: { command: "ls .." } };
+    print({ type: "item.completed", item: { id: "item_6", type: "mcp_tool_call", ...exec, status: "completed" } });
   }
   print({ type: "item.completed", item: { id: "item_1", type: "agent_message", text: reviewText(prompt) } });
   print({ type: "turn.completed", usage: { input_tokens: 24763, cached_input_tokens: 24448, output_tokens: 122 } });

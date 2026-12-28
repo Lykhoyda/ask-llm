@@ -546,10 +546,9 @@ describe("a reviewer that leaves its checkout", () => {
   it("lists outside commands, searches and connected tools without Codex's exec wrapper", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0, connectedApp: true });
     expect(stand.run(["--yes", "--repeats", "1", "--cases", "bug-shell-path"]).status).toBe(0);
-    expect(stand.log()).not.toContain("tool_call tool_call  exec null");
     expect(stand.report()).toContain(
       '- sol/bug-shell-path/1: tool_call mcp_tool_call codex_apps github_fetch_file {"path":"shellPath.ts"}; ' +
-        'ls ..; web_search fish login shell PATH; tool_call tool_call docs exec null; tool_call tool_call  exec {"command":"ls .."}',
+        'ls ..; web_search fish login shell PATH; tool_call mcp_tool_call docs exec {"command":"ls .."}',
     );
   }, 60_000);
 
@@ -558,7 +557,7 @@ describe("a reviewer that leaves its checkout", () => {
     const wrapper = "tool_call tool_call  exec null";
     const files = ["shellPath.ts", "logger.ts", "commandExecutor.ts", "registry.ts", "progressTracker.ts", "index.ts"];
     const reads = files.map((file) => `tool_call mcp_tool_call codex_apps github_fetch_file {"path":"${file}"}`);
-    reads.push('tool_call tool_call  exec {"command":"ls .."}');
+    reads.push('tool_call mcp_tool_call docs exec {"command":"ls .."}');
     const review = { type: "review", caseId: "bug-shell-path", repeat: 1, durationMs: 1000, text: "No findings." };
     const log = [
       { ...review, reviewer: "sol", model: "gpt-6.2-sol", outsideReads: [wrapper] },

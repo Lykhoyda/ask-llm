@@ -171,7 +171,7 @@ export function renderShippedReport(out: string, cases: ReviewCase[], entries: E
   ];
   if (problems.length > 0) lines.push("", "## Failed", "", ...problems.map((problem) => `- ${problem}`));
   const outside = reviews.flatMap((entry) => {
-    // Older logs include Codex's bare exec wrapper. Limit each action separately so later ones stay visible.
+    // Codex logs the command separately from this bare exec wrapper. An MCP tool named exec is a real call.
     const reads = entry.outsideReads.filter((read) => read !== "tool_call tool_call  exec null");
     return reads.length ? [`- ${keyOf(entry)}: ${reads.map((read) => read.slice(0, 400)).join("; ")}`] : [];
   });
