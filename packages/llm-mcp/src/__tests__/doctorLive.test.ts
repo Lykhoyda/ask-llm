@@ -1,4 +1,5 @@
 import { readdirSync, realpathSync } from "node:fs";
+import { dirname } from "node:path";
 import type { DiagnosticReport, ProviderProbe, ProviderSpec } from "@ask-llm/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exerciseProviders } from "../doctorCli.js";
@@ -134,6 +135,7 @@ describe("exerciseProviders", () => {
 describe("runDoctorCli --live", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     vi.doUnmock("../utils/providerSpecs.js");
     vi.doUnmock("../utils/providerModules.js");
     vi.doUnmock("../hosts/detect.js");
@@ -142,6 +144,9 @@ describe("runDoctorCli --live", () => {
 
   async function doctor(args: string[], executor: ExecutorFn) {
     vi.resetModules();
+    // resetModules drops the cached PATH, and without this override each doctor call would read PATH again from the
+    // developer's interactive login shell, whose startup files can use up the whole test limit.
+    vi.stubEnv("ASK_LLM_PATH", dirname(process.execPath));
     vi.doMock("../utils/providerSpecs.js", () => ({
       buildProviderSpecs: async () => [
         {
