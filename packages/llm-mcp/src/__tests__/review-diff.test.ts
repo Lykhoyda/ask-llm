@@ -239,6 +239,7 @@ describe("the reviewed range", () => {
     const behind = review("--base", "main");
     expect(behind.range).toContain("(merge base with origin/main)");
     expect(behind.diff).not.toContain("mainOnly");
+    expect(review("--base", "main~0").range).toContain("(merge base with main~0)");
 
     git("update-ref", "refs/heads/main", "feature");
     git("commit", "-q", "--allow-empty", "-m", "ahead");

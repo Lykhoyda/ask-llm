@@ -108,7 +108,10 @@ function resolveBase(base: string, cwd: string): string {
     if (!remoteCommit) throw new ReviewDiffError(`Base "${base}" is not a branch, tag or commit here.`);
     return remote;
   }
-  const localCommit = resolveCommit(`refs/heads/${base}`, cwd);
+  // Only an exact branch name: rev-parse would also accept refs/heads/main~3, which names one fixed commit.
+  const local = `refs/heads/${base}`;
+  const isBranch = tryGit(["show-ref", "--verify", "--quiet", local], { cwd }).status === 0;
+  const localCommit = isBranch ? resolveCommit(local, cwd) : null;
   const behind =
     localCommit !== null &&
     remoteCommit !== null &&
