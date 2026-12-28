@@ -1,5 +1,5 @@
 // Intent: every review skill reviews the whole branch (commits since the merge base with the default branch, plus
-// staged, unstaged and untracked files), says which range it used, and lists files skipped by secret-like name (ADR-226).
+// staged, unstaged and untracked files), says which range it used, and lists files skipped by secret-like name (ADR-228).
 import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
