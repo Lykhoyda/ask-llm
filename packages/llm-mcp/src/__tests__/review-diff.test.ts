@@ -295,6 +295,7 @@ describe("files whose names suggest secrets", () => {
     git("add", "Credentials.json");
     write(".env", "TOKEN=VALUE-unstaged\n");
     write(".ssh/config", "VALUE-untracked\n");
+    write("deploy/prod.env", "TOKEN=VALUE-suffix\n");
     write("ordinary.ts", "export const ordinary = 1;\n");
 
     const result = review();
@@ -308,6 +309,7 @@ describe("files whose names suggest secrets", () => {
       "Credentials.json",
       "config/settings.txt (renamed from config/.env.old)",
       "deleted.pem",
+      "deploy/prod.env",
     ]);
   });
 

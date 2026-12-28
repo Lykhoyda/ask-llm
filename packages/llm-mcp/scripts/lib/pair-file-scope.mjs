@@ -140,7 +140,7 @@ export function isSecretPath(path) {
     const parts = path.split(sep);
     const name = parts.at(-1) ?? "";
     return (parts.some((part) => part.startsWith(".env") || [".aws", ".gnupg", ".ssh"].includes(part)) ||
-        /\.(?:key|pem|p12|pfx|jks|kdbx)$/.test(name) ||
+        /\.(?:env|key|pem|p12|pfx|jks|kdbx)$/.test(name) ||
         /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|\.?credentials?|\.?secrets?|\.?keys?|service[-_]account)(?:[._-]|$)/.test(name) ||
         [".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials"].includes(name));
 }
