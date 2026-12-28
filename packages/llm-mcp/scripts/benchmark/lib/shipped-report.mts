@@ -53,6 +53,13 @@ export function renderShippedReport(out: string, cases: ReviewCase[], entries: E
     "",
     "The rule picks astra only if it misses at most one more known bug per repeat than sol, with no more findings on healthy changes. Otherwise sol stays.",
   ];
+  const kept = entries.find((entry) => entry.type === "kept");
+  if (kept) {
+    lines.push(
+      "",
+      `The first ${kept.reviews} fable reviews and their judgements come from an earlier run at commit ${kept.commit}. Its sol and astra reviews are left out and repeated here. The allowance counts both runs.`,
+    );
+  }
   if (verdict.missingReviews > 0) {
     lines.push(
       "",

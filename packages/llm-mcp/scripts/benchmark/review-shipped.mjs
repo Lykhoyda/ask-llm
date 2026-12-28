@@ -14,11 +14,12 @@ import { executeCodexCLI } from "@ask-llm/codex-mcp/executor";
 import { parseClaudeWindows, readAllowance } from "./lib/allowance.mjs";
 import { isWeekly, stopReason } from "./lib/budget.mjs";
 import { loadCases } from "./lib/cases.mjs";
+import { cleanCodexHome } from "./lib/codex-home.mjs";
 import { git } from "./lib/git-blame.mjs";
 import { judgePrompt, parseJudgement } from "./lib/judge.mjs";
 import { prepareCheckout, shippedPrompt, shippedPromptTemplate } from "./lib/shipped-prompt.mjs";
 import { renderShippedReport } from "./lib/shipped-report.mjs";
-import { keyOf, readEntries, SHIPPED_REVIEWERS, } from "./lib/shipped-run.mjs";
+import { keptEntries, keyOf, readEntries, SHIPPED_REVIEWERS, } from "./lib/shipped-run.mjs";
 import { CI_MARKERS, subscriptionEnvironment } from "./review-recall.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -29,6 +30,16 @@ const CLAUDE_TIMEOUT_MS = 600_000;
 export const JUDGE_MODEL = "claude-opus-5-6";
 /** The share of each plan's week the owner of the plans allowed for the whole run. */
 const LIMIT = 0.15;
+// Read before the run gives Codex another home.
+const HOME = homedir();
+// What decides a Fable review and its judgement besides this file, relative to the repository.
+const FABLE_SOURCES = [
+    "packages/claude-mcp/src",
+    "packages/shared/src",
+    "packages/llm-mcp/agents/codex-reviewer.md",
+    "packages/llm-mcp/scripts/benchmark/cases",
+    ...["cases", "git-blame", "judge", "shipped-prompt"].map((name) => `packages/llm-mcp/scripts/benchmark/lib/${name}.mts`),
+];
 function isolateEnvironment() {
     const kept = subscriptionEnvironment(process.env);
     for (const name of Object.keys(process.env)) {
@@ -47,7 +58,7 @@ function isolateEnvironment() {
 export function outsideReads(texts, checkout) {
     return texts.filter((text) => {
         const rest = text.replaceAll(checkout, "");
-        if (rest.startsWith("web_search") || rest.includes(homedir()))
+        if (rest.startsWith("web_search") || rest.includes(HOME))
             return true;
         if (/(?:^|[\s'"=:])(?:~|\$HOME|\$\{HOME\})(?:[/\s'"]|$)/.test(rest))
             return true;
@@ -89,10 +100,10 @@ async function askCodex(model, prompt, cwd) {
         actions,
     };
 }
-function askClaude(args, model, prompt, cwd) {
+function askClaude(args, model, prompt, cwd, env) {
     return new Promise((resolveAnswer, reject) => {
         const started = Date.now();
-        const child = spawn("claude", args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+        const child = spawn("claude", args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
         const timer = setTimeout(() => child.kill("SIGKILL"), CLAUDE_TIMEOUT_MS);
         let stdout = "";
         let stderr = "";
@@ -135,20 +146,20 @@ function askClaude(args, model, prompt, cwd) {
         child.stdin.end(prompt);
     });
 }
-function review(reviewer, prompt, checkout) {
+function review(reviewer, prompt, checkout, env) {
     if (reviewer.pool === "codex")
         return askCodex(reviewer.model, prompt, checkout);
     // ask-claude's read-only flags, plus the high effort of the shipped Fable reviewer; the stream carries plan windows.
     const args = buildArgs(reviewer.model, reviewer.model).map((arg) => (arg === "json" ? "stream-json" : arg));
-    return askClaude([...args, "--verbose", "--effort", "high"], reviewer.model, prompt, checkout);
+    return askClaude([...args, "--verbose", "--effort", "high"], reviewer.model, prompt, checkout, env);
 }
-function judge(prompt, cwd) {
+function judge(prompt, cwd, env) {
     const args = ["--print", "--output-format", "stream-json", "--verbose", "--safe-mode", "--tools", ""];
-    return askClaude([...args, "--model", JUDGE_MODEL, "--effort", "high"], JUDGE_MODEL, prompt, cwd);
+    return askClaude([...args, "--model", JUDGE_MODEL, "--effort", "high"], JUDGE_MODEL, prompt, cwd, env);
 }
-function signIns() {
+function signIns(claudeEnv) {
     const codex = spawnSync("codex", ["login", "status"], { encoding: "utf8" });
-    const claude = spawnSync("claude", ["auth", "status"], { encoding: "utf8" });
+    const claude = spawnSync("claude", ["auth", "status"], { env: claudeEnv, encoding: "utf8" });
     const problems = [];
     // An API-key sign-in would bill per token instead of using the plan.
     if (!/Logged in using ChatGPT/i.test(`${codex.stdout}${codex.stderr}`)) {
@@ -166,9 +177,10 @@ function signIns() {
     }
     return problems;
 }
-const USAGE = `Usage: node review-shipped.mjs --out DIR [--check | --report] [--cases ids] [--repeats N] --yes
+const USAGE = `Usage: node review-shipped.mjs --out DIR [--check | --report] [--cases ids] [--repeats N] [--keep-fable-from DIR] --yes
   --check   read both sign-ins and the weekly allowance left, then stop before any review
   --report  write the report again from DIR without any call
+  --keep-fable-from  start DIR with the Fable reviews and the allowance count of an earlier run, which stays as it is
 Run the same command again to go on after a stop. Create DIR/stop to stop after the calls in progress.`;
 async function main() {
     const { values } = parseArgs({
@@ -176,6 +188,7 @@ async function main() {
             out: { type: "string" },
             cases: { type: "string" },
             repeats: { type: "string", default: "2" },
+            "keep-fable-from": { type: "string" },
             check: { type: "boolean" },
             report: { type: "boolean" },
             yes: { type: "boolean" },
@@ -225,13 +238,42 @@ async function main() {
         console.error(`${out} holds a run with another commit, prompt, case list or repeat count. Use a new --out.`);
         return 2;
     }
-    const problems = signIns();
-    if (problems.length > 0) {
-        console.error(`${problems.join(". ")}. No review was started.`);
+    let kept = [];
+    if (values["keep-fable-from"] && !earlier) {
+        try {
+            kept = keptEntries(readEntries(join(resolve(values["keep-fable-from"]), "run.jsonl")), plan, JUDGE_MODEL);
+            const [origin] = kept;
+            const from = origin?.type === "kept" ? origin.commit : "";
+            const changed = git(REPO, ["diff", "--name-only", from, "HEAD", "--", ...FABLE_SOURCES]).trim();
+            if (changed)
+                throw new Error(`These files changed since the earlier run: ${changed.split("\n").join(", ")}`);
+        }
+        catch (error) {
+            console.error(`${error instanceof Error ? error.message : error}. Nothing was kept and no review was started.`);
+            return 2;
+        }
+    }
+    // Claude, and Codex's allowance readings, keep the maintainer's own home. The reading before each Codex review then
+    // refreshes an old sign-in in its own place.
+    const ownEnv = { ...process.env };
+    let codexHome;
+    try {
+        codexHome = cleanCodexHome();
+    }
+    catch (error) {
+        console.error(`${error instanceof Error ? error.message : error}. No review was started.`);
         return 2;
     }
+    // The Codex executor takes its environment from this process.
+    Object.assign(process.env, codexHome.env);
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ask-llm-shipped-review-")));
     try {
+        const problems = signIns(ownEnv);
+        if (problems.length > 0) {
+            console.error(`${problems.join(". ")}. No review was started.`);
+            return 2;
+        }
+        console.log("Codex reviews run without your own AGENTS.md and skills.");
         const readings = () => entries.filter((entry) => entry.type === "allowance");
         const note = (pool, windows, label, closed = false) => record({
             type: "allowance",
@@ -241,10 +283,10 @@ async function main() {
             label,
             ...(closed ? { closed } : {}),
         });
-        const measure = async (pool, label, closed = false) => note(pool, (await readAllowance(pool, scratch, process.env)).windows, label, closed);
+        const measure = async (pool, label, closed = false) => note(pool, (await readAllowance(pool, scratch, ownEnv)).windows, label, closed);
         const starts = [];
         for (const pool of ["codex", "claude"]) {
-            const { windows } = await readAllowance(pool, scratch, process.env);
+            const { windows } = await readAllowance(pool, scratch, ownEnv);
             const used = Math.max(...windows.filter((window) => isWeekly(window.name)).map((window) => window.used));
             if (!Number.isFinite(used))
                 throw new Error(`${pool} reported no weekly window`);
@@ -259,10 +301,14 @@ async function main() {
         if (values.check)
             return 0;
         // Only now: after a refused start, the next run would count everything used in between as its own.
+        if (!earlier) {
+            // In one write: a run cut off between them would keep the earlier results twice.
+            const first = [plan, ...kept];
+            entries.push(...first);
+            appendFileSync(logPath, first.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+        }
         for (const { pool, windows } of starts)
             note(pool, windows, "start");
-        if (!earlier)
-            record(plan);
         const stops = new Set();
         let interrupted = false;
         const interrupt = () => {
@@ -293,7 +339,7 @@ async function main() {
             let failure;
             let answer;
             try {
-                answer = await review(reviewer, prompt, checkout);
+                answer = await review(reviewer, prompt, checkout, ownEnv);
                 if (answer.model !== reviewer.model)
                     failure = `answered by ${answer.model}`;
             }
@@ -353,7 +399,7 @@ async function main() {
                         return;
                     let answer;
                     try {
-                        answer = await judge(prompt, scratch);
+                        answer = await judge(prompt, scratch, ownEnv);
                         usage = answer.usage;
                         if (answer.model !== JUDGE_MODEL)
                             throw new Error(`answered by ${answer.model}`);
@@ -413,6 +459,7 @@ async function main() {
         return stops.size > 0 ? 3 : 0;
     }
     finally {
+        codexHome.remove();
         rmSync(scratch, { recursive: true, force: true });
     }
 }

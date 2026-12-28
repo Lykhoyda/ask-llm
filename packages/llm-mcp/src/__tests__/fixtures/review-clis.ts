@@ -2,7 +2,7 @@
 // STUB_DIR/plan.json sets the points each call takes and who is signed out; every call is logged to STUB_DIR/calls.jsonl.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -17,6 +17,10 @@ interface StubPlan {
   unreadable?: boolean;
   codexUsed?: number;
   claudeUsed?: number;
+  /** Codex swaps its sign-in file for a new one instead of writing into it. */
+  replacesSignIn?: boolean;
+  /** Codex also loads skills from this folder, wherever its home is. */
+  sharedSkills?: string;
 }
 
 interface StubCall {
@@ -27,6 +31,7 @@ interface StubCall {
   log?: string;
   changed?: string;
   siblings?: string[];
+  setup?: string[];
 }
 
 const dir = process.env.STUB_DIR ?? "";
@@ -71,8 +76,36 @@ function judgeText(prompt: string): string {
   return `\`\`\`json\n${JSON.stringify({ findings: [{ title: "Issue", file, bugs, reason: "Compared." }] })}\n\`\`\``;
 }
 
+// Codex loads these from its home folders into every prompt; seen with `codex debug prompt-input` on CLI 0.177.3.
+function codexSetup(): { rules: string[]; skillRoots: string[] } {
+  const codexHome = process.env.CODEX_HOME ?? join(process.env.HOME ?? "", ".codex");
+  const rules = join(codexHome, "AGENTS.md");
+  const roots = [join(codexHome, "skills"), join(process.env.HOME ?? "", ".agents", "skills"), plan.sharedSkills ?? ""];
+  return {
+    rules: existsSync(rules) ? [readFileSync(rules, "utf8")] : [],
+    skillRoots: [join(codexHome, "skills", ".system"), ...roots.filter((root) => root && existsSync(root))],
+  };
+}
+
+function promptInput(): void {
+  const { rules, skillRoots } = codexSetup();
+  const table = skillRoots.map((root, index) => `- \`r${index}\` = \`${root}\``).join("\n");
+  const list = skillRoots.map((_, index) => `- example: (file: r${index}/example/SKILL.md)`).join("\n");
+  const texts = [...rules, `### Skill roots\n${table}\n### Available skills\n${list}`];
+  print([{ type: "message", role: "developer", content: texts.map((text) => ({ type: "input_text", text })) }]);
+}
+
+function saveSignIn(key: string): void {
+  const file = join(process.env.CODEX_HOME ?? "", "auth.json");
+  const target = plan.replacesSignIn ? `${file}.new` : file;
+  writeFileSync(target, JSON.stringify({ OPENAI_API_KEY: key }));
+  if (plan.replacesSignIn) renameSync(target, file);
+}
+
 function saveReview(prompt: string): void {
+  const { rules, skillRoots } = codexSetup();
   save({
+    setup: [...rules, ...skillRoots.slice(1)],
     kind: "review",
     prompt,
     log: execFileSync("git", ["log", "--all", "--format=%s"], { encoding: "utf8" }),
@@ -144,8 +177,12 @@ function appServer(): void {
 }
 
 if (args[0] === "--version") console.log("codex-cli 0.177.3");
-else if (args[0] === "login") console.error(plan.signedOut === "codex" ? "Not logged in" : "Logged in using ChatGPT");
-else if (args[0] === "auth") print({ loggedIn: plan.signedOut !== "claude", authMethod: "claude.ai" });
+else if (args[0] === "debug") promptInput();
+else if (args[1] === "--with-api-key") saveSignIn(readFileSync(0, "utf8"));
+else if (args[0] === "login") {
+  const signedIn = plan.signedOut !== "codex" && existsSync(join(process.env.CODEX_HOME ?? "", "auth.json"));
+  console.error(signedIn ? "Logged in using ChatGPT" : "Not logged in");
+} else if (args[0] === "auth") print({ loggedIn: plan.signedOut !== "claude", authMethod: "claude.ai" });
 else if (args[0] === "app-server") appServer();
 else {
   // A short Codex prompt is the last argument; a long one, and every Claude prompt but the reading, comes on stdin.

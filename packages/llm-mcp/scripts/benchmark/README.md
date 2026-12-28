@@ -66,6 +66,7 @@ The recall benchmark above uses its own prompt, medium effort for Codex and no p
 
 - **Prompt:** the block `/ask-llm-review` sends, read from `agents/codex-reviewer.md` at run time, with the case's `CLAUDE.md` rules, cited ADRs and diff pasted in. All three reviewers get the same prompt.
 - **Reviewers:** `gpt-6.2-sol` and `gpt-6.3-astra` through the Codex executor, and `claude-fable-5-2` with `ask-claude`'s read-only flags. All run at high effort, pinned, with no fallback model.
+- **Clean Codex home:** Codex puts the `AGENTS.md` and skills from its home folders into every prompt; `--ignore-user-config` leaves out only `config.toml`. Its reviews run with an empty `HOME` and a temporary `CODEX_HOME` that holds only a link to the sign-in, so they show what a new user gets. The run refuses to start when Codex still shows its model personal instructions or skills, or would not write a refreshed sign-in through the link. Fable runs in safe mode, which already leaves out personal setup.
 - **Checkout:** each case gets a folder with the project as it stood at the change, and the change uncommitted. It has a history of one commit, so the later fix is not in it. Only one copy exists at a time, because another case's copy can hold the fix. The report lists any review that read outside its copy or searched the web; read those by hand.
 - **Judge:** `claude-opus-5-6`, with no tools and without the reviewer's name, lists each review's findings and matches them to the known bugs by comparing them with the fix. Every finding on an `ok-*` case is a false finding.
 
@@ -90,11 +91,15 @@ node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shippe
 node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --report  # write the report again
 ```
 
-It refuses CI, an API-key sign-in and a plan with less left than the limit. It reads each plan's weekly allowance after every call, judge calls included. It starts no call that could take a plan past 15 points of its week, and it also stops when the five-hour window is 90% used. The readings cover the whole account, so other work at the same time counts too.
+It refuses CI, an API-key sign-in and a plan with less left than the limit. It reads each plan's weekly allowance after every call, judge calls included. It follows each weekly window on its own, because Claude reports one of them only beside Fable's answers, and counts the one that grew most. It starts no call that could take a plan past 15 points of its week, and it also stops when the five-hour window is 90% used. The readings cover the whole account, so other work at the same time counts too.
 
 It takes one change at a time through all three reviewers, and judges the finished reviews before the next Fable review. A stop at the limit then leaves Sol and Astra compared on the same changes.
 
-The same command goes on where a run stopped. A review that was started is never sent twice, so the count never passes the plan. A review whose judging failed is judged again. To stop early, create a file named `stop` in the output folder or send SIGTERM: the calls in progress finish first. Exit code 3 means it stopped with work left. Everything is in `run.jsonl` and `report.md` in the output folder.
+The same command goes on where a run stopped. A review that was started is never sent twice, so the count never passes the plan. A review whose judging failed is judged again. To stop early, create a file named `stop` in the output folder or send SIGTERM: the calls in progress finish first. Exit code 3 means it stopped with work left. A folder goes on only at the commit it started with.
+
+`--keep-fable-from DIR` starts a new output folder with the Fable reviews, their judgements and the allowance count of an earlier run, and repeats its Codex reviews. It is for a run made before the clean Codex home. It needs the same prompt, cases, repeats, limit and models, and unchanged judge, checkout and `ask-claude` sources. The earlier folder stays as it is.
+
+Everything is in `run.jsonl` and `report.md` in the output folder.
 
 # codex-pair prompt A/B benchmark (ADR-100)
 

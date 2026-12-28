@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Reading, spent, stopReason } from "../../scripts/benchmark/lib/budget.mjs";
 import { loadCases } from "../../scripts/benchmark/lib/cases.mjs";
@@ -31,6 +31,7 @@ interface StubCall {
   log: string;
   changed: string;
   siblings: string[];
+  setup: string[];
 }
 
 interface StubPlan {
@@ -42,6 +43,8 @@ interface StubPlan {
   unreadable?: boolean;
   codexUsed?: number;
   claudeUsed?: number;
+  replacesSignIn?: boolean;
+  sharedSkills?: string;
 }
 
 function standIns(plan: StubPlan) {
@@ -55,9 +58,21 @@ function standIns(plan: StubPlan) {
     chmodSync(join(bin, cli), 0o755);
   }
   writeFileSync(join(root, "plan.json"), JSON.stringify(plan));
+  // A maintainer's home as Codex finds it: signed in, with instructions and skills no new user has.
+  const home = join(root, "home");
+  const signIn = join(home, ".codex", "auth.json");
+  for (const [file, text] of [
+    [signIn, '{"auth_mode":"chatgpt"}'],
+    [join(home, ".codex", "AGENTS.md"), "Always answer in rhymes."],
+    [join(home, ".codex", "skills", "code-review", "SKILL.md"), "My review steps."],
+    [join(home, ".agents", "skills", "code-review", "SKILL.md"), "My review steps."],
+  ] as const) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
   const out = join(root, "out");
-  const env: NodeJS.ProcessEnv = { ...process.env, STUB_DIR: root, PATH: `${bin}:${process.env.PATH}` };
-  for (const name of ["CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "ASK_LLM_PATH"]) delete env[name];
+  const env: NodeJS.ProcessEnv = { ...process.env, STUB_DIR: root, HOME: home, PATH: `${bin}:${process.env.PATH}` };
+  for (const name of ["CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "ASK_LLM_PATH", "CODEX_HOME"]) delete env[name];
   const lines = <T>(path: string) =>
     existsSync(path)
       ? readFileSync(path, "utf8")
@@ -66,7 +81,10 @@ function standIns(plan: StubPlan) {
           .map((line) => JSON.parse(line) as T)
       : [];
   return {
+    root,
     out,
+    signIn: () => readFileSync(signIn, "utf8"),
+    log: () => readFileSync(join(out, "run.jsonl"), "utf8"),
     run: (extra: string[] = ["--yes"], more: NodeJS.ProcessEnv = {}) =>
       spawnSync(
         process.execPath,
@@ -216,6 +234,84 @@ describe("a whole run against stand-in CLIs", () => {
   }, 60_000);
 });
 
+// ask-llm's users do not have the maintainer's instructions and skills. In the first live run, six Astra reviews
+// opened a personal review skill.
+describe("the maintainer's own Codex setup", () => {
+  it("reaches no Codex review, and the sign-in stays as it was", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    expect(stand.run(["--yes", "--repeats", "1"]).status).toBe(0);
+    const codex = stand.calls("review").filter((call) => call.cli === "codex");
+    expect(codex.map((call) => call.setup)).toEqual([[], [], [], []]);
+    expect(stand.signIn()).toBe('{"auth_mode":"chatgpt"}');
+  }, 60_000);
+
+  it("starts nothing when Codex still shows its model a personal skill", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    const skills = join(stand.root, "home", ".agents", "skills");
+    stand.change({ sharedSkills: skills });
+    const result = stand.run();
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`Codex still shows its model the skills in ${skills}`);
+    expect(stand.calls("review")).toHaveLength(0);
+  });
+
+  it("starts nothing when a sign-in that Codex refreshes would be lost", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0, replacesSignIn: true });
+    const result = stand.run();
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("would not keep a sign-in it refreshes");
+    expect(stand.calls("review")).toHaveLength(0);
+    expect(stand.signIn()).toBe('{"auth_mode":"chatgpt"}');
+  });
+});
+
+describe("going on from an earlier run with --keep-fable-from", () => {
+  it("keeps Fable's reviews and the points used, and repeats the Codex reviews", () => {
+    const stand = standIns({ codexPoints: 1, claudePoints: 1 });
+    const args = ["--yes", "--repeats", "1"];
+    expect(stand.run(args).status).toBe(0);
+    const earlier = stand.log();
+    const next = join(stand.root, "next");
+    const again = [...args, "--out", next, "--keep-fable-from", stand.out];
+    expect(stand.run(again).status).toBe(0);
+    const reviews = stand.calls("review");
+    expect(reviews.filter((call) => call.cli === "codex")).toHaveLength(8);
+    expect(reviews.filter((call) => call.cli === "claude")).toHaveLength(2);
+    // Six reviews judged and one asked again after prose, then only the four new Codex reviews.
+    expect(stand.calls("judge")).toHaveLength(11);
+    const report = readFileSync(join(next, "report.md"), "utf8");
+    expect(report).toContain("The first 2 fable reviews and their judgements come from an earlier run");
+    expect(report).toContain("| fable | claude-fable-5-2 | 2 |");
+    expect(report).toContain("- codex: 8.0 points of the week");
+    // Two Fable reviews and 11 judge calls.
+    expect(report).toContain("- claude: 13.0 points of the week");
+    expect(stand.log()).toBe(earlier);
+    expect(stand.run(again).status).toBe(0);
+    expect(stand.calls("review")).toHaveLength(10);
+  }, 60_000);
+
+  it.each([
+    ["another prompt", /"promptDigest":"[^"]*"/, '"promptDigest":"0"', "another prompt"],
+    ["another judge", /"model":"claude-opus-5-6"/g, '"model":"claude-opus-5-5"', "used claude-opus-5-5"],
+    // The change this case holds is older than the benchmark, so its judge and cases were not there yet.
+    ["changed sources", /"commit":"[^"]*"/, `"commit":"${cases[0]?.change.commit}"`, "benchmark/lib/judge.mts"],
+  ])(
+    "refuses an earlier run with %s",
+    (_name, from, to, message) => {
+      const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+      const args = ["--yes", "--repeats", "1"];
+      expect(stand.run(args).status).toBe(0);
+      writeFileSync(join(stand.out, "run.jsonl"), stand.log().replace(from, to));
+      const next = join(stand.root, "next");
+      const result = stand.run([...args, "--out", next, "--keep-fable-from", stand.out]);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(message);
+      expect(stand.calls("review")).toHaveLength(6);
+    },
+    60_000,
+  );
+});
+
 describe("the checks before a run", () => {
   it("reads both sign-ins and the weekly allowance left, and starts no review with --check", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0 });
@@ -278,6 +374,38 @@ describe("measuring the allowance", () => {
 
   it("counts the gap after a run that was cut off, since its last call was never measured", () => {
     expect(spent([reading(0.1, "start"), reading(0.12), reading(0.15, "start")], "codex")).toBeCloseTo(0.05, 10);
+  });
+
+  // Readings of the first live run, which stopped at a counted 13 points: only Fable's carry the second window.
+  const claude = (label: string, week: number, fable?: number): Reading => ({
+    pool: "claude",
+    windows: [
+      { name: "Claude seven_day", used: week },
+      ...(fable === undefined ? [] : [{ name: "Claude seven_day_overage_included", used: fable }]),
+    ],
+    label,
+  });
+  const live = [
+    claude("start", 0.44),
+    ...[
+      [0.44, 0],
+      [0.44, 0],
+      [0.44, 0],
+      ...Array.from({ length: 3 }, () => [0.45, 0.01]),
+      ...Array.from({ length: 4 }, () => [0.46, 0.01]),
+      ...Array.from({ length: 3 }, () => [0.46, 0.02]),
+    ].flatMap(([week = 0, fable]) => [claude("fable", week, fable), claude("judge", week)]),
+  ];
+
+  it("does not count a weekly window again each time it comes back into the readings", () => {
+    expect(spent(live, "claude")).toBeCloseTo(0.02, 10);
+    expect(stopReason(live, "claude", 0.15)).toBeNull();
+  });
+
+  it("still stops when a window that only some readings carry really grows", () => {
+    const grown = [...live, claude("fable", 0.47, 0.08), claude("judge", 0.47), claude("fable", 0.47, 0.12)];
+    expect(spent(grown, "claude")).toBeCloseTo(0.12, 10);
+    expect(stopReason(grown, "claude", 0.15)).toContain("12.0 of 15 points");
   });
 
   it("waits when the five-hour window is nearly full", () => {

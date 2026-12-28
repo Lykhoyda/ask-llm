@@ -43,6 +43,10 @@ export function renderShippedReport(out, cases, entries) {
         "",
         "The rule picks astra only if it misses at most one more known bug per repeat than sol, with no more findings on healthy changes. Otherwise sol stays.",
     ];
+    const kept = entries.find((entry) => entry.type === "kept");
+    if (kept) {
+        lines.push("", `The first ${kept.reviews} fable reviews and their judgements come from an earlier run at commit ${kept.commit}. Its sol and astra reviews are left out and repeated here. The allowance counts both runs.`);
+    }
     if (verdict.missingReviews > 0) {
         lines.push("", `Incomplete: ${verdict.missingReviews} sol or astra reviews have no judged result. A missing sol review counts as if it found every bug, and a missing astra review as if it found none. A healthy change that either has no result for keeps sol.`);
     }

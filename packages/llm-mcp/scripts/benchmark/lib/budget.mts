@@ -22,28 +22,42 @@ export function isWeekly(name: string): boolean {
   return /seven_day|\b10080 min\b/.test(name);
 }
 
-function growth(before: Reading, after: Reading): number {
-  if (before.closed) return 0;
-  const steps = after.windows
-    .filter((window) => isWeekly(window.name))
-    .map((window) => {
-      const earlier = before.windows.find((entry) => entry.name === window.name)?.used ?? 0;
+interface Step {
+  label: string;
+  window: string;
+  used: number;
+}
+
+function steps(readings: Reading[], pool: string): Step[] {
+  const last = new Map<string, number>();
+  const found: Step[] = [];
+  for (const reading of readings.filter((entry) => entry.pool === pool)) {
+    for (const { name, used } of reading.windows.filter((window) => isWeekly(window.name))) {
+      // Claude reports one weekly window only beside Fable's answers. So each window is compared with the last reading
+      // that carried it, and its first reading is a baseline: what was used before then is not this run's.
+      const earlier = last.get(name);
       // Lower than before means the week rolled over; everything used since then is new.
-      return window.used >= earlier ? window.used - earlier : window.used;
-    });
-  return Math.max(0, ...steps);
+      if (earlier !== undefined) {
+        found.push({ label: reading.label, window: name, used: used >= earlier ? used - earlier : used });
+      }
+      last.set(name, used);
+    }
+    if (reading.closed) last.clear();
+  }
+  return found;
 }
 
-function steps(readings: Reading[], pool: string): { label: string; used: number }[] {
-  const own = readings.filter((reading) => reading.pool === pool);
-  return own.slice(1).map((reading, index) => ({ label: reading.label, used: growth(own[index] as Reading, reading) }));
-}
-
-/** Share of the weekly allowance used since the first reading, by everything on the account while the runner ran. */
+/**
+ * Share of the weekly allowance used since the first reading, by everything on the account while the runner ran.
+ * The windows overlap, so they are not added together: the one that grew most counts.
+ */
 export function spent(readings: Reading[], pool: string, label?: string): number {
-  return steps(readings, pool)
-    .filter((step) => label === undefined || step.label === label)
-    .reduce((sum, step) => sum + step.used, 0);
+  const totals = new Map<string, number>();
+  for (const step of steps(readings, pool)) {
+    if (label !== undefined && step.label !== label) continue;
+    totals.set(step.window, (totals.get(step.window) ?? 0) + step.used);
+  }
+  return Math.max(0, ...totals.values());
 }
 
 /** The reason not to start another call on this plan, or null. */

@@ -31,6 +31,8 @@ export interface ReviewKey {
 
 export type Entry =
   | { type: "plan"; commit: string; promptDigest: string; cases: string[]; repeats: number; limit: number }
+  /** Fable's reviews and every allowance reading came from an earlier run at this commit. */
+  | { type: "kept"; commit: string; reviews: number }
   | ({ type: "started" } & ReviewKey)
   | ({
       type: "review";
@@ -61,4 +63,34 @@ export function readEntries(path: string): Entry[] {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Entry);
+}
+
+/**
+ * What a new run may keep from one whose Codex reviews saw the maintainer's own setup: Fable's reviews with their
+ * judgements, and every allowance reading, so that the points already used still count towards the limit.
+ */
+export function keptEntries(old: Entry[], plan: Entry & { type: "plan" }, judgeModel: string): Entry[] {
+  const before = old.find((entry) => entry.type === "plan");
+  if (!before || JSON.stringify({ ...before, commit: plan.commit }) !== JSON.stringify(plan)) {
+    throw new Error("The earlier run had another prompt, case list, repeat count or limit");
+  }
+  const ofClaude = SHIPPED_REVIEWERS.filter((reviewer) => reviewer.pool === "claude");
+  const kept = old.filter(
+    (entry) =>
+      entry.type === "allowance" ||
+      ("reviewer" in entry && ofClaude.some((reviewer) => reviewer.id === entry.reviewer)),
+  );
+  for (const entry of kept) {
+    const expected =
+      entry.type === "review"
+        ? ofClaude.find((reviewer) => reviewer.id === entry.reviewer)?.model
+        : entry.type === "judged"
+          ? judgeModel
+          : undefined;
+    if (expected && "model" in entry && entry.model !== expected) {
+      throw new Error(`The earlier run used ${entry.model}, not ${expected}`);
+    }
+  }
+  const reviews = kept.filter((entry) => entry.type === "review").length;
+  return [{ type: "kept", commit: before.commit, reviews }, ...kept];
 }
