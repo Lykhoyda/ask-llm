@@ -76,7 +76,7 @@ function isolateEnvironment(): void {
 export function outsideReads(texts: string[], checkout: string): string[] {
   return texts.filter((text) => {
     const rest = text.replaceAll(checkout, "");
-    if (rest.startsWith("web_search") || rest.includes(HOME)) return true;
+    if (/^(?:web_search|tool_call) /.test(rest) || rest.includes(HOME)) return true;
     if (/(?:^|[\s'"=:])(?:~|\$HOME|\$\{HOME\})(?:[/\s'"]|$)/.test(rest)) return true;
     if (/(?:^|[\s'"=:/])\.\.(?:[/\s'"]|$)/.test(rest)) return true;
     return [...rest.matchAll(/(?:^|[\s'"=:<])\/([^/\s'"]*)/g)].some(([, top = ""]) => {
@@ -94,6 +94,18 @@ interface Answer {
   actions: string[];
 }
 
+interface CodexItem {
+  type: string;
+  command?: string;
+  query?: string;
+  server?: string;
+  tool?: string;
+  arguments?: unknown;
+}
+// What Codex says, thinks or plans. Any other item but a command or a web search is a tool that reaches outside, such as
+// an app connected to the signed-in account, which a clean home does not remove.
+const CODEX_OWN_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "file_change", "error"]);
+
 async function askCodex(model: string, prompt: string, cwd: string): Promise<Answer> {
   let stream = "";
   const result = await executeCodexCLI({
@@ -110,9 +122,11 @@ async function askCodex(model: string, prompt: string, cwd: string): Promise<Ans
   });
   const actions = stream.split("\n").flatMap((line) => {
     if (!line.includes('"item.completed"')) return [];
-    const item = (JSON.parse(line) as { item?: { type?: string; command?: string; query?: string } }).item;
-    if (item?.type === "command_execution") return [item.command ?? ""];
-    return item?.type === "web_search" ? [`web_search ${item.query ?? ""}`] : [];
+    const item = (JSON.parse(line) as { item?: CodexItem }).item;
+    if (!item || CODEX_OWN_ITEMS.has(item.type)) return [];
+    if (item.type === "command_execution") return [item.command ?? ""];
+    if (item.type === "web_search") return [`web_search ${item.query ?? ""}`];
+    return [`tool_call ${item.type} ${item.server ?? ""} ${item.tool ?? ""} ${JSON.stringify(item.arguments ?? null)}`];
   });
   return {
     text: result.response,
@@ -338,7 +352,7 @@ async function main(): Promise<number> {
     if (values.check) return 0;
     // Only now: after a refused start, the next run would count everything used in between as its own.
     if (!earlier) {
-      // In one write: a run cut off between them would keep the earlier results twice.
+      // In one write: a run cut off after the plan alone would go on without the earlier results and their used points.
       const first = [plan, ...kept];
       entries.push(...first);
       appendFileSync(logPath, first.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
@@ -446,8 +460,8 @@ async function main(): Promise<number> {
       }
     };
 
-    // One change at a time for all reviewers, judged before the next Fable review: a stop at the limit then leaves Sol
-    // and Astra compared on the same changes, instead of reviews with no allowance left to judge them.
+    // One change at a time, judged before the next Fable review: a stop at the limit then leaves Sol and Astra compared
+    // on the same changes, instead of reviews with no allowance left to judge them.
     const reviewChange = async ({ reviewCase, repeat, reversed, pools }: (typeof changes)[number]) => {
       const reviewIn = async (pool: "codex" | "claude") => {
         if (pools.includes(pool)) await reviewWith(pool, reviewCase, repeat, reversed);

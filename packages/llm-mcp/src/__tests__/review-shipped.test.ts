@@ -45,6 +45,7 @@ interface StubPlan {
   claudeUsed?: number;
   replacesSignIn?: boolean;
   sharedSkills?: string;
+  connectedApp?: boolean;
 }
 
 function standIns(plan: StubPlan) {
@@ -180,6 +181,7 @@ describe("a whole run against stand-in CLIs", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0 });
     const reviewers = () => stand.calls("review").map((call) => call.cli);
     expect(stand.run(["--yes", "--max-reviews", "10"]).status).toBe(3);
+    expect(reviewers().slice(0, 3).sort()).toEqual(["claude", "codex", "codex"]);
     expect(reviewers().slice(0, 6).sort()).toEqual(["claude", "claude", "codex", "codex", "codex", "codex"]);
     expect(reviewers().slice(6)).toEqual(["codex", "codex", "codex", "codex"]);
     expect(stand.run(["--yes"]).status).toBe(0);
@@ -244,8 +246,7 @@ describe("a whole run against stand-in CLIs", () => {
   }, 60_000);
 });
 
-// ask-llm's users do not have the maintainer's instructions and skills. In the first live run, six Astra reviews
-// opened a personal review skill.
+// ask-llm's users do not have the maintainer's instructions and skills.
 describe("the maintainer's own Codex setup", () => {
   it("reaches no Codex review, and the sign-in stays as it was", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0 });
@@ -399,11 +400,22 @@ describe("measuring the allowance", () => {
     expect(spent(paused, "codex")).toBeCloseTo(0.03, 10);
   });
 
+  it("goes on counting when Codex reports the week in its other slot", () => {
+    const moved = (used: number): Reading => ({
+      pool: "codex",
+      windows: [{ name: "primary 10080 min", used }],
+      label: "sol",
+    });
+    const readings = [reading(0.1, "start"), reading(0.18), moved(0.2), moved(0.24)];
+    expect(spent(readings, "codex")).toBeCloseTo(0.14, 10);
+    expect(stopReason(readings, "codex", 0.15)).toContain("14.0 of 15 points");
+  });
+
   it("counts the gap after a run that was cut off, since its last call was never measured", () => {
     expect(spent([reading(0.1, "start"), reading(0.12), reading(0.15, "start")], "codex")).toBeCloseTo(0.05, 10);
   });
 
-  // Readings of the first live run, which stopped at a counted 13 points: only Fable's carry the second window.
+  // Real readings: only Fable's carry the second window.
   const claude = (label: string, week: number, fable?: number): Reading => ({
     pool: "claude",
     windows: [
@@ -531,6 +543,14 @@ describe("the shipped prompt", () => {
 });
 
 describe("a reviewer that leaves its checkout", () => {
+  it("lists a call to an app connected to the Codex account", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0, connectedApp: true });
+    expect(stand.run(["--yes", "--repeats", "1", "--cases", "bug-shell-path"]).status).toBe(0);
+    expect(stand.report()).toContain(
+      '- sol/bug-shell-path/1: tool_call mcp_tool_call codex_apps github_fetch_file {"path":"shellPath.ts"}',
+    );
+  }, 60_000);
+
   it("lists every read outside the checkout and web searches, not reads inside it", () => {
     const actions = [
       "/bin/bash -lc 'cat /tmp/project-1/README.md'",

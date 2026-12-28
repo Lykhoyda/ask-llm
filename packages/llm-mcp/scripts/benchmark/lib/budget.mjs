@@ -11,14 +11,15 @@ function steps(readings, pool) {
     const found = [];
     for (const reading of readings.filter((entry) => entry.pool === pool)) {
         for (const { name, used } of reading.windows.filter((window) => isWeekly(window.name))) {
+            const window = name.replace(/^(?:primary|secondary) /, "");
             // Claude reports one weekly window only beside Fable's answers. So each window is compared with the last reading
             // that carried it, and its first reading is a baseline: what was used before then is not this run's.
-            const earlier = last.get(name);
+            const earlier = last.get(window);
             // Lower than before means the week rolled over; everything used since then is new.
             if (earlier !== undefined) {
-                found.push({ label: reading.label, window: name, used: used >= earlier ? used - earlier : used });
+                found.push({ label: reading.label, window, used: used >= earlier ? used - earlier : used });
             }
-            last.set(name, used);
+            last.set(window, used);
         }
         if (reading.closed)
             last.clear();

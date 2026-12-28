@@ -60,7 +60,7 @@ function isolateEnvironment() {
 export function outsideReads(texts, checkout) {
     return texts.filter((text) => {
         const rest = text.replaceAll(checkout, "");
-        if (rest.startsWith("web_search") || rest.includes(HOME))
+        if (/^(?:web_search|tool_call) /.test(rest) || rest.includes(HOME))
             return true;
         if (/(?:^|[\s'"=:])(?:~|\$HOME|\$\{HOME\})(?:[/\s'"]|$)/.test(rest))
             return true;
@@ -72,6 +72,9 @@ export function outsideReads(texts, checkout) {
         });
     });
 }
+// What Codex says, thinks or plans. Any other item but a command or a web search is a tool that reaches outside, such as
+// an app connected to the signed-in account, which a clean home does not remove.
+const CODEX_OWN_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "file_change", "error"]);
 async function askCodex(model, prompt, cwd) {
     let stream = "";
     const result = await executeCodexCLI({
@@ -90,9 +93,13 @@ async function askCodex(model, prompt, cwd) {
         if (!line.includes('"item.completed"'))
             return [];
         const item = JSON.parse(line).item;
-        if (item?.type === "command_execution")
+        if (!item || CODEX_OWN_ITEMS.has(item.type))
+            return [];
+        if (item.type === "command_execution")
             return [item.command ?? ""];
-        return item?.type === "web_search" ? [`web_search ${item.query ?? ""}`] : [];
+        if (item.type === "web_search")
+            return [`web_search ${item.query ?? ""}`];
+        return [`tool_call ${item.type} ${item.server ?? ""} ${item.tool ?? ""} ${JSON.stringify(item.arguments ?? null)}`];
     });
     return {
         text: result.response,
@@ -308,7 +315,7 @@ async function main() {
             return 0;
         // Only now: after a refused start, the next run would count everything used in between as its own.
         if (!earlier) {
-            // In one write: a run cut off between them would keep the earlier results twice.
+            // In one write: a run cut off after the plan alone would go on without the earlier results and their used points.
             const first = [plan, ...kept];
             entries.push(...first);
             appendFileSync(logPath, first.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
@@ -424,8 +431,8 @@ async function main() {
                 console.log(`${keyOf(key)}: ${findings ? `${findings.length} findings judged` : `NOT JUDGED ${failure}`}`);
             }
         };
-        // One change at a time for all reviewers, judged before the next Fable review: a stop at the limit then leaves Sol
-        // and Astra compared on the same changes, instead of reviews with no allowance left to judge them.
+        // One change at a time, judged before the next Fable review: a stop at the limit then leaves Sol and Astra compared
+        // on the same changes, instead of reviews with no allowance left to judge them.
         const reviewChange = async ({ reviewCase, repeat, reversed, pools }) => {
             const reviewIn = async (pool) => {
                 if (pools.includes(pool))
