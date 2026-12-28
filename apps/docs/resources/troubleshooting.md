@@ -22,16 +22,13 @@ import TroubleshootingModal from '../.vitepress/components/TroubleshootingModal.
 ## Installation Issues
 
 <TroubleshootingModal
-  title='"Command not found: gemini" / "codex" / "ollama"'
+  title='"Command not found: codex" / "ollama"'
   preview="Provider CLI is not installed or not on PATH"
 >
 
 A provider CLI is missing or not on PATH. Install:
 
 ```bash
-# Gemini
-npm install -g @google/gemini-cli
-
 # Codex
 npm install -g @openai/codex
 # then follow the codex CLI's auth instructions
@@ -43,8 +40,7 @@ ollama pull qwen3.8:27b
 Verify:
 
 ```bash
-gemini --version    # or: which gemini
-codex --version
+codex --version    # or: which codex
 ollama list
 ```
 

@@ -4,7 +4,7 @@ description: Get a second opinion on a small diff from another vendor’s model.
 
 # First review
 
-Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures the connection; it does not install providers or sign you in. If a provider CLI such as Codex has never been signed in on this machine, sign in first and rerun `ask-llm setup`.
+Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures the connection; it does not install providers or sign you in. If a provider CLI such as Codex has never been signed in on this machine, sign in first and rerun `ask-llm setup`. Setup ends by naming the reviewer that is ready and one command to try, or the one step still needed.
 
 Open a project with a small staged change. With both Claude Code and Codex signed in, ask in Claude Code:
 

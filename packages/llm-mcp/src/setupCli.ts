@@ -5,6 +5,7 @@ import { applyMigration, MIGRATION_GUIDE, type MigrationFinding, planMigration }
 import { readPackageJson } from "./packageMetadata.js";
 import { buildPlan, commandText, genericSnippet, type PlanEntry, resolveServerPath, type ServerPath } from "./plan.js";
 import { installPlugins, type PluginPlan, planPlugins, pluginRemovalNotes } from "./plugins.js";
+import { type ReviewerHost, reviewerHost, setupReviewerEnding } from "./readyReviewer.js";
 import { applyRemove } from "./remove.js";
 import { applySetup, type Confirm, type HostResult, type HostStatus, UNSUCCESSFUL } from "./setup.js";
 import { BACKUP_NOTICE, buildPickerModel, runSetupPicker, shouldUseColor } from "./setupPicker.js";
@@ -42,6 +43,9 @@ export function setupHelp(): string {
     "installed package. Missing or changed packaged skills are installed or refreshed;",
     "identical copies and unrelated skills are left untouched. Claude Desktop has no",
     "skills installation. See the package README's Command compatibility section for details.",
+    "",
+    "Setup ends by naming the reviewer that is ready and one command to use it, or the one",
+    "step needed to get one. It reads each CLI's own sign-in status and makes no live call.",
     "",
     "Options:",
     "  --dry-run      Preview every command and path; nothing is written",
@@ -188,6 +192,9 @@ function formatPreview(
 
 const REFORMAT_NOTICE =
   "The host's own command may reformat its config file, and a JSON file setup edits is rewritten with its indentation kept; unrelated entries keep their meaning. Each backup may contain credentials, stays next to the original with the same permissions, and remains until you delete it.";
+
+const CONNECTED: ReadonlySet<HostStatus> = new Set(["registered", "replaced", "up-to-date"]);
+const FINISH_STEPS = "finish the steps above";
 
 const LABELS: Record<HostStatus, string> = {
   registered: "registered",
@@ -390,8 +397,19 @@ export async function runSetupCli(args: string[], ownCli: string): Promise<numbe
     ...(await installSkills(selectedSkills, autoConfirm, process.env)),
   ];
 
+  const reviewerHosts = hosts.map((host): ReviewerHost => {
+    const status = registered.find(({ id }) => id === host.id)?.status;
+    // "manual" is Codex's status even when its entry already works, so its detected entry decides.
+    if (status === undefined || status === "manual") {
+      const { connect } = reviewerHost(host);
+      return { host, connect: connect && status ? FINISH_STEPS : connect };
+    }
+    return { host, connect: CONNECTED.has(status) ? undefined : FINISH_STEPS };
+  });
   if (options.verbose) {
-    return report(registered, ["registered", "replaced", "retired"], installed, migrated);
+    const code = report(registered, ["registered", "replaced", "retired"], installed, migrated);
+    process.stdout.write(await setupReviewerEnding(reviewerHosts));
+    return code;
   }
   const color = shouldUseColor(process.stdout, process.env);
   process.stdout.write(
@@ -407,6 +425,7 @@ export async function runSetupCli(args: string[], ownCli: string): Promise<numbe
       color,
     }),
   );
+  process.stdout.write(await setupReviewerEnding(reviewerHosts));
   const workflowFailed = installed.some(({ status }) => status === "manual" || status === "failed");
   return [...registered, ...migrated].some(({ status }) => UNSUCCESSFUL.has(status)) || workflowFailed ? 1 : 0;
 }

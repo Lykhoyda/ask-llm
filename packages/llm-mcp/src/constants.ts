@@ -101,8 +101,8 @@ export const WORKFLOW_MODEL_PINS = {
   pairClaudeReviewer: "claude-opus-5-6",
 } as const;
 
+// Deprecated providers have no entry: nobody should be told to install one.
 export const INSTALL_HINTS: Record<string, string> = {
-  gemini: "npm install -g @google/gemini-cli",
   codex: "npm install -g @openai/codex",
   claude: "npm install -g @anthropic-ai/claude-code, then run `claude` once to authenticate",
   grok: "Set XAI_API_KEY from https://console.x.ai/team/default/api-keys for xai-api, or install/authenticate Grok Build and verify `grok --help` advertises headless JSON flags for grok-cli; routes never fall back",

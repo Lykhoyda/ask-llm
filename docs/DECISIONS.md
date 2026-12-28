@@ -1,5 +1,23 @@
 # Architectural Decisions
 
+## ADR-227: End setup and doctor with the reviewer that is ready
+
+**Status:** Accepted (2026-12-28). Extends the deprecation of the Gemini CLI to its install advice.
+
+**Context:** On a first run, `ask-llm setup` ended with host details and `ask-llm doctor` with a host list, so a newcomer could not tell which provider would answer or what to type. A missing Grok CLI printed an `Error: spawn grok ENOENT` stack above the report. The first fix doctor offered was to install the Gemini CLI, which is deprecated and will be removed.
+
+**Decision:** Both commands end with one block from `readyReviewer.ts`. It names one reviewer and one command for one installed host, or the single step that gets a reviewer.
+
+- **Ready or likely.** No check makes a live call. "Ready" needs evidence the CLI itself reports: Codex signed in with ChatGPT, Claude signed in, or an answer under `--live`. An API key, a custom Codex route, Claude with an API key or cloud route in the environment, Antigravity, Grok and Ollama are "Likely ready", and the line says what is unchecked. A failed `Live:` check rules its provider out.
+- **Which reviewer.** A provider from another company than the host's comes first, then ready before likely, then a connected host, then Codex, Claude, Antigravity, Grok, Ollama. Claude is never offered in Claude Code, where the provider is off.
+- **Which command.** The host's own syntax for the review skill (`/`, `$` or `/skill:`) when the skill is installed there, otherwise a plain request.
+- **Which hosts.** The ending never names the Gemini CLI host, which setup leaves unconnected by default (ADR-217), or Claude Desktop, which has no project open to review.
+- **Text only.** JSON, TOON and the provider-only `ask-llm-mcp doctor` do not carry the block or any new field.
+
+Diagnostic probes run with logging silenced unless `GMCPT_LOG_LEVEL` is set, because the report already carries each result. For real calls, the shared executor logs a tool that cannot start in one line. The rejected error text stays the same because error classifiers match it. Deprecated providers have no install hint, and doctor skips an absent one with its deprecation notice instead of a warning. That check changes in every doctor format, so an overall status that was a warning only for the missing Gemini CLI is now OK.
+
+**Consequences:** Setup now also runs the local provider probes, which start each installed CLI's version and sign-in status commands and a short, isolated `codex app-server` that reads the account and model list. The provider probes never start `agy`; finding hosts still runs `agy --version`, as before. "Ready" can still meet a quota or model-access refusal. A preview, a cancelled picker and a run with nothing picked do not print the block.
+
 ## ADR-226: Set high effort on every Opus agent, and pin Opus 5.6 for the benchmark and the pair reviewer
 
 **Status:** Accepted (2026-12-28)

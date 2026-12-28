@@ -13,7 +13,6 @@ import {
   formatDiagnosticReport,
   formatUsageStats,
   type ProviderSpec,
-  runDiagnostics,
 } from "@ask-llm/shared";
 import { LOCAL_QA_PROMPT, PROVIDERS } from "./constants.js";
 import { type DetectedHost, detectHosts } from "./hosts/detect.js";
@@ -23,6 +22,7 @@ import type { ExecutorFn } from "./index.js";
 import { watchInterrupts } from "./interrupts.js";
 import { dispatchMultiLlm } from "./multiLlm.js";
 import { buildPlan, DURABLE_SERVER_GUIDANCE, isOwnRegistration, resolveServerPath } from "./plan.js";
+import { formatReviewerEnding, reviewerHost, runQuietDiagnostics } from "./readyReviewer.js";
 import {
   DoctorArgumentError,
   type DoctorCliOptions,
@@ -187,7 +187,7 @@ type DoctorHost = Omit<DetectedHost, "spec"> & {
   parity?: Record<ParityRow, string>;
 };
 
-async function doctorHosts(ownCli: string, live: boolean): Promise<DoctorHost[]> {
+async function doctorHosts(ownCli: string, live: boolean): Promise<{ rows: DoctorHost[]; detected: DetectedHost[] }> {
   const server = await resolveServerPath(ownCli).then(
     ({ path }) => path,
     () => undefined,
@@ -197,7 +197,7 @@ async function doctorHosts(ownCli: string, live: boolean): Promise<DoctorHost[]>
     skipRegistrationFor: SKIP_REGISTRATION_FOR,
   });
   const plan = server ? buildPlan(hosts, server) : undefined;
-  return hosts.map(({ spec, ...host }, index) => {
+  const rows = hosts.map(({ spec, ...host }, index) => {
     const skippedAbsent = !host.installed && SKIP_REGISTRATION_FOR.includes(host.id);
     const needsManual = host.registered === null || (host.installed && !host.supported);
     return {
@@ -210,6 +210,7 @@ async function doctorHosts(ownCli: string, live: boolean): Promise<DoctorHost[]>
       parity: host.installed ? parityRowsFor(spec.id) : undefined,
     };
   });
+  return { rows, detected: hosts };
 }
 
 function formatHost(host: DoctorHost): string[] {
@@ -267,7 +268,7 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
       return spec.key === "antigravity" && !options.live ? { ...spec, probeVersion: false } : spec;
     });
   const [probed, hosts] = await Promise.all([
-    runDiagnostics(specs),
+    runQuietDiagnostics(specs),
     qaProvider === undefined && ownCli && options.format !== "toon"
       ? doctorHosts(ownCli, options.live)
       : Promise.resolve(undefined),
@@ -300,7 +301,10 @@ async function runDoctor(options: DoctorCliOptions, ownCli?: string): Promise<nu
       }
     }
   }
-  process.stdout.write(hosts ? formatWithHosts(report, hosts, options) : formatDoctorOutput(report, options));
+  process.stdout.write(hosts ? formatWithHosts(report, hosts.rows, options) : formatDoctorOutput(report, options));
+  if (hosts && options.format === "text") {
+    process.stdout.write(formatReviewerEnding(report, specs, hosts.detected.map(reviewerHost), "`ask-llm doctor`"));
+  }
 
   return report.status === "error" ? 1 : 0;
 }

@@ -27,6 +27,7 @@ import {
   fakeArgv,
   installFakeHost,
   installFakeNpx,
+  setFakeLogin,
   setFakeMode,
   writeRegistration,
   writeUnusableRegistration,
@@ -60,6 +61,8 @@ const env = {
   ASK_LLM_APPLICATIONS_DIR: apps,
   PATH: path,
   ASK_LLM_PATH: path,
+  // Nothing listens here, so an Ollama running on the developer machine is never found.
+  OLLAMA_HOST: "http://127.0.0.1:9",
 };
 const FOREIGN = "/opt/other/ask-llm-mcp";
 const HOSTS = Object.keys(FAKE_HOSTS);
@@ -163,6 +166,28 @@ writeFileSync(file, JSON.stringify(settings));
 }
 
 describe("ask-llm setup", () => {
+  // Intent (ADR-227): both commands end with the reviewer that is ready, or the one step to get one, without a live
+  // call or an error stack.
+  it("ends setup and doctor with the ready reviewer, or the one step to get one", () => {
+    rmSync(join(bin, "grok"));
+    rmSync(join(bin, "agy"));
+    rmSync(join(bin, "gemini"));
+    setFakeLogin(home, "claude", '{"loggedIn":false}');
+    const signedOut = ask("setup", "-y", "--host", "claude");
+    expect(signedOut.stdout).toContain(
+      "\nNo reviewer is ready yet.\n  Next: codex login\n  Then rerun `ask-llm setup`.\n",
+    );
+
+    setFakeLogin(home, "codex", "Logged in using ChatGPT");
+    for (const args of [["setup", "-y", "--host", "claude"], ["doctor"]]) {
+      const result = ask(...args);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toContain("\nReady: Codex, signed in.\n  Try it in Claude Code: /ask-llm-review\n");
+      expect(result.stdout).not.toContain("npm install -g @google/gemini-cli");
+    }
+    expect(calls()).toMatchObject({ claude: [ADD.claude], codex: [] });
+  });
+
   it("registers hosts with persisted records, skips deprecated Gemini by default, and leaves list-only hosts manual", () => {
     const first = ask("setup", "-y");
     expect(first.stderr).toBe("");
