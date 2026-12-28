@@ -1067,7 +1067,7 @@ By default HIGH and MED concerns are surfaced; LOW concerns and all timing/skip 
 
 In the shared review hook scripts (Claude Code and Grok CLI), a reviewer reply that matches neither the JSON verdict contract nor the legacy `NONE` / `[HIGH]`/`[MED]`/`[LOW]` format is never recorded as "no concerns": it is logged with verdict `unparsed` (with a short excerpt of the reply), surfaced once as `codex-pair UNPARSED`, left out of the review cache, and counted towards the consecutive-failure auto-pause. A JSON reply without a usable finding is handled the same way when it names a verdict the prompt does not offer, such as `error`. Pi also requires a recognized review and records unrecognized responses as failed attempts.
 
-When the host, a terminal or a closing session stops a running hook, the hook ends its reviewer and frees the file, so the next edit is reviewed. A hook ended with `SIGKILL` cannot do this: its reviewer runs to its own end, and the file is skipped until its lock expires.
+When the host, a terminal or a closing session stops a running hook, its reviewer ends with it and the file is freed, so the next edit is reviewed. A hook ended with `SIGKILL` takes its reviewer with it too, but cannot free the file, which is skipped until its lock expires. A program that the reviewer has moved to a session of its own keeps running.
 
 ### Catch-up review
 

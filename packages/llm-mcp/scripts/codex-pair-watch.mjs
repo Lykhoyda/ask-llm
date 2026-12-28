@@ -19,7 +19,7 @@ import { readFileScope } from "./lib/pair-file-scope.mjs";
 import { runClaudeReview } from "./lib/pair-reviewer.mjs";
 import { isCachedReviewCompatible, reviewAttribution, reviewCacheModel } from "./lib/pair-semantics.mjs";
 import { buildVerdictMessage, formatDuration, parseRecognizedConcerns, parseResetHint, VERDICT_PREFIXES, } from "./lib/parser.mjs";
-import { endReviewerOnExit, endReviewers, IS_WINDOWS, STOP_SIGNALS, terminateProcessTree } from "./lib/process.mjs";
+import { IS_WINDOWS, spawnReviewer, STOP_SIGNALS, stopReviewer, terminateProcessTree } from "./lib/process.mjs";
 import { buildReviewPrompt } from "./lib/prompt.mjs";
 import { registerMarker } from "./lib/session-registry.mjs";
 import { AUTOPAUSE_FAILURE_THRESHOLD, appendLog, CONTEXT_FILENAME, clearAutoPause, clearReviewFailures, computeCacheKey, contextPath, getBlockingFromShard, getCachedConcerns, hashConcernBody, INFLIGHT_TTL_MIN_MS, logPath, PAIR_ROOT_DIR, readAcks, readPauseInfo, readPluginVersion, recordReviewFailure, releaseInflightLock, resolveAutoResume, setCachedConcerns, tryAcquireInflightLock, updateRepetitions, writeAutoPause, } from "./lib/state.mjs";
@@ -56,15 +56,14 @@ let shellReview = false;
 let reviewerLabel = null;
 const stopped = new AbortController();
 let acquiredLockPath;
-// A signal ends this process without its exit listeners, which would leave the reviewer running and the file locked.
+// A signal ends this process without its exit listeners, which would leave the broker's turn running and the file locked.
 // The signal then takes its default action: process.exit would wait for a blocked log write and start a catch-up.
-// The handlers stay until exit, because a reviewer can outlive its own timeout. `on` rather than `once`: the host and
-// the Grok adapter can both signal, and a second signal must not end this process before it has cleaned up.
+// `on` rather than `once`: the host and the Grok adapter can both signal, and a second signal must not end this process
+// before it has cleaned up.
 function cleanUpWhenStopped() {
     for (const signal of STOP_SIGNALS) {
         const cleanUp = () => {
             stopped.abort();
-            endReviewers();
             releaseInflightLock(acquiredLockPath);
             process.off(signal, cleanUp);
             process.kill(process.pid, signal);
@@ -343,11 +342,7 @@ async function spawnCodex({ prompt, model, reasoningEffort, timeoutMs, passDeadl
     timeoutMs = withinPassBudget(timeoutMs, passDeadline);
     return new Promise((resolveCall, rejectCall) => {
         const args = buildCodexArgs(model, reasoningEffort);
-        const child = endReviewerOnExit(spawn("codex", args, {
-            stdio: ["pipe", "pipe", "pipe"],
-            // A POSIX process group lets termination reach Codex descendants.
-            detached: !IS_WINDOWS,
-        }));
+        const child = spawnReviewer("codex", args);
         let stdout = "";
         let stderr = "";
         let settled = false;
@@ -364,7 +359,7 @@ async function spawnCodex({ prompt, model, reasoningEffort, timeoutMs, passDeadl
             if (settled)
                 return;
             settled = true;
-            terminateProcessTree(child, "SIGTERM");
+            stopReviewer(child);
             rejectCall(taggedError(`codex exec timed out after ${Math.round(timeoutMs / 1000)}s`, "timeout"));
         }, timeoutMs);
         child.on("error", (err) => {
@@ -526,7 +521,9 @@ async function runCodexWithFallback({ prompt, timeoutMs, model, reasoningEffort,
                 // best-effort; logging failure must never break the hook
             }
             // Read after the log write, which counts towards the same limit.
-            directTimeoutMs = Math.max(0, deadline - Date.now());
+            directTimeoutMs = deadline - Date.now();
+            if (directTimeoutMs <= 0)
+                throw taggedError("no time left for a direct attempt after the broker failed", "timeout");
             if (quota)
                 return runFallbackModel(err, {
                     prompt,

@@ -3,9 +3,9 @@ import { parseRecognizedConcerns } from "../../scripts/lib/parser.mjs";
 
 const NO_CONCERNS = { high: [], med: [], low: [] };
 
-// Source: the review of healthy changes found both misreadings (docs/DECISIONS.md, ADR-231).
+// ADR-231
 describe("which reviewer replies count as a review without concerns", () => {
-  it.each(["error", "failed", ""])("does not take verdict %j with no findings for a clean review", (verdict) => {
+  it.each(["error", "failed", "", null])("does not take verdict %j with no findings for a clean review", (verdict) => {
     expect(parseRecognizedConcerns(JSON.stringify({ verdict, findings: [] }))).toBeNull();
   });
 
@@ -14,6 +14,20 @@ describe("which reviewer replies count as a review without concerns", () => {
     expect(parseRecognizedConcerns(JSON.stringify({ verdict: "error", findings }))?.high).toEqual([
       "Unchecked index\nsrc/list.ts:12",
     ]);
+  });
+
+  it.each([
+    '{"verdict":"error","findings":[],"summary":"Expected [HIGH] or NONE"}',
+    '```json\n{"verdict":"error","summary":"Expected [HIGH] or NONE"}\n```',
+    'The review failed: {"verdict":"error","findings":[],"summary":"[HIGH] or NONE"}',
+    '{"verdict":"error","findings":[],"summary":"Expected [HIGH] or',
+  ])("does not take a label inside the rejected reply %j for a finding", (reply) => {
+    expect(parseRecognizedConcerns(reply)).toBeNull();
+  });
+
+  it("keeps a labelled finding that quotes a rejected reply", () => {
+    const finding = 'The parser takes {"verdict":"error","findings":[]} for a clean review';
+    expect(parseRecognizedConcerns(`One concern:\n[HIGH] ${finding}`)?.high).toEqual([finding]);
   });
 
   // The review prompt offers clean and needs-attention; the broker's output schema offers clean and concerns.

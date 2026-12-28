@@ -2,8 +2,9 @@
 
 // Process-tree termination (ADR-084/088): POSIX signals the process group of a `detached: true` child.
 
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { platform } from "node:process";
+import { fileURLToPath } from "node:url";
 
 export const IS_WINDOWS = platform === "win32";
 
@@ -54,25 +55,25 @@ export function terminateProcessTree(
   }
 }
 
-const reviewers = new Set<ChildProcess>();
+const REVIEWER_OWNER = fileURLToPath(new URL("./reviewer-owner.mjs", import.meta.url));
 
-// The whole group, whatever became of its leader: a launcher can end before the program it started.
-export function endReviewers(): void {
-  for (const { pid } of reviewers) {
-    if (pid === undefined) continue;
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // The group has already ended.
-    }
-  }
+// The returned process is the owner of the reviewer's process group (reviewer-owner.mts), which passes the reviewer's
+// input, output and exit code on. It ends the group when this process ends, so nothing here needs a group's number.
+export function spawnReviewer(command: string, args: string[], cwd?: string): ChildProcessWithoutNullStreams {
+  const owner = spawn(process.execPath, [REVIEWER_OWNER, command, ...args], {
+    cwd,
+    stdio: ["pipe", "pipe", "pipe", "ipc"],
+    detached: true,
+  }) as ChildProcessWithoutNullStreams;
+  owner.on("message", (reason) => owner.emit("error", new Error(String(reason))));
+  return owner;
 }
 
-// A reviewer leads its own process group, so it survives this process unless this process ends it on the way out.
-// It counts as running until "close", because "exit" reports only the launcher.
-export function endReviewerOnExit<T extends ChildProcess>(reviewer: T): T {
-  if (!process.listeners("exit").includes(endReviewers)) process.on("exit", endReviewers);
-  reviewers.add(reviewer);
-  reviewer.on("close", () => reviewers.delete(reviewer));
-  return reviewer;
+// Asks the reviewer to end; the owner ends what is left of it after five seconds, whatever this process does meanwhile.
+export function stopReviewer(owner: ChildProcess): void {
+  owner.send("stop", () => {});
+}
+
+export function killReviewer(owner: ChildProcess): void {
+  if (owner.connected) owner.disconnect();
 }

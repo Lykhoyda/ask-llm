@@ -298,7 +298,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
     expect(log).not.toContain('"verdict":"timeout"');
   });
 
-  // Source: the review of healthy changes found that spawnSync refuses a fractional limit (docs/DECISIONS.md, ADR-231).
+  // ADR-231. spawnSync throws on a fractional limit.
   it("B10: a decimal timeoutMs still gets its review", () => {
     const file = path.join(dir, "x.ts");
     fs.writeFileSync(file, "// REVIEW_TOKEN_decimal\n");

@@ -181,7 +181,7 @@ export function parseConcernsJson(message: string): Concerns | null {
   }
   // A verdict such as "error" without a concern reports a failed review, not a clean one.
   const total = concerns.high.length + concerns.med.length + concerns.low.length;
-  if (total === 0 && typeof obj.verdict === "string" && !REVIEW_VERDICTS.has(obj.verdict.toLowerCase())) return null;
+  if (total === 0 && obj.verdict !== undefined && !REVIEW_VERDICTS.has(String(obj.verdict).toLowerCase())) return null;
   return concerns;
 }
 
@@ -209,11 +209,20 @@ export function parseConcernsLegacy(message: string): Concerns {
   return concerns;
 }
 
+// A label inside a JSON reply is part of its text, not a finding. A legacy finding can quote such a reply after its label.
+function isRejectedJson(message: string): boolean {
+  const reply = tryExtractJson(message);
+  const isReview = typeof reply === "object" && reply !== null && ("verdict" in reply || "findings" in reply);
+  const isCutOff = /^(```(json)?\s*)?\{/i.test(message.trim());
+  return (isReview || isCutOff) && !/\[(HIGH|MED|LOW)\]/.test(message.slice(0, message.indexOf("{")));
+}
+
 // Null means no accepted format matched; a legacy reply is recognised only as NONE or with a labelled concern (W8).
 export function parseRecognizedConcerns(message: string): Concerns | null {
   const fromJson = parseConcernsJson(message);
   if (fromJson) return fromJson;
   if (isLegacyNone(message.trim())) return { high: [], med: [], low: [] };
+  if (isRejectedJson(message)) return null;
   const legacy = parseConcernsLegacy(message);
   return legacy.high.length + legacy.med.length + legacy.low.length > 0 ? legacy : null;
 }

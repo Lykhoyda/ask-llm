@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { decideReview, fileContentHash, markReviewed, readEditRecord } from "./lib/debounce-state.mjs";
 import { lockCatchUpTarget } from "./lib/pair-catch-up.mjs";
 import { isCatchUpFile } from "./lib/pair-coverage.mjs";
-import { appendLog, INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, tryAcquireInflightLock, } from "./lib/state.mjs";
+import { appendLog, INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, takeOverInflightLock, tryAcquireInflightLock, } from "./lib/state.mjs";
 import { canonicalFile, gitDirtySet } from "./lib/stop-gate-io.mjs";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const HOOK_PATH = join(SCRIPT_DIR, "codex-pair-watch.mjs");
@@ -42,6 +42,7 @@ function runReview(markerDir, file, tool, timeoutMs, deadline) {
 async function runCatchUpPass({ targets, activeMarkers, firstLock, deadline }) {
     // The first lock is held by the launcher until this worker takes over.
     let lock = firstLock;
+    takeOverInflightLock(firstLock);
     try {
         for (const target of targets) {
             const { markerDir, file, timeoutMs } = target;

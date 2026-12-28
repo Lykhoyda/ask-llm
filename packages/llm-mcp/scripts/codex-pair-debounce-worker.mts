@@ -15,6 +15,7 @@ import {
   INFLIGHT_TTL_MIN_MS,
   readPauseInfo,
   releaseInflightLock,
+  takeOverInflightLock,
   tryAcquireInflightLock,
 } from "./lib/state.mts";
 import { canonicalFile, gitDirtySet } from "./lib/stop-gate-io.mts";
@@ -54,6 +55,7 @@ function runReview(markerDir: string, file: string, tool: string, timeoutMs: num
 async function runCatchUpPass({ targets, activeMarkers, firstLock, deadline }: CatchUpPass) {
   // The first lock is held by the launcher until this worker takes over.
   let lock: string | undefined = firstLock;
+  takeOverInflightLock(firstLock);
   try {
     for (const target of targets) {
       const { markerDir, file, timeoutMs } = target;

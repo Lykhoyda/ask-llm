@@ -296,6 +296,25 @@ export function inflightLockPath(markerDir, filePath) {
     const hash = createHash("sha256").update(canonicalFile(filePath)).digest("hex").slice(0, 16);
     return join(inflightRoot(markerDir), hash);
 }
+// Tells a lock from the next one at the same path (ADR-091).
+function lockIdentity(lockPath) {
+    return `${statSync(lockPath).mtimeMs} ${readFileSync(lockPath, "utf8")}`;
+}
+// The locks this process holds. A review can outlast its lock, which another review then takes.
+const heldLocks = new Map();
+// Also for a lock that another process acquired for this one.
+export function takeOverInflightLock(lockPath) {
+    try {
+        heldLocks.set(lockPath, lockIdentity(lockPath));
+    }
+    catch {
+        // already gone — fine
+    }
+}
+function createInflightLock(lockPath) {
+    writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+    takeOverInflightLock(lockPath);
+}
 export function tryAcquireInflightLock(markerDir, filePath, ttlMs) {
     const lockPath = inflightLockPath(markerDir, filePath);
     try {
@@ -305,7 +324,7 @@ export function tryAcquireInflightLock(markerDir, filePath, ttlMs) {
         // mkdir failures fall through — writeFileSync below will report the real error
     }
     try {
-        writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+        createInflightLock(lockPath);
         return { acquired: true, lockPath };
     }
     catch (err) {
@@ -324,7 +343,7 @@ export function tryAcquireInflightLock(markerDir, filePath, ttlMs) {
     }
     catch {
         try {
-            writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+            createInflightLock(lockPath);
             return { acquired: true, lockPath, recoveredStale: true };
         }
         catch {
@@ -348,7 +367,7 @@ export function tryAcquireInflightLock(markerDir, filePath, ttlMs) {
         // someone else already cleaned up — fine, fall through to retry
     }
     try {
-        writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+        createInflightLock(lockPath);
         return { acquired: true, lockPath, recoveredStale: true };
     }
     catch {
@@ -359,7 +378,8 @@ export function releaseInflightLock(lockPath) {
     if (!lockPath)
         return;
     try {
-        unlinkSync(lockPath);
+        if (lockIdentity(lockPath) === heldLocks.get(lockPath))
+            unlinkSync(lockPath);
     }
     catch {
         // already gone — fine

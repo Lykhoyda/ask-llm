@@ -174,7 +174,7 @@ describe("Grok CLI harness", () => {
       "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
       "sandbox unavailable: connection refused (403)",
       "sandbox error: connection refused (403)",
-      // From Grok Build's source: the profile, its deny rules or its Linux backend could not be set up.
+      // Grok Build's own wording for a profile, a deny rule or a Linux backend that it could not set up.
       "error: sandbox profile resolve failed: unknown profile",
       "error: sandbox deny glob could not be enforced on Linux: too many matches",
       "error: could not create bwrap placeholder for read-deny path /work/.env; refusing to start with a partial sandbox",
@@ -187,11 +187,15 @@ describe("Grok CLI harness", () => {
     }
   });
 
-  // Source: the review of healthy changes found that these read as a sandbox that could not start (ADR-231).
+  // ADR-231
   it.each([
     ["error: 429 rate limit exceeded (sandbox: read-only)", /quota, credits, or rate limit/],
     ["error: request refused by content policy: sandbox escape", /^Grok refused the request for safety/],
     ["Error: I can't help with escaping a sandbox, for safety reasons", /^Grok refused the request for safety/],
+    ["Error: I can't build a sandbox escape for safety reasons", /^Grok refused the request for safety/],
+    ["Error: I'm unable to build a sandbox, for safety reasons", /^Grok refused the request for safety/],
+    ["Error: safety policy: cannot build a sandbox escape", /^Grok refused the request for safety/],
+    ["Error: for safety reasons a sandbox escape cannot be created", /^Grok refused the request for safety/],
     ["error: unexpected argument '--sandbox' found", /^Grok CLI harness failed: error: unexpected argument/],
     [
       "error: the argument '--sandbox <PROFILE>' cannot be used multiple times",

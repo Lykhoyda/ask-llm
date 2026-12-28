@@ -45,15 +45,6 @@ describe("scripts/codex-pair-watch.mjs — structural invariants (ADR-077)", () 
     expect(script).not.toMatch(/from\s+["']@ask-llm\//);
   });
 
-  it("inlines the codex spawn (mirrors codexExecutor.ts buildArgs)", () => {
-    expect(script).toMatch(/spawn\s*\(\s*["']codex["']/);
-    expect(script).toMatch(/--skip-git-repo-check/);
-    expect(script).toMatch(/--sandbox/);
-    expect(script).toMatch(/read-only/);
-    expect(script).not.toMatch(/workspace-write/);
-    expect(script).toMatch(/--json/);
-  });
-
   it("writes prompt to stdin and ends it (prevents codex 'Reading additional input from stdin' hang)", () => {
     expect(script).toMatch(/stdin\.write/);
     expect(script).toMatch(/stdin\.end\(\)/);
@@ -1419,6 +1410,18 @@ describe("scripts/codex-pair-watch.mjs — runtime behavior (no codex calls)", (
       ...extraEnv,
     });
   }
+
+  it("asks Codex for a read-only review as JSON lines (ADR-077)", () => {
+    setupMarker(tempDir);
+    const filePath = path.join(tempDir, "src.ts");
+    fs.writeFileSync(filePath, "export const x = 1;");
+    const payload = JSON.stringify({ tool_name: "Edit", tool_input: { file_path: filePath } });
+    const argsFile = path.join(tempDir, "args.jsonl");
+    runHookWithFakeCodex(payload, tempDir, "none", { FAKE_CODEX_ARGS_FILE: argsFile, ASK_CODEX_BROKER: "0" });
+    const args: string[] = JSON.parse(fs.readFileSync(argsFile, "utf8"));
+    expect(args).toEqual(expect.arrayContaining(["exec", "--skip-git-repo-check", "--json"]));
+    expect(args[args.indexOf("--sandbox") + 1]).toBe("read-only");
+  });
 
   it("marker effort reaches direct primary/fallback and changing only effort misses cache", () => {
     const marker = (effort: string) =>
