@@ -7,6 +7,7 @@ import {
   type ProviderName,
   type ProviderProbe,
   type ProviderSpec,
+  type ProviderStates,
   runDiagnostics,
 } from "@ask-llm/shared";
 import type { DetectedHost } from "./hosts/detect.js";
@@ -45,12 +46,14 @@ const REVIEW_SKILLS: Record<string, string | undefined> = {
 };
 const REVIEWERS = Object.keys(REVIEW_SKILLS);
 
+// Never named in the ending: setup leaves the retired Gemini CLI unconnected unless `--host gemini` asks for it
+// (ADR-217), and Claude Desktop has no project open, so there are no changes to review.
+const NOT_OFFERED: ReadonlySet<HostId> = new Set(["gemini", "claude-desktop"]);
+
 const HOST_VENDOR: Partial<Record<HostId, string>> = {
   claude: "claude",
-  "claude-desktop": "claude",
   codex: "codex",
   agy: "antigravity",
-  gemini: "antigravity",
   grok: "grok",
 };
 
@@ -68,6 +71,7 @@ const CLAUDE_ROUTES = [
   "ANTHROPIC_AUTH_TOKEN",
   "CLAUDE_CODE_USE_BEDROCK",
   "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
 ];
 
 const OWN_ROUTES = new Set(["custom-provider", "bedrock", "gcp"]);
@@ -79,7 +83,13 @@ function liveCheckFailed(report: DiagnosticReport, name: string): boolean {
 function readiness(key: string, provider: ProviderProbe): Readiness | undefined {
   const { states } = provider;
   if (!provider.available || !states || states.permitted === "no") return undefined;
-  if (states.exercised === "yes") return { level: "ready", detail: "answered a live call." };
+  const local = localReadiness(key, provider, states);
+  // The request stays: it names the route that answered.
+  if (states.exercised === "yes") return { ...local, level: "ready", detail: "answered a live call." };
+  return local;
+}
+
+function localReadiness(key: string, provider: ProviderProbe, states: ProviderStates): Readiness | undefined {
   switch (key) {
     case "codex": {
       const mode = states.cliLogin?.mode;
@@ -110,7 +120,13 @@ function readiness(key: string, provider: ProviderProbe): Readiness | undefined 
     case "ollama":
       return { level: "likely", detail: "running. Whether its model is pulled is unchecked." };
     default:
-      return { level: "likely", detail: `installed. Its sign-in is unchecked, ${UNCHECKED}.` };
+      // Antigravity: calls below its minimum version are refused, and its version is only read under `--live`.
+      return {
+        level: "likely",
+        detail: provider.cliVersion
+          ? `installed. Its sign-in is unchecked, ${UNCHECKED}.`
+          : `installed. Its version is unchecked, and so is its sign-in, ${UNCHECKED}.`,
+      };
   }
 }
 
@@ -119,8 +135,7 @@ function hasSkill(host: DetectedHost, skill: string): boolean {
   return host.spec.skillsDir !== undefined && existsSync(join(host.spec.skillsDir, skill, "SKILL.md"));
 }
 
-function nextStep(report: DiagnosticReport, keys: Map<string, string>, hosts: ReviewerHost[]): string {
-  const installed = hosts.filter(({ host }) => host.installed);
+function nextStep(report: DiagnosticReport, keys: Map<string, string>, installed: ReviewerHost[]): string {
   // Codex reviewing its own host is no second opinion, so a Codex-only machine is pointed at Claude.
   const order =
     installed.length > 0 && installed.every(({ host }) => host.id === "codex")
@@ -141,7 +156,7 @@ export function formatReviewerEnding(
   rerun: string,
 ): string {
   const keys = new Map(specs.map(({ key, name }) => [name, key]));
-  const installedHosts = hosts.filter(({ host }) => host.installed);
+  const installedHosts = hosts.filter(({ host }) => host.installed && !NOT_OFFERED.has(host.id));
   const candidates = report.providers.flatMap((provider) => {
     const key = keys.get(provider.name);
     if (!key || !REVIEWERS.includes(key) || liveCheckFailed(report, provider.name)) return [];
@@ -189,7 +204,11 @@ export function formatReviewerEnding(
   const best = pairs[0];
   const named = best ?? (installedHosts.length === 0 ? candidates[0] : undefined);
   if (!named) {
-    lines.push("No reviewer is ready yet.", `  Next: ${nextStep(report, keys, hosts)}`, `  Then rerun ${rerun}.`);
+    lines.push(
+      "No reviewer is ready yet.",
+      `  Next: ${nextStep(report, keys, installedHosts)}`,
+      `  Then rerun ${rerun}.`,
+    );
     return `${lines.join("\n")}\n`;
   }
   const { provider, state } = named;
@@ -223,7 +242,7 @@ export async function runQuietDiagnostics(specs: ProviderSpec[]): Promise<Diagno
 export async function setupReviewerEnding(hosts: ReviewerHost[]): Promise<string> {
   const specs = (await buildProviderSpecs({ includeCodexLoginMode: true }))
     .filter(({ key }) => !PROVIDER_DEPRECATIONS[key as ProviderName])
-    // As in doctor without --live, agy is never started.
+    // As in doctor without --live, the provider probes never start agy; finding the host has already read its version.
     .map((spec) => ({ ...spec, enrich: undefined, ...(spec.key === "antigravity" && { probeVersion: false }) }));
   const report = await runQuietDiagnostics(specs);
   return formatReviewerEnding(report, specs, hosts, "`ask-llm setup`");

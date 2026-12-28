@@ -23,7 +23,7 @@ let home: string;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "ready-reviewer-"));
   for (const name of ["API_KEY", "AUTH_TOKEN"]) vi.stubEnv(`ANTHROPIC_${name}`, "");
-  for (const name of ["BEDROCK", "VERTEX"]) vi.stubEnv(`CLAUDE_CODE_USE_${name}`, "");
+  for (const name of ["BEDROCK", "VERTEX", "FOUNDRY"]) vi.stubEnv(`CLAUDE_CODE_USE_${name}`, "");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -111,7 +111,11 @@ describe("the reviewer setup and doctor end with", () => {
   });
 
   it.each<[string, ProviderProbe, string]>([
-    ["Antigravity", provider("Antigravity"), "Likely ready: Antigravity, installed. Its sign-in is unchecked, "],
+    [
+      "Antigravity",
+      provider("Antigravity"),
+      "Likely ready: Antigravity, installed. Its version is unchecked, and so is its sign-in, ",
+    ],
     ["a Codex API key", codex("api-key"), "Likely ready: Codex, with an API key. The key is unchecked, "],
     ["an unreadable Codex sign-in", codex("unknown"), "Likely ready: Codex, installed. Its sign-in is unchecked, "],
   ])("says %s is only likely ready, and why", (_, probe, line) => {
@@ -120,12 +124,15 @@ describe("the reviewer setup and doctor end with", () => {
     expect(result).not.toContain("\nReady:");
   });
 
-  it("says a signed-in Claude is only likely ready when an API key would replace that sign-in", () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
-    expect(ending([provider("Claude", { authenticated: "yes" })], [host("cursor")])).toContain(
-      "\nLikely ready: Claude, through ANTHROPIC_API_KEY. That route is unchecked, because checking it takes a live call.\n",
-    );
-  });
+  it.each(["ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_FOUNDRY"])(
+    "says a signed-in Claude is only likely ready when %s would replace that sign-in",
+    (name) => {
+      vi.stubEnv(name, "1");
+      expect(ending([provider("Claude", { authenticated: "yes" })], [host("cursor")])).toContain(
+        `\nLikely ready: Claude, through ${name}. That route is unchecked, because checking it takes a live call.\n`,
+      );
+    },
+  );
 
   it("names a ready reviewer before a likely one", () => {
     const providers = [codex("api-key"), provider("Claude", { authenticated: "yes" })];
@@ -135,6 +142,27 @@ describe("the reviewer setup and doctor end with", () => {
   it("does not offer Claude inside Claude Code, where Ask LLM turns it off", () => {
     expect(ending([absent("Codex"), provider("Claude", { authenticated: "yes" })], [host("claude")])).toBe(
       "\nNo reviewer is ready yet.\n  Next: npm install -g @openai/codex && codex login\n  Then rerun `ask-llm doctor`.\n",
+    );
+  });
+
+  it("never sends anyone to the retired Gemini CLI, which setup leaves unconnected", () => {
+    const hosts = [host("claude"), host("gemini", "run `ask-llm setup`")];
+    expect(ending([absent("Codex"), provider("Claude", { authenticated: "yes" })], hosts)).toBe(
+      "\nNo reviewer is ready yet.\n  Next: npm install -g @openai/codex && codex login\n  Then rerun `ask-llm doctor`.\n",
+    );
+  });
+
+  it("does not suggest Claude Desktop, which has no changes to review", () => {
+    expect(ending([codex("chatgpt")], [host("codex"), host("claude-desktop")])).toContain(
+      '  Try it in Codex CLI: "Ask Codex to review my changes."\n',
+    );
+  });
+
+  it("keeps the route that answered when Grok passed its live check without an API key", () => {
+    const claude = host("claude");
+    addPlugin(claude);
+    expect(ending([provider("Grok", { exercised: "yes" })], [claude])).toBe(
+      '\nReady: Grok, answered a live call.\n  Try it in Claude Code: "Ask Grok to review my changes with the grok-cli harness."\n',
     );
   });
 
