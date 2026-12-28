@@ -1,7 +1,7 @@
 import type { ProviderEnrichment, ProviderSpec } from "@ask-llm/shared";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { registerDiagnoseTool } from "../index.js";
 
 const enrichment: ProviderEnrichment = {
@@ -36,6 +36,16 @@ function enrichedNodeSpec(enrich: ProviderSpec["enrich"]): ProviderSpec {
     localStates: async () => ({ installed: "yes", authenticated: "yes", permitted: "yes" }),
   };
 }
+
+// The first spawn would otherwise read PATH from the developer's interactive login shell, whose startup can use up
+// the whole test limit.
+beforeAll(() => {
+  vi.stubEnv("ASK_LLM_PATH", process.env.PATH);
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("unified diagnose MCP output", () => {
   it("advertises, validates, and delivers nested provider enrichment to clients", async () => {

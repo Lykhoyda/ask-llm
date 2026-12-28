@@ -1,8 +1,18 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type DiagnosticReport, formatDiagnosticReport, type ProviderSpec, runDiagnostics } from "../doctor.js";
+import { resolveShellPath } from "../shellPath.js";
+
+// The first diagnosis would otherwise read PATH from the developer's interactive login shell, whose startup can use up
+// the whole test limit. The resolved PATH is cached, so the override is gone again before any case runs: a report made
+// while it is set always carries a warning, which would hide the one a case checks.
+beforeAll(() => {
+  vi.stubEnv("ASK_LLM_PATH", process.env.PATH);
+  resolveShellPath();
+  vi.unstubAllEnvs();
+});
 
 function makeReport(overrides: Partial<DiagnosticReport> = {}): DiagnosticReport {
   return {

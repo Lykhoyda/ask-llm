@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   executeCommand,
   isCommandNotFoundError,
@@ -7,6 +7,16 @@ import {
   sanitizeErrorForLLM,
 } from "../commandExecutor.js";
 import { EXECUTION, LOG_LEVEL_ENV_VAR } from "../constants.js";
+
+// The first spawn would otherwise read PATH from the developer's interactive login shell, whose startup can use up
+// the whole test limit.
+beforeAll(() => {
+  vi.stubEnv("ASK_LLM_PATH", process.env.PATH);
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("quoteArgsForWindows", () => {
   it("leaves simple args unchanged", () => {

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,11 @@ import { PROVIDERS } from "../constants.js";
 import { parseDoctorToon } from "../toonDoctor.js";
 
 const cli = fileURLToPath(new URL("../../dist/ask-llm.js", import.meta.url));
-const fake = fileURLToPath(new URL("fixtures/codex-doctor-app-server.ts", import.meta.url));
+// One doctor run starts this stand-in several times, and Node would strip its types again at each start, which costs
+// more than the start itself.
+const fake = stripTypeScriptTypes(
+  readFileSync(new URL("fixtures/codex-doctor-app-server.ts", import.meta.url), "utf8"),
+);
 const pin = PROVIDERS.codex.defaultModel;
 const guard = ["initialize", "initialized", "config/read", "configRequirements/read"];
 
@@ -55,7 +60,9 @@ describe("unified doctor Codex discovery", () => {
     writeFileSync(join(fixture, "scenario"), scenario);
     writeFileSync(join(fixture, "pin"), pin);
     if (scenario !== "missing") {
-      writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec '${process.execPath}' '${fake}' '${fixture}' "$@"\n`, {
+      const program = join(fixture, "codex.mjs");
+      writeFileSync(program, fake);
+      writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec '${process.execPath}' '${program}' '${fixture}' "$@"\n`, {
         mode: 0o755,
       });
     }
@@ -164,14 +171,16 @@ describe("unified doctor Codex discovery", () => {
     expect(result.stdout + result.stderr).not.toContain("sk-proj-***Ab123");
   });
 
-  it("reports signed-out guidance and catalog membership in text and TOON", () => {
-    const box = sandbox("signed-out");
-    const { result, invocation } = box.run("text");
+  it("reports signed-out guidance and catalog membership in text", () => {
+    const { result, invocation } = sandbox("signed-out").run("text");
     expect(invocation?.authLink).toBeNull();
     expect(result.stdout).toContain("Codex CLI login (host): Signed out.");
     expect(result.stdout).toContain("Run codex login if the intended route needs OpenAI authentication.");
     expect(result.stdout).toContain(`${pin} listed (access unverified)`);
-    const toon = parseDoctorToon(box.run("toon").result.stdout);
+  });
+
+  it("reports signed-out catalog membership in TOON", () => {
+    const toon = parseDoctorToon(sandbox("signed-out").run("toon").result.stdout);
     expect(toon.providers.find(({ provider }) => provider === "Codex")?.detail).toContain(
       `${pin} listed (access unverified)`,
     );

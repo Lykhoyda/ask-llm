@@ -41,9 +41,14 @@ async function isFormattingOnly(file: string): Promise<boolean> {
   }
 }
 
+// No bundle entry reaches a __tests__ folder, so an edit there publishes nothing.
+function isBundledSource(file: string): boolean {
+  return BUNDLED_PACKAGES.some((name) => file.startsWith(`packages/${name}/src/`)) && !file.includes("/__tests__/");
+}
+
 let bundledChanged = false;
 for (const file of changed) {
-  if (BUNDLED_PACKAGES.some((name) => file.startsWith(`packages/${name}/src/`)) && !(await isFormattingOnly(file))) {
+  if (isBundledSource(file) && !(await isFormattingOnly(file))) {
     bundledChanged = true;
     break;
   }
