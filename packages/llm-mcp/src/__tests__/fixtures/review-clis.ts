@@ -129,9 +129,20 @@ function codexExec(prompt: string): void {
     type: "item.completed",
     item: { id: "item_0", type: "command_execution", command: "/bin/bash -lc 'git diff'", exit_code: 0 },
   });
+  print({ type: "item.completed", item: { id: "item_3", type: "tool_call", tool: "exec" } });
   if (plan.connectedApp) {
     const call = { server: "codex_apps", tool: "github_fetch_file", arguments: { path: "shellPath.ts" } };
     print({ type: "item.completed", item: { id: "item_2", type: "mcp_tool_call", ...call, status: "completed" } });
+    print({
+      type: "item.completed",
+      item: { id: "item_4", type: "command_execution", command: "ls ..", exit_code: 0 },
+    });
+    print({ type: "item.completed", item: { id: "item_5", type: "web_search", query: "fish login shell PATH" } });
+    print({ type: "item.completed", item: { id: "item_6", type: "tool_call", server: "docs", tool: "exec" } });
+    print({
+      type: "item.completed",
+      item: { id: "item_7", type: "tool_call", tool: "exec", arguments: { command: "ls .." } },
+    });
   }
   print({ type: "item.completed", item: { id: "item_1", type: "agent_message", text: reviewText(prompt) } });
   print({ type: "turn.completed", usage: { input_tokens: 24763, cached_input_tokens: 24448, output_tokens: 122 } });

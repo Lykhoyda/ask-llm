@@ -102,8 +102,7 @@ interface CodexItem {
   tool?: string;
   arguments?: unknown;
 }
-// What Codex says, thinks or plans. Any other item but a command or a web search is a tool that reaches outside, such as
-// an app connected to the signed-in account, which a clean home does not remove.
+// A clean home leaves connected apps available, so treat unrecognized tools as outside calls.
 const CODEX_OWN_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "file_change", "error"]);
 
 async function askCodex(model: string, prompt: string, cwd: string): Promise<Answer> {
@@ -124,6 +123,8 @@ async function askCodex(model: string, prompt: string, cwd: string): Promise<Ans
     if (!line.includes('"item.completed"')) return [];
     const item = (JSON.parse(line) as { item?: CodexItem }).item;
     if (!item || CODEX_OWN_ITEMS.has(item.type)) return [];
+    // Code Mode emits commands separately. An exec call with a server or arguments can be a real tool.
+    if (item.type === "tool_call" && item.tool === "exec" && !item.server && item.arguments == null) return [];
     if (item.type === "command_execution") return [item.command ?? ""];
     if (item.type === "web_search") return [`web_search ${item.query ?? ""}`];
     return [`tool_call ${item.type} ${item.server ?? ""} ${item.tool ?? ""} ${JSON.stringify(item.arguments ?? null)}`];
