@@ -6,7 +6,7 @@ description: Review the current code changes specifically with OpenAI GPT-6.2 So
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Collect the changes with the shared step in `../ask-llm-review/scope.md`: by default the whole branch since its merge base with the default branch, plus staged, unstaged, and untracked files; a base the user names; or uncommitted changes only when the user asks for that. Start the answer with the reviewed range and the files skipped because their names suggest secrets. Build a bounded context brief, request a read-only Codex review explicitly pinned to `gpt-6.2-sol` with `reasoningEffort: "high"`, verify findings against source, and disclose any model or transport fallback. Do not silently substitute another provider.
+Collect the changes with the shared step in `../ask-llm-review/scope.md`, which covers the whole branch unless the user asks for another range. Start the answer with the reviewed range and the files skipped because their names suggest secrets. Build a bounded context brief, request a read-only Codex review explicitly pinned to `gpt-6.2-sol` with `reasoningEffort: "high"`, verify findings against source, and disclose any model or transport fallback. Do not silently substitute another provider.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
@@ -34,7 +34,7 @@ Run a read-only, precision-first review explicitly pinned to GPT-6.2 Sol at high
 
 ## Workflow
 
-1. Collect the changes as [../ask-llm-review/scope.md](../ask-llm-review/scope.md) describes, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` as the command. Add `--base <ref>` when the user names a base, or `--uncommitted` when they ask for uncommitted changes only.
+1. Collect the changes as [../ask-llm-review/scope.md](../ask-llm-review/scope.md) describes, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` as the command. Its table gives the range option for what the user asked.
 2. If there is nothing to review in that range, tell the user which range was checked and stop.
 3. Read the root and file-scoped `CLAUDE.md` files plus any ADRs cited by changed code.
 4. Preflight the transport through the shipped executable contract:

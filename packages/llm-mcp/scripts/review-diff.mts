@@ -7,6 +7,7 @@ import {
   closeSync,
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   realpathSync,
@@ -20,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isSecretPath } from "./lib/pair-file-scope.mts";
 
-const USAGE = `Usage: review-diff [--base <ref> | --uncommitted] [-- <pathspec>...]
+const USAGE = `Usage: review-diff [--base <ref> | --uncommitted | --staged] [-- <pathspec>...]
 
 Writes the changes under review to a private temporary file and prints which range it holds.
 
@@ -29,6 +30,7 @@ unstaged and untracked files.
 
   --base <ref>    Start from the merge base with this branch, tag or commit instead
   --uncommitted   Only staged, unstaged and untracked files
+  --staged        Only what is staged for the next commit
   -- <pathspec>   Git pathspecs, relative to the repository root, such as ':!docs/'
 
 Files whose names suggest secrets are left out and listed.
@@ -90,33 +92,50 @@ function defaultBranch(cwd: string): string | null {
   return candidates.find((ref) => ref && resolveCommit(ref, cwd)) ?? null;
 }
 
+type Mode = "branch" | "uncommitted" | "staged";
+
 interface Range {
   from: string;
   label: string;
   note?: string;
 }
 
-function resolveRange(cwd: string, base: string | undefined, uncommitted: boolean): Range {
+// A local branch strictly behind its remote copy would pull other people's merged work into the range.
+function resolveBase(base: string, cwd: string): string {
+  const remote = `origin/${base}`;
+  const remoteCommit = resolveCommit(remote, cwd);
+  if (!resolveCommit(base, cwd)) {
+    if (!remoteCommit) throw new ReviewDiffError(`Base "${base}" is not a branch, tag or commit here.`);
+    return remote;
+  }
+  const localCommit = resolveCommit(`refs/heads/${base}`, cwd);
+  const behind =
+    localCommit !== null &&
+    remoteCommit !== null &&
+    localCommit !== remoteCommit &&
+    tryGit(["merge-base", "--is-ancestor", localCommit, remoteCommit], { cwd }).status === 0;
+  return behind ? remote : base;
+}
+
+function resolveRange(cwd: string, base: string | undefined, mode: Mode): Range {
   const head = resolveCommit("HEAD", cwd);
   const edits = "staged, unstaged and untracked files";
+  const from = head ?? git(["hash-object", "-t", "tree", "--stdin"], { cwd }).trim();
   const editsOnly = (note?: string): Range => ({
-    from: head ?? git(["hash-object", "-t", "tree", "--stdin"], { cwd }).trim(),
+    from,
     label: `uncommitted changes only (${edits})`,
     note,
   });
-  if (uncommitted) return editsOnly();
+  if (mode === "staged") return { from, label: "staged changes only" };
+  if (mode === "uncommitted") return editsOnly();
   if (!head) {
     if (base) throw new ReviewDiffError(`Cannot compare with "${base}": this repository has no commits yet.`);
     return editsOnly("This repository has no commits yet.");
   }
 
-  let ref = base ?? defaultBranch(cwd);
+  const ref = base ? resolveBase(base, cwd) : defaultBranch(cwd);
   if (!ref) {
     return editsOnly("No default branch was found, so committed work is NOT included. Name one with --base <ref>.");
-  }
-  if (base && !resolveCommit(base, cwd)) {
-    ref = `origin/${base}`;
-    if (!resolveCommit(ref, cwd)) throw new ReviewDiffError(`Base "${base}" is not a branch, tag or commit here.`);
   }
   const mergeBase = tryGit(["merge-base", "--end-of-options", ref, "HEAD"], { cwd }).stdout.trim();
   if (!mergeBase) {
@@ -164,14 +183,12 @@ interface ReviewDiff {
   bytes: number;
 }
 
-function collect(
-  cwd: string,
-  dir: string,
-  options: { base?: string; uncommitted: boolean; pathspecs: string[] },
-): ReviewDiff {
-  const range = resolveRange(cwd, options.base, options.uncommitted);
+function collect(cwd: string, dir: string, options: { base?: string; mode: Mode; pathspecs: string[] }): ReviewDiff {
+  const range = resolveRange(cwd, options.base, options.mode);
+  const stagedOnly = options.mode === "staged";
 
-  // Untracked files join the diff through a private copy of the index, so the user's own index never changes.
+  // Untracked files join the diff through a private copy of the index and a private object folder: the user's own
+  // index never changes, and hosts such as Codex keep .git read-only.
   const privateIndex = join(dir, "index");
   const index = resolve(cwd, git(["rev-parse", "--git-path", "index"], { cwd }).trim());
   if (existsSync(index)) {
@@ -181,40 +198,58 @@ function collect(
     const written = Math.floor(statSync(index).mtimeMs / 1000);
     utimesSync(privateIndex, written, written);
   }
-  const inPrivateIndex = { cwd, env: { GIT_INDEX_FILE: privateIndex } };
+  const objects = join(dir, "objects");
+  mkdirSync(objects);
+  const realObjects = resolve(cwd, git(["rev-parse", "--git-path", "objects"], { cwd }).trim());
+  const inPrivateIndex = {
+    cwd,
+    env: {
+      GIT_INDEX_FILE: privateIndex,
+      GIT_OBJECT_DIRECTORY: objects,
+      // Quoted, so a colon in the path does not split it.
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: [JSON.stringify(realObjects), process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES]
+        .filter(Boolean)
+        .join(":"),
+    },
+  };
   // A trailing slash marks a nested repository, which git can only add as a link.
-  const untracked = nulList(git(["ls-files", "--others", "--exclude-standard", "-z"], { cwd })).filter(
-    (path) => !path.endsWith("/"),
-  );
+  const untracked = stagedOnly
+    ? []
+    : nulList(git(["ls-files", "--others", "--exclude-standard", "-z"], { cwd })).filter((path) => !path.endsWith("/"));
   if (untracked.length > 0) {
-    git(["add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul"], {
+    // A split index would put its shared part in .git.
+    git(["-c", "core.splitIndex=false", "add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul"], {
       cwd,
       env: { ...inPrivateIndex.env, GIT_LITERAL_PATHSPECS: "1" },
       input: untracked.join("\0"),
     });
   }
 
-  const headTree = options.uncommitted ? range.from : (resolveCommit("HEAD", cwd) ?? range.from);
-  const all = git([...DIFF, "--name-status", "-z", range.from], inPrivateIndex);
+  const main = stagedOnly ? [...DIFF, "--cached"] : DIFF;
+  const headTree = resolveCommit("HEAD", cwd) ?? range.from;
+  const all = git([...main, "--name-status", "-z", range.from], inPrivateIndex);
   const secrets = secretChanges(all);
   const stagedSecrets = secretChanges(git([...DIFF, "--cached", "--name-status", "-z", headTree], { cwd }));
   const excluded = [...new Set([...secrets.paths, ...stagedSecrets.paths])];
   const pathspecs = ["--", ...options.pathspecs, ...excluded.map((path) => `:(top,literal,exclude)${path}`)];
-  const names = (specs: string[]) => nulList(git([...DIFF, "--name-only", "-z", range.from, ...specs], inPrivateIndex));
+  const names = (specs: string[]) => nulList(git([...main, "--name-only", "-z", range.from, ...specs], inPrivateIndex));
   const included = new Set(names(pathspecs));
   const unfiltered =
     options.pathspecs.length > 0 ? names(["--", ...pathspecs.slice(1 + options.pathspecs.length)]) : [];
 
   // The main diff reads files from disk. A staged version that differs from disk would be committed unseen.
-  const unstaged = new Set(nulList(git([...DIFF, "--no-renames", "--name-only", "-z"], { cwd })));
-  const staged = nulList(
-    git([...DIFF, "--no-renames", "--cached", "--name-only", "-z", headTree, ...pathspecs], { cwd }),
-  ).filter((path) => unstaged.has(path));
+  // An untracked path belongs here too: it was removed from the index and kept on disk.
+  const unstaged = new Set([...nulList(git([...DIFF, "--no-renames", "--name-only", "-z"], { cwd })), ...untracked]);
+  const staged = stagedOnly
+    ? []
+    : nulList(git([...DIFF, "--no-renames", "--cached", "--name-only", "-z", headTree, ...pathspecs], { cwd })).filter(
+        (path) => unstaged.has(path),
+      );
 
   const diffPath = join(dir, "review.diff");
   const output = openSync(diffPath, "wx", 0o600);
   try {
-    git([...DIFF, range.from, ...pathspecs], { ...inPrivateIndex, stdout: output });
+    git([...main, range.from, ...pathspecs], { ...inPrivateIndex, stdout: output });
     if (staged.length > 0) {
       git([...DIFF, "--cached", headTree, "--", ...staged.map((path) => `:(top,literal)${path}`)], {
         cwd,
@@ -224,6 +259,7 @@ function collect(
   } finally {
     closeSync(output);
     rmSync(privateIndex, { force: true });
+    rmSync(objects, { recursive: true, force: true });
   }
 
   const bytes = statSync(diffPath).size;
@@ -265,13 +301,14 @@ export function runReviewDiff(argv: string[], cwd = process.cwd()): number {
   try {
     const separator = argv.indexOf("--");
     const flags = separator === -1 ? argv : argv.slice(0, separator);
-    let values: { base?: string; uncommitted?: boolean; help?: boolean };
+    let values: { base?: string; uncommitted?: boolean; staged?: boolean; help?: boolean };
     try {
       ({ values } = parseArgs({
         args: flags,
         options: {
           base: { type: "string" },
           uncommitted: { type: "boolean" },
+          staged: { type: "boolean" },
           help: { type: "boolean", short: "h" },
         },
       }));
@@ -283,15 +320,16 @@ export function runReviewDiff(argv: string[], cwd = process.cwd()): number {
       process.stdout.write(USAGE);
       return 0;
     }
-    if (values.base !== undefined && (values.uncommitted || !values.base)) {
-      process.stderr.write(`--base needs a ref and cannot be combined with --uncommitted.\n\n${USAGE}`);
+    const ranges = [values.base !== undefined, values.uncommitted, values.staged].filter(Boolean).length;
+    if (ranges > 1 || values.base === "") {
+      process.stderr.write(`Use one of --base <ref>, --uncommitted or --staged.\n\n${USAGE}`);
       return 2;
     }
     const root = git(["rev-parse", "--show-toplevel"], { cwd }).replace(/\n$/, "");
     dir = mkdtempSync(join(tmpdir(), "ask-llm-review-"));
     const result = collect(root, dir, {
       base: values.base,
-      uncommitted: values.uncommitted ?? false,
+      mode: values.staged ? "staged" : values.uncommitted ? "uncommitted" : "branch",
       pathspecs: separator === -1 ? [] : argv.slice(separator + 1),
     });
     keep = result.diffPath !== null;

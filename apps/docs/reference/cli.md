@@ -19,7 +19,8 @@ description: Setup, removal, diagnostics and existing server modes.
 | `ask-llm doctor --live` | Optional quota-consuming provider exercise |
 | `ask-llm review-diff` | Write the [changes a review covers](/workflows/review-changes#what-gets-reviewed) to a private temporary file and print the range and skipped files; no provider call |
 | `ask-llm review-diff --base <ref>` | Start from the merge base with another branch, tag or commit |
-| `ask-llm review-diff --uncommitted` | Only staged, unstaged and untracked files; Git pathspecs after `--` narrow any range |
+| `ask-llm review-diff --uncommitted` | Only staged, unstaged and untracked files |
+| `ask-llm review-diff --staged` | Only what is staged. Git pathspecs after `--` narrow any range |
 
 `ask-llm doctor` reports the host Codex login mode and, when discoverable, the isolated Codex model catalog. Text and TOON summarize the result and give a next step. JSON exposes Codex's `providers[].states.cliLogin` (`scope: "host"`) and an optional `providers[].catalog`:
 

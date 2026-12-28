@@ -140,12 +140,16 @@ describe("the reviewed range", () => {
     expect(unrelated.stderr).toContain("share no history");
   });
 
-  it.each([["main"], ["--base"], ["--base", ""], ["--base", "main", "--uncommitted"], ["--unknown"]])(
-    "rejects unclear arguments %j",
-    (...args) => {
-      expect(review(...args)).toMatchObject({ status: 2, stdout: "" });
-    },
-  );
+  it.each([
+    ["main"],
+    ["--base"],
+    ["--base", ""],
+    ["--base", "main", "--uncommitted"],
+    ["--staged", "--uncommitted"],
+    ["--unknown"],
+  ])("rejects unclear arguments %j", (...args) => {
+    expect(review(...args)).toMatchObject({ status: 2, stdout: "" });
+  });
 
   it("leaves committed work out only when asked for uncommitted changes", () => {
     write("app.ts", "export const app = 2;\n");
@@ -205,6 +209,57 @@ describe("the reviewed range", () => {
     // ctime cannot be set, so git must compare on mtime and size alone here.
     git("config", "core.trustctime", "false");
     expect(review().diff).toContain("app = 2");
+  });
+
+  it("includes a file removed from git but kept on disk", () => {
+    git("rm", "-q", "--cached", "old.ts");
+    const result = review();
+    expect(result.diff).toMatch(/^diff --git a\/old\.ts b\/old\.ts\ndeleted file mode/m);
+    expect(result.diff).toContain("-export const old = 1;");
+  });
+
+  it("covers only the index when asked for staged changes", () => {
+    write("staged.ts", "export const staged = 1;\n");
+    write(".env", "TOKEN=VALUE-staged\n");
+    git("add", "staged.ts", ".env");
+    write("app.ts", "export const app = 2;\n");
+    write("untracked.ts", "export const untracked = 1;\n");
+    const result = review("--staged");
+    expect(result.range).toBe("staged changes only");
+    expect(result.diff.match(/^diff --git .*$/gm)).toEqual(["diff --git a/staged.ts b/staged.ts"]);
+    expect(result.skipped).toEqual([".env"]);
+  });
+
+  it("uses the remote copy of a named branch only when the local one is behind it", () => {
+    git("update-ref", "refs/remotes/origin/main", "main");
+    expect(review("--base", "main").range).toContain("(merge base with main)");
+
+    git("update-ref", "refs/heads/main", "main~1");
+    git("merge", "-q", "--no-edit", "origin/main");
+    const behind = review("--base", "main");
+    expect(behind.range).toContain("(merge base with origin/main)");
+    expect(behind.diff).not.toContain("mainOnly");
+
+    git("update-ref", "refs/heads/main", "feature");
+    git("commit", "-q", "--allow-empty", "-m", "ahead");
+    expect(review("--base", "main").range).toContain("(merge base with main)");
+  });
+
+  // Codex's sandbox keeps .git read-only, and git writes an object even for an intent-to-add entry.
+  it("reviews untracked files when .git is read-only", () => {
+    write("untracked.ts", "export const untracked = 1;\n");
+    git("config", "core.splitIndex", "true");
+    git("update-index", "--split-index");
+    const lock = (mode: string) => execFileSync("chmod", ["-R", mode, path.join(repo, ".git")]);
+    lock("a-w");
+    try {
+      const result = review();
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.diff).toContain("untracked = 1");
+      expect(result.diff).toContain("committed = 1");
+    } finally {
+      lock("u+w");
+    }
   });
 
   it("applies path filters and counts what they left out", () => {

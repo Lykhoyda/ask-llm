@@ -58,7 +58,7 @@ You are a code review coordinator that leverages Google's Antigravity CLI (`agy`
 
 ### Phase 1: Context Gathering
 
-1. Read the diff file the caller named. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` (add `--base <ref>` or `--uncommitted` when asked for that range) and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped.
+1. Read the diff file the caller named. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` with the range option from `${CLAUDE_PLUGIN_ROOT}/skills/ask-llm-review/scope.md` and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped.
 2. Read the root `CLAUDE.md` and any local `CLAUDE.md` in modified files' directories (local rules win; only apply rules scoped to the reviewed files).
 3. If the diff or its comments cite `ADR-NNN`, check `docs/DECISIONS.md` for that ADR — patterns documented as intentional are NOT bugs.
 

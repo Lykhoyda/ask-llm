@@ -31,7 +31,7 @@ You are a review coordinator for a model-pinned Gemini 4 Carbon (High) review th
 
 ## Workflow
 
-1. Read the diff file the caller named, or the named plan file. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` (add `--base <ref>` or `--uncommitted` when asked for that range) and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped. Read each affected file around the changed lines.
+1. Read the diff file the caller named, or the named plan file. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` with the range option from `${CLAUDE_PLUGIN_ROOT}/skills/ask-llm-review/scope.md` and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped. Read each affected file around the changed lines.
 2. Apply the nearest `CLAUDE.md` instructions and inspect any ADR explicitly cited by changed code.
 3. Call the unified Ask LLM tool (`mcp__ask-llm__ask-llm`, or the exact `ask-llm` leaf the caller resolved) with:
    - `provider: "antigravity"`

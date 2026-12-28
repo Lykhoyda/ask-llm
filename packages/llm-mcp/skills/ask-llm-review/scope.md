@@ -15,7 +15,8 @@ Choose the range from what the user asked for:
 |---|---|
 | A review, with no range named | nothing: every commit since the merge base with the default branch, plus staged, unstaged and untracked files |
 | A review against a named branch, tag or commit | `--base <ref>` |
-| Only uncommitted, staged or working-tree changes | `--uncommitted` |
+| Only uncommitted or working-tree changes | `--uncommitted`: staged, unstaged and untracked files |
+| Only staged changes | `--staged` |
 
 Git pathspecs after `--` narrow the files, relative to the repository root: `-- packages/api ':!*.lock'`.
 

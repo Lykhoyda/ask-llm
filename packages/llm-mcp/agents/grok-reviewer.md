@@ -32,7 +32,7 @@ You coordinate an independent Grok code review. You may read source to understan
 
 ### Context gathering
 
-1. Read the diff file the caller named. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` (add `--base <ref>` or `--uncommitted` when asked for that range) and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped. Read the relevant current source.
+1. Read the diff file the caller named. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` with the range option from `${CLAUDE_PLUGIN_ROOT}/skills/ask-llm-review/scope.md` and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped. Read the relevant current source.
 2. Discover project instructions that apply to each changed file.
 3. Keep the payload bounded and exclude secrets, generated artifacts, lockfiles, and unrelated documentation.
 

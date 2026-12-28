@@ -27,8 +27,9 @@ Every review workflow collects the same changes: each commit since your branch l
 | “Review my changes” | The whole branch, committed and uncommitted |
 | “Review my changes against `release/2.0`” | Since the merge base with that branch, tag or commit |
 | “Review only my uncommitted changes” | Staged, unstaged and untracked files |
+| “Review my staged changes” | Only what is staged |
 
-The default branch is the one `origin` points to, otherwise `main` or `master`. The workflow does not fetch, so run `git fetch` first when your copy of the default branch is old. If no default branch is found, only uncommitted changes are reviewed and the answer says so.
+The default branch is the one `origin` points to, otherwise `main` or `master`. The workflow does not fetch, so run `git fetch` first when your copy of the default branch is old. If a branch you name is behind its `origin` copy, the `origin` copy is used. If no default branch is found, only uncommitted changes are reviewed and the answer says so.
 
 Files whose names suggest secrets, such as `.env`, `*.pem` or `credentials.json`, are left out and listed in the answer. This check reads names, not contents: a secret inside an ordinary file is still sent, and an ordinary file named `credentials.ts` is skipped.
 
