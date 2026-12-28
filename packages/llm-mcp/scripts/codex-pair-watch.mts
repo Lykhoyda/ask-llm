@@ -46,7 +46,7 @@ import {
   parseResetHint,
   VERDICT_PREFIXES,
 } from "./lib/parser.mts";
-import { IS_WINDOWS, terminateProcessTree } from "./lib/process.mts";
+import { endReviewerOnExit, endReviewers, IS_WINDOWS, STOP_SIGNALS, terminateProcessTree } from "./lib/process.mts";
 import { buildReviewPrompt } from "./lib/prompt.mts";
 import { registerMarker } from "./lib/session-registry.mts";
 import {
@@ -80,13 +80,14 @@ const CODEX_PAIR_DEFAULTS = loadPairDefaults();
 const MARKER_FILE = join(PAIR_ROOT_DIR, CONTEXT_FILENAME);
 const WATCHED_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 const QUOTA_SIGNALS = [
-  "rate_limit_exceeded",
-  "quota_exceeded",
-  "429",
-  "insufficient_quota",
+  /rate_limit_exceeded/,
+  /quota_exceeded/,
+  // The status code, not a duration such as the "429ms" of a connection timeout.
+  /\b429\b/,
+  /insufficient_quota/,
   // ChatGPT-plan phrasings (#176) — API-style signals above never match these.
-  "usage limit",
-  "rate limit",
+  /usage limit/,
+  /rate limit/,
 ];
 
 // An unavailable fallback model after primary quota failure means no usable model remains.
@@ -108,6 +109,26 @@ const TRANSIENT_SIGNALS = [
 let markerAnchor: string | null = null;
 let shellReview = false;
 let reviewerLabel: string | null = null;
+
+const stopped = new AbortController();
+let acquiredLockPath: string | undefined;
+
+// A signal ends this process without its exit listeners, which would leave the reviewer running and the file locked.
+// The signal then takes its default action: process.exit would wait for a blocked log write and start a catch-up.
+// The handlers stay until exit, because a reviewer can outlive its own timeout. `on` rather than `once`: the host and
+// the Grok adapter can both signal, and a second signal must not end this process before it has cleaned up.
+function cleanUpWhenStopped(): void {
+  for (const signal of STOP_SIGNALS) {
+    const cleanUp = () => {
+      stopped.abort();
+      endReviewers();
+      releaseInflightLock(acquiredLockPath);
+      process.off(signal, cleanUp);
+      process.kill(process.pid, signal);
+    };
+    process.on(signal, cleanUp);
+  }
+}
 
 type ReviewError = BrokerError & { quotaExhausted?: boolean };
 
@@ -329,7 +350,7 @@ function parseCodexJsonl(stdout: string): string {
 
 function isQuotaError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-  return QUOTA_SIGNALS.some((sig) => msg.includes(sig));
+  return QUOTA_SIGNALS.some((sig) => sig.test(msg));
 }
 
 function isModelUnavailableError(err: unknown): boolean {
@@ -422,11 +443,13 @@ async function spawnCodex({ prompt, model, reasoningEffort, timeoutMs, passDeadl
   timeoutMs = withinPassBudget(timeoutMs, passDeadline);
   return new Promise((resolveCall, rejectCall) => {
     const args = buildCodexArgs(model, reasoningEffort);
-    const child = spawn("codex", args, {
-      stdio: ["pipe", "pipe", "pipe"],
-      // A POSIX process group lets termination reach Codex descendants.
-      detached: !IS_WINDOWS,
-    });
+    const child = endReviewerOnExit(
+      spawn("codex", args, {
+        stdio: ["pipe", "pipe", "pipe"],
+        // A POSIX process group lets termination reach Codex descendants.
+        detached: !IS_WINDOWS,
+      }),
+    );
 
     let stdout = "";
     let stderr = "";
@@ -447,9 +470,6 @@ async function spawnCodex({ prompt, model, reasoningEffort, timeoutMs, passDeadl
       if (settled) return;
       settled = true;
       terminateProcessTree(child, "SIGTERM");
-      setTimeout(() => {
-        terminateProcessTree(child, "SIGKILL");
-      }, 5000);
       rejectCall(taggedError(`codex exec timed out after ${Math.round(timeoutMs / 1000)}s`, "timeout"));
     }, timeoutMs);
 
@@ -571,6 +591,7 @@ async function runWithBroker({
       model,
       effort: reasoningEffort,
       timeoutMs: Math.max(0, deadline - Date.now()),
+      abortSignal: stopped.signal,
     });
   } finally {
     if (connection) {
@@ -617,7 +638,6 @@ async function runCodexWithFallback({
       };
     } catch (caught) {
       const err = caught as ReviewError;
-      directTimeoutMs = deadline - Date.now();
       const quota = isQuotaError(err);
       if (!quota && !err?.brokerFailure && !isTransientError(err)) throw err;
       try {
@@ -629,6 +649,8 @@ async function runCodexWithFallback({
       } catch {
         // best-effort; logging failure must never break the hook
       }
+      // Read after the log write, which counts towards the same limit.
+      directTimeoutMs = Math.max(0, deadline - Date.now());
       if (quota)
         return runFallbackModel(err, {
           prompt,
@@ -1095,7 +1117,7 @@ async function main() {
       await flushNoticeOnly();
       process.exit(0);
     }
-    const acquiredLockPath = lockResult.lockPath;
+    acquiredLockPath = lockResult.lockPath;
     process.on("exit", () => releaseInflightLock(acquiredLockPath));
   }
 
@@ -1143,6 +1165,7 @@ async function main() {
     process.exit(0);
   };
 
+  cleanUpWhenStopped();
   let response: string;
   let fellBack = false;
   try {

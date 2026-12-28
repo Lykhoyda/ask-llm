@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { adaptGrokPayload } from "./lib/grok-payload.mjs";
+import { STOP_SIGNALS } from "./lib/process.mjs";
 async function main() {
     let raw = "";
     for await (const chunk of process.stdin)
@@ -11,6 +12,9 @@ async function main() {
     if (!payload)
         return;
     const child = spawn(process.execPath, [fileURLToPath(new URL("./codex-pair-watch.mjs", import.meta.url)), "--grok-adapter"], { stdio: ["pipe", "inherit", "inherit"] });
+    // Grok stops only this process; the review runs in the child, which ends its reviewer when it is stopped.
+    for (const signal of STOP_SIGNALS)
+        process.on(signal, () => child.kill(signal));
     child.stdin.on("error", () => { });
     child.stdin.end(JSON.stringify(payload));
     child.on("error", (error) => {

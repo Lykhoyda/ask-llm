@@ -3,6 +3,8 @@
 import { spawn } from "node:child_process";
 import { platform } from "node:process";
 export const IS_WINDOWS = platform === "win32";
+// What a host, a terminal or a closing session sends to stop a hook.
+export const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"];
 export function quoteArgsForWindows(args) {
     return args.map((arg) => {
         if (arg.includes(" ") || arg.includes('"') || arg.includes("&") || arg.includes("|") || arg.includes("^")) {
@@ -39,4 +41,27 @@ export function terminateProcessTree(child, signal) {
         }
         catch { }
     }
+}
+const reviewers = new Set();
+// The whole group, whatever became of its leader: a launcher can end before the program it started.
+export function endReviewers() {
+    for (const { pid } of reviewers) {
+        if (pid === undefined)
+            continue;
+        try {
+            process.kill(-pid, "SIGKILL");
+        }
+        catch {
+            // The group has already ended.
+        }
+    }
+}
+// A reviewer leads its own process group, so it survives this process unless this process ends it on the way out.
+// It counts as running until "close", because "exit" reports only the launcher.
+export function endReviewerOnExit(reviewer) {
+    if (!process.listeners("exit").includes(endReviewers))
+        process.on("exit", endReviewers);
+    reviewers.add(reviewer);
+    reviewer.on("close", () => reviewers.delete(reviewer));
+    return reviewer;
 }

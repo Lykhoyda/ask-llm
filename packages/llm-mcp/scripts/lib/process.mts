@@ -2,10 +2,13 @@
 
 // Process-tree termination (ADR-084/088): POSIX signals the process group of a `detached: true` child.
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { platform } from "node:process";
 
 export const IS_WINDOWS = platform === "win32";
+
+// What a host, a terminal or a closing session sends to stop a hook.
+export const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
 
 export function quoteArgsForWindows(args: string[]): string[] {
   return args.map((arg) => {
@@ -49,4 +52,27 @@ export function terminateProcessTree(
       child.kill?.(signal);
     } catch {}
   }
+}
+
+const reviewers = new Set<ChildProcess>();
+
+// The whole group, whatever became of its leader: a launcher can end before the program it started.
+export function endReviewers(): void {
+  for (const { pid } of reviewers) {
+    if (pid === undefined) continue;
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // The group has already ended.
+    }
+  }
+}
+
+// A reviewer leads its own process group, so it survives this process unless this process ends it on the way out.
+// It counts as running until "close", because "exit" reports only the launcher.
+export function endReviewerOnExit<T extends ChildProcess>(reviewer: T): T {
+  if (!process.listeners("exit").includes(endReviewers)) process.on("exit", endReviewers);
+  reviewers.add(reviewer);
+  reviewer.on("close", () => reviewers.delete(reviewer));
+  return reviewer;
 }

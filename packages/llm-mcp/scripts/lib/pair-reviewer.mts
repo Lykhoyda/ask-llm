@@ -2,7 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { CLAUDE_PAIR_MODEL } from "./pair-semantics.mts";
-import { IS_WINDOWS, terminateProcessTree } from "./process.mts";
+import { endReviewerOnExit, IS_WINDOWS, terminateProcessTree } from "./process.mts";
 
 type ModelUsage = Record<string, { inputTokens?: number; outputTokens?: number }>;
 
@@ -29,23 +29,25 @@ export function runClaudeReview(
   cwd: string,
 ): Promise<{ response: string; fellBack: boolean }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      "claude",
-      [
-        "--print",
-        "--output-format",
-        "json",
-        "--safe-mode",
-        "--tools",
-        "Read,Glob,Grep",
-        "--permission-mode",
-        "dontAsk",
-        "--model",
-        CLAUDE_PAIR_MODEL,
-        "--append-system-prompt",
-        "Review only. Do not modify files or perform external actions.",
-      ],
-      { cwd, stdio: ["pipe", "pipe", "pipe"], detached: !IS_WINDOWS },
+    const child = endReviewerOnExit(
+      spawn(
+        "claude",
+        [
+          "--print",
+          "--output-format",
+          "json",
+          "--safe-mode",
+          "--tools",
+          "Read,Glob,Grep",
+          "--permission-mode",
+          "dontAsk",
+          "--model",
+          CLAUDE_PAIR_MODEL,
+          "--append-system-prompt",
+          "Review only. Do not modify files or perform external actions.",
+        ],
+        { cwd, stdio: ["pipe", "pipe", "pipe"], detached: !IS_WINDOWS },
+      ),
     );
     let stdout = "";
     let stderr = "";

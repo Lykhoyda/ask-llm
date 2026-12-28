@@ -298,6 +298,22 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
     expect(log).not.toContain('"verdict":"timeout"');
   });
 
+  // Source: the review of healthy changes found that spawnSync refuses a fractional limit (docs/DECISIONS.md, ADR-231).
+  it("B10: a decimal timeoutMs still gets its review", () => {
+    const file = path.join(dir, "x.ts");
+    fs.writeFileSync(file, "// REVIEW_TOKEN_decimal\n");
+    seedRecord(file, { file, generation: 1, burstStartedAt: Date.now() });
+    fs.writeFileSync(release, "");
+    const res = spawnSync(process.execPath, [WORKER_PATH], {
+      cwd: dir,
+      encoding: "utf-8",
+      timeout: 15_000,
+      env: { ...workerEnv(file, 1, "gated"), CP_TIMEOUT_MS: "30000.5" },
+    });
+    expect(res.status).toBe(0);
+    expect(drainPending(dir)).toEqual([expect.stringContaining("REVIEW_TOKEN_decimal")]);
+  });
+
   it("B9: the forced review keeps the worker's timeout when frontmatter changes during the settle window", async () => {
     // The hook spawned this worker while timeoutMs was 1500; the user has since raised it.
     fs.writeFileSync(path.join(dir, ".codex-pair/context.md"), "---\ntimeoutMs: 600000\n---\n# ctx");

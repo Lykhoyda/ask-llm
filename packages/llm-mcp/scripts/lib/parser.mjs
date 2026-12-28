@@ -128,6 +128,8 @@ export function formatFindingBody(finding) {
     }
     return parts.join("\n");
 }
+// The verdicts the review prompt and the broker's output schema offer.
+const REVIEW_VERDICTS = new Set(["clean", "needs-attention", "concerns"]);
 export function parseConcernsJson(message) {
     const obj = tryExtractJson(message);
     if (!obj || typeof obj !== "object")
@@ -150,11 +152,14 @@ export function parseConcernsJson(message) {
             continue;
         concerns[bucket].push(rendered);
     }
+    // A verdict such as "error" without a concern reports a failed review, not a clean one.
+    const total = concerns.high.length + concerns.med.length + concerns.low.length;
+    if (total === 0 && typeof obj.verdict === "string" && !REVIEW_VERDICTS.has(obj.verdict.toLowerCase()))
+        return null;
     return concerns;
 }
 function isLegacyNone(trimmed) {
-    const upper = trimmed.toUpperCase();
-    return upper === "NONE" || upper.startsWith("NONE\n");
+    return /^NONE(\r?\n|$)/i.test(trimmed);
 }
 export function parseConcernsLegacy(message) {
     const trimmed = message.trim();

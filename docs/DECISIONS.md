@@ -1,5 +1,21 @@
 # Architectural Decisions
 
+## ADR-231: A stopped codex-pair hook ends its reviewer, and an error is reported as what it is
+
+**Status:** Accepted (2026-12-28). Complements ADR-077, ADR-084 and ADR-168.
+
+**Context:** In ADR-229's run, the reviewers reported eight problems in codex-pair and the Grok CLI harness on changes thought healthy. All eight were true of the code. The one that costs people most: a reviewer leads its own process group, so stopping the hook left Codex running, using the plan's allowance for a review nobody receives, and left the file's lock, so later edits of the file were skipped until it expired. The other seven misread a time, a reply or an error text.
+
+**Decision:**
+
+- **Stop.** On `SIGTERM`, `SIGINT` and `SIGHUP`, the hook kills its reviewer's process group, interrupts a running broker turn and removes the file's lock. It then lets the signal take its default action instead of calling `process.exit`, which would wait for a blocked log write and start a catch-up pass. The Grok adapter forwards the three signals. On every normal exit, the hook kills a reviewer that ignored the `SIGTERM` of its own timeout; the five-second follow-up before never ran, because the hook had exited by then.
+- **Time.** Only the number 429 on its own means quota, not the `429ms` of a connection timeout. The direct attempt after a broker failure gets the time left after the fallback is logged. The worker rounds a fractional `timeoutMs` up for `spawnSync`, which throws on a fraction.
+- **Replies.** A JSON reply without a usable finding is a review only when its verdict is `clean`, `needs-attention` or `concerns`, or missing. Any other verdict makes it `unparsed`. `NONE` may end with a Windows line end.
+- **Grok errors.** A sandbox startup failure needs wording that says the sandbox itself could not be set up. Grok Build's warning that it goes on without a built-in profile does not count, and neither does a `--sandbox` flag it rejects.
+- **Not a fault.** Retries and the fallback model after a broker attempt keep the shortened time, as ADR-168 says.
+
+**Consequences:** A hook ended with `SIGKILL` still leaves its reviewer running and the file locked, because no handler runs. A broker turn stopped before the broker has named it is not interrupted. A reviewer that invents a verdict word for a clean review now counts as a failed review, and three in a row pause codex-pair. A sandbox error in wording that the patterns do not know falls through to the other Grok diagnostics.
+
 ## ADR-230: Use GPT-6.3 Astra for the reviews a person asks for
 
 **Status:** Accepted (2026-12-28). Supersedes ADR-229's "Sol stays the default" for these reviews only.

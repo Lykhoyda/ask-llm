@@ -19,7 +19,7 @@ import { readFileScope } from "./lib/pair-file-scope.mjs";
 import { runClaudeReview } from "./lib/pair-reviewer.mjs";
 import { isCachedReviewCompatible, reviewAttribution, reviewCacheModel } from "./lib/pair-semantics.mjs";
 import { buildVerdictMessage, formatDuration, parseRecognizedConcerns, parseResetHint, VERDICT_PREFIXES, } from "./lib/parser.mjs";
-import { IS_WINDOWS, terminateProcessTree } from "./lib/process.mjs";
+import { endReviewerOnExit, endReviewers, IS_WINDOWS, STOP_SIGNALS, terminateProcessTree } from "./lib/process.mjs";
 import { buildReviewPrompt } from "./lib/prompt.mjs";
 import { registerMarker } from "./lib/session-registry.mjs";
 import { AUTOPAUSE_FAILURE_THRESHOLD, appendLog, CONTEXT_FILENAME, clearAutoPause, clearReviewFailures, computeCacheKey, contextPath, getBlockingFromShard, getCachedConcerns, hashConcernBody, INFLIGHT_TTL_MIN_MS, logPath, PAIR_ROOT_DIR, readAcks, readPauseInfo, readPluginVersion, recordReviewFailure, releaseInflightLock, resolveAutoResume, setCachedConcerns, tryAcquireInflightLock, updateRepetitions, writeAutoPause, } from "./lib/state.mjs";
@@ -28,13 +28,14 @@ const CODEX_PAIR_DEFAULTS = loadPairDefaults();
 const MARKER_FILE = join(PAIR_ROOT_DIR, CONTEXT_FILENAME);
 const WATCHED_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 const QUOTA_SIGNALS = [
-    "rate_limit_exceeded",
-    "quota_exceeded",
-    "429",
-    "insufficient_quota",
+    /rate_limit_exceeded/,
+    /quota_exceeded/,
+    // The status code, not a duration such as the "429ms" of a connection timeout.
+    /\b429\b/,
+    /insufficient_quota/,
     // ChatGPT-plan phrasings (#176) — API-style signals above never match these.
-    "usage limit",
-    "rate limit",
+    /usage limit/,
+    /rate limit/,
 ];
 // An unavailable fallback model after primary quota failure means no usable model remains.
 const MODEL_UNAVAILABLE_SIGNALS = ["is not supported when using codex with a chatgpt"];
@@ -53,6 +54,24 @@ const TRANSIENT_SIGNALS = [
 let markerAnchor = null;
 let shellReview = false;
 let reviewerLabel = null;
+const stopped = new AbortController();
+let acquiredLockPath;
+// A signal ends this process without its exit listeners, which would leave the reviewer running and the file locked.
+// The signal then takes its default action: process.exit would wait for a blocked log write and start a catch-up.
+// The handlers stay until exit, because a reviewer can outlive its own timeout. `on` rather than `once`: the host and
+// the Grok adapter can both signal, and a second signal must not end this process before it has cleaned up.
+function cleanUpWhenStopped() {
+    for (const signal of STOP_SIGNALS) {
+        const cleanUp = () => {
+            stopped.abort();
+            endReviewers();
+            releaseInflightLock(acquiredLockPath);
+            process.off(signal, cleanUp);
+            process.kill(process.pid, signal);
+        };
+        process.on(signal, cleanUp);
+    }
+}
 async function readStdin() {
     return new Promise((resolveRead) => {
         let data = "";
@@ -244,7 +263,7 @@ function parseCodexJsonl(stdout) {
 }
 function isQuotaError(err) {
     const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-    return QUOTA_SIGNALS.some((sig) => msg.includes(sig));
+    return QUOTA_SIGNALS.some((sig) => sig.test(msg));
 }
 function isModelUnavailableError(err) {
     const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
@@ -324,11 +343,11 @@ async function spawnCodex({ prompt, model, reasoningEffort, timeoutMs, passDeadl
     timeoutMs = withinPassBudget(timeoutMs, passDeadline);
     return new Promise((resolveCall, rejectCall) => {
         const args = buildCodexArgs(model, reasoningEffort);
-        const child = spawn("codex", args, {
+        const child = endReviewerOnExit(spawn("codex", args, {
             stdio: ["pipe", "pipe", "pipe"],
             // A POSIX process group lets termination reach Codex descendants.
             detached: !IS_WINDOWS,
-        });
+        }));
         let stdout = "";
         let stderr = "";
         let settled = false;
@@ -346,9 +365,6 @@ async function spawnCodex({ prompt, model, reasoningEffort, timeoutMs, passDeadl
                 return;
             settled = true;
             terminateProcessTree(child, "SIGTERM");
-            setTimeout(() => {
-                terminateProcessTree(child, "SIGKILL");
-            }, 5000);
             rejectCall(taggedError(`codex exec timed out after ${Math.round(timeoutMs / 1000)}s`, "timeout"));
         }, timeoutMs);
         child.on("error", (err) => {
@@ -460,6 +476,7 @@ async function runWithBroker({ prompt, timeoutMs, model, reasoningEffort, marker
             model,
             effort: reasoningEffort,
             timeoutMs: Math.max(0, deadline - Date.now()),
+            abortSignal: stopped.signal,
         });
     }
     finally {
@@ -495,7 +512,6 @@ async function runCodexWithFallback({ prompt, timeoutMs, model, reasoningEffort,
         }
         catch (caught) {
             const err = caught;
-            directTimeoutMs = deadline - Date.now();
             const quota = isQuotaError(err);
             if (!quota && !err?.brokerFailure && !isTransientError(err))
                 throw err;
@@ -509,6 +525,8 @@ async function runCodexWithFallback({ prompt, timeoutMs, model, reasoningEffort,
             catch {
                 // best-effort; logging failure must never break the hook
             }
+            // Read after the log write, which counts towards the same limit.
+            directTimeoutMs = Math.max(0, deadline - Date.now());
             if (quota)
                 return runFallbackModel(err, {
                     prompt,
@@ -952,7 +970,7 @@ async function main() {
             await flushNoticeOnly();
             process.exit(0);
         }
-        const acquiredLockPath = lockResult.lockPath;
+        acquiredLockPath = lockResult.lockPath;
         process.on("exit", () => releaseInflightLock(acquiredLockPath));
     }
     // Non-quota failures persist one streak across sessions, auto-pause at the threshold, and surface once each.
@@ -988,6 +1006,7 @@ async function main() {
         await emitSystemMessage(`codex-pair ${prefix}: ${filePath} — review failed: ${reason} (${formatDuration(durationMs)}) (failure ${failureCount}/${AUTOPAUSE_FAILURE_THRESHOLD} before auto-pause)`, reviewedContentHash, filePath);
         process.exit(0);
     };
+    cleanUpWhenStopped();
     let response;
     let fellBack = false;
     try {

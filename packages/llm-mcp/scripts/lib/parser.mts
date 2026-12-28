@@ -159,6 +159,9 @@ export function formatFindingBody(finding: Finding): string {
   return parts.join("\n");
 }
 
+// The verdicts the review prompt and the broker's output schema offer.
+const REVIEW_VERDICTS = new Set(["clean", "needs-attention", "concerns"]);
+
 export function parseConcernsJson(message: string): Concerns | null {
   const obj = tryExtractJson(message) as { verdict?: unknown; findings?: unknown } | null;
   if (!obj || typeof obj !== "object") return null;
@@ -176,12 +179,14 @@ export function parseConcernsJson(message: string): Concerns | null {
     if (rendered.length === 0) continue;
     concerns[bucket].push(rendered);
   }
+  // A verdict such as "error" without a concern reports a failed review, not a clean one.
+  const total = concerns.high.length + concerns.med.length + concerns.low.length;
+  if (total === 0 && typeof obj.verdict === "string" && !REVIEW_VERDICTS.has(obj.verdict.toLowerCase())) return null;
   return concerns;
 }
 
 function isLegacyNone(trimmed: string): boolean {
-  const upper = trimmed.toUpperCase();
-  return upper === "NONE" || upper.startsWith("NONE\n");
+  return /^NONE(\r?\n|$)/i.test(trimmed);
 }
 
 export function parseConcernsLegacy(message: string): Concerns {

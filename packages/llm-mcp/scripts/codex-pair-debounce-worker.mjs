@@ -35,7 +35,8 @@ function runReview(markerDir, file, tool, timeoutMs, deadline) {
             CP_CATCH_UP_PASS: "",
             CP_CATCH_UP_DEADLINE: deadline === undefined ? "" : String(deadline),
         },
-        timeout: deadline === undefined ? timeoutMs + 60_000 : Math.max(1, deadline - Date.now()) + 1000,
+        // spawnSync throws on a fraction of a millisecond, which a project's timeoutMs may have.
+        timeout: deadline === undefined ? Math.ceil(timeoutMs) + 60_000 : Math.max(1, deadline - Date.now()) + 1000,
     });
 }
 async function runCatchUpPass({ targets, activeMarkers, firstLock, deadline }) {

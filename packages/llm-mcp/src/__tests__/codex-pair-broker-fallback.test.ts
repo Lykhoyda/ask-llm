@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { createServer, type Socket } from "node:net";
@@ -14,6 +14,7 @@ import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 type Scenario =
   | "success"
+  | "silent"
   | "timeout"
   | "rejection"
   | "missing_id"
@@ -22,7 +23,7 @@ type Scenario =
   | { failedTurn: string };
 
 interface EditOutcome {
-  log: Array<{ verdict: string; fellBack?: boolean; durationMs?: number }>;
+  log: Array<{ verdict: string; reason?: string; fellBack?: boolean; durationMs?: number }>;
   methods: string[];
   efforts: string[];
   execAttempts: number;
@@ -34,6 +35,8 @@ interface EditOutcome {
 interface EditOptions {
   seedAttempts?: number;
   marker?: string;
+  slowLogMs?: number;
+  stopDuringTurn?: boolean;
 }
 
 const STOP_GATE_PATH = path.join(PLUGIN_ROOT, "scripts", "codex-pair-stop-gate.mjs");
@@ -59,13 +62,28 @@ function frame(body: Buffer): Buffer {
 async function runBrokerEdit(
   scenario: Scenario,
   fakeCodexScenario: string,
-  { seedAttempts = 0, marker = "timeoutMs: 750" }: EditOptions = {},
+  { seedAttempts = 0, marker = "timeoutMs: 750", slowLogMs = 0, stopDuringTurn = false }: EditOptions = {},
 ): Promise<EditOutcome> {
   const repo = fs.mkdtempSync(path.join("/tmp", "cpb-"));
   fs.writeFileSync(path.join(repo, "auth.json"), "{}");
   const home = createIsolatedBrokerHome({ sourceHome: repo });
   fs.mkdirSync(path.join(repo, ".codex-pair", "state"), { recursive: true });
   fs.writeFileSync(path.join(repo, ".codex-pair", "context.md"), `---\ndebounceMs: 0\n${marker}\n---\n# test`);
+  const logFile = path.join(repo, ".codex-pair", "log.jsonl");
+  let slowLog = "";
+  let slowLogReader: ChildProcess | undefined;
+  // Opening a pipe for writing waits for its reader, so each log write takes slowLogMs from the broker's rejection on.
+  if (slowLogMs > 0) spawnSync("mkfifo", [logFile]);
+  const readLogSlowly = () => {
+    slowLogReader = spawn("sh", ["-c", 'while sleep "$0"; do cat "$1"; done', String(slowLogMs / 1000), logFile], {
+      detached: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    slowLogReader.stdout?.on("data", (chunk) => {
+      slowLog += chunk;
+    });
+  };
+  let hook: ChildProcess | undefined;
   const edited = path.join(repo, "edited.ts");
   fs.writeFileSync(edited, "export const value = 1;\n");
   const attempts = path.join(repo, "attempts");
@@ -78,9 +96,12 @@ async function runBrokerEdit(
   const server = createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
+    // A stopped hook can leave replies unread, which resets its connection.
+    if (stopDuringTurn) socket.on("error", () => {});
     let buffer = Buffer.alloc(0);
     let upgraded = false;
     socket.on("data", (chunk) => {
+      if (scenario === "silent") return;
       buffer = Buffer.concat([buffer, chunk]);
       if (!upgraded) {
         const end = buffer.indexOf("\r\n\r\n");
@@ -113,6 +134,7 @@ async function runBrokerEdit(
         }
         const masked = (buffer[1] & 0x80) !== 0;
         if (buffer.length < offset + (masked ? 4 : 0) + length) return;
+        if (opcode === 10 && stopDuringTurn) hook?.kill("SIGTERM");
         if (opcode !== 1) {
           buffer = buffer.subarray(offset + (masked ? 4 : 0) + length);
           continue;
@@ -132,11 +154,15 @@ async function runBrokerEdit(
         if (message.method === "thread/start") reply({ thread: { id: "thread-1" } });
         if (message.method === "turn/start") {
           efforts.push(message.params.effort);
-          if (scenario === "rejection") reply(null, { code: -32602, message: "Invalid params" });
-          else if (scenario === "missing_id") reply({ turn: {} });
+          if (scenario === "rejection") {
+            if (slowLogMs > 0) readLogSlowly();
+            reply(null, { code: -32602, message: "Invalid params" });
+          } else if (scenario === "missing_id") reply({ turn: {} });
           else if (scenario === "start_close") socket.destroy();
           else {
             reply({ turn: { id: "turn-1" } });
+            // The pong shows that the hook has read the reply before it.
+            if (stopDuringTurn) socket.write(Buffer.from([0x89, 0]));
             if (scenario === "timeout" && marker.includes("blockOn")) gates.push(runStopGate(repo));
             if (scenario === "success")
               send({
@@ -192,6 +218,7 @@ async function runBrokerEdit(
       env,
       stdio: ["pipe", "pipe", "pipe"],
     });
+    hook = child;
     let stderr = "";
     child.stderr.on("data", (data) => {
       stderr += data;
@@ -205,19 +232,19 @@ async function runBrokerEdit(
         child.kill("SIGKILL");
         reject(new Error("hook timed out"));
       }, 10_000);
-      child.once("exit", (code) => {
+      child.once("close", (code) => {
         clearTimeout(timer);
         resolve(code);
       });
       child.once("error", reject);
     });
-    expect(exitCode).toBe(0);
+    if (stopDuringTurn) while (sockets.size > 0) await new Promise((resolve) => setTimeout(resolve, 20));
+    else expect(exitCode).toBe(0);
     if (marker.includes("blockOn")) gates.push(runStopGate(repo));
     return {
-      log: fs
-        .readFileSync(path.join(repo, ".codex-pair", "log.jsonl"), "utf8")
-        .trim()
+      log: (slowLogReader ? slowLog : fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "")
         .split("\n")
+        .filter(Boolean)
         .map((line) => JSON.parse(line)),
       methods,
       efforts,
@@ -227,6 +254,7 @@ async function runBrokerEdit(
       gates,
     };
   } finally {
+    if (slowLogReader?.pid) process.kill(-slowLogReader.pid, "SIGKILL");
     for (const socket of sockets) socket.destroy();
     if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
     removeIsolatedBrokerHome(home);
@@ -247,6 +275,26 @@ it.each<Scenario>(["timeout", "rejection", "missing_id", "start_close", "complet
   },
   15_000,
 );
+
+// Source: the review of healthy changes found that these 429 ms read as an exhausted quota (docs/DECISIONS.md, ADR-231).
+it("keeps the primary model when connecting to the broker times out after 429 ms", async () => {
+  const { log } = await runBrokerEdit("silent", "none", { marker: "timeoutMs: 3432" });
+  expect(log[0].reason).toContain("handshake timeout after 429ms");
+  expect(log[1]).toMatchObject({ verdict: "none", fellBack: false });
+}, 15_000);
+
+// Source: ADR-231. The limit covers the whole review, so a slow log write leaves the direct attempt less time.
+it("ends a review within its limit when the log is slow to write", async () => {
+  const { log } = await runBrokerEdit("rejection", "timeout", { marker: "timeoutMs: 4000", slowLogMs: 1500 });
+  expect(log.map((entry) => entry.verdict)).toEqual(["broker_fallback", "timeout"]);
+  expect(log[1].durationMs).toBeLessThan(4750);
+}, 15_000);
+
+// Source: ADR-231. The broker outlives the hook, so a stopped review has to be ended there.
+it("interrupts the broker's turn when the hook is stopped", async () => {
+  const { methods } = await runBrokerEdit("timeout", "none", { marker: "timeoutMs: 20000", stopDuringTurn: true });
+  expect(methods.at(-1)).toBe("turn/interrupt");
+}, 15_000);
 
 it("sends a broker quota error through the direct fallback-model ladder instead of pausing", async () => {
   const { log, execAttempts, paused } = await runBrokerEdit(
