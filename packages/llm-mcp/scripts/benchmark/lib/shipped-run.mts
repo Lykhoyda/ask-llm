@@ -34,13 +34,21 @@ export type Entry =
   | ({ type: "started" } & ReviewKey)
   | ({
       type: "review";
+      /** The exact pin that was asked for; `failure` names another model that answered. */
+      model: string;
       text: string | null;
       failure?: string;
       durationMs: number;
       usage?: CallUsage;
       outsideReads: string[];
     } & ReviewKey)
-  | ({ type: "judged"; findings: JudgedFinding[] | null; failure?: string; usage?: CallUsage } & ReviewKey)
+  | ({
+      type: "judged";
+      model: string;
+      findings: JudgedFinding[] | null;
+      failure?: string;
+      usage?: CallUsage;
+    } & ReviewKey)
   | ({ type: "allowance"; at: string } & Reading);
 
 export function keyOf(key: ReviewKey): string {

@@ -19,12 +19,16 @@ export function chooseDefault(cases, outcomes, repeats, current, challenger) {
         ?.findings ?? null;
     const falseFindings = { current: 0, challenger: 0, reviews: 0 };
     let missingReviews = 0;
+    let healthyReviews = 0;
     for (const repeat of repeats) {
         for (const reviewCase of cases) {
             const ours = findingsOf(current, repeat, reviewCase.id);
             const theirs = findingsOf(challenger, repeat, reviewCase.id);
             missingReviews += Number(ours === null) + Number(theirs === null);
-            if (reviewCase.kind !== "healthy" || !ours || !theirs)
+            if (reviewCase.kind !== "healthy")
+                continue;
+            healthyReviews += 1;
+            if (!ours || !theirs)
                 continue;
             falseFindings.current += ours.length;
             falseFindings.challenger += theirs.length;
@@ -34,6 +38,7 @@ export function chooseDefault(cases, outcomes, repeats, current, challenger) {
     const misses = { current: missed(current, 0), challenger: missed(challenger, 1) };
     const wins = misses.challenger - misses.current <= 1 &&
         falseFindings.reviews > 0 &&
+        falseFindings.reviews === healthyReviews &&
         falseFindings.challenger <= falseFindings.current;
     return { recommended: wins ? challenger : current, missed: misses, falseFindings, missingReviews };
 }

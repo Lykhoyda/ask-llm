@@ -44,10 +44,10 @@ export function renderShippedReport(out, cases, entries) {
         "The rule picks astra only if it misses at most one more known bug per repeat than sol, with no more findings on healthy changes. Otherwise sol stays.",
     ];
     if (verdict.missingReviews > 0) {
-        lines.push("", `Incomplete: ${verdict.missingReviews} sol or astra reviews have no judged result. A missing sol review counts as if it found every bug, and a missing astra review as if it found none.`);
+        lines.push("", `Incomplete: ${verdict.missingReviews} sol or astra reviews have no judged result. A missing sol review counts as if it found every bug, and a missing astra review as if it found none. A healthy change that either has no result for keeps sol.`);
     }
-    lines.push("", "Two repeats show only large differences. The figures are each model's own answer to the shipped prompt: in Claude Code, a Claude agent then checks the findings before a person sees them, and that step is not measured.", "", "| Reviewer | Judged | Failed | Known bugs found per repeat | Findings per healthy change | Other findings per bug change | Median time | Output tokens | Weekly allowance |", "|---|---|---|---|---|---|---|---|---|");
-    for (const { id, pool } of SHIPPED_REVIEWERS) {
+    lines.push("", "Two repeats show only large differences. The figures are each model's own answer to the shipped prompt: in Claude Code, a Claude agent then checks the findings before a person sees them, and that step is not measured.", "", "| Reviewer | Model | Judged | Failed | Known bugs found per repeat | Findings per healthy change | Other findings per bug change | Median time | Output tokens | Weekly allowance, about |", "|---|---|---|---|---|---|---|---|---|---|");
+    for (const { id, model, pool } of SHIPPED_REVIEWERS) {
         const own = reviews.filter((entry) => entry.reviewer === id);
         const judged = outcomes.filter((entry) => entry.reviewer === id && entry.findings !== null);
         const onHealthy = judged.filter((entry) => healthy.has(entry.caseId));
@@ -62,6 +62,7 @@ export function renderShippedReport(out, cases, entries) {
         const noise = onHealthy.reduce((sum, entry) => sum + (entry.findings?.length ?? 0), 0) / onHealthy.length;
         lines.push(`| ${[
             id,
+            own.at(-1)?.model ?? model,
             judged.length,
             own.filter((entry) => entry.text === null).length,
             perRepeat.join(", "),
@@ -69,10 +70,11 @@ export function renderShippedReport(out, cases, entries) {
             onBugs.length ? (other.length / onBugs.length).toFixed(1) : "n/a",
             time === null ? "n/a" : `${Math.round(time / 1000)} s`,
             tokens,
-            points(spent(readings, pool, id)),
+            `${Math.round(spent(readings, pool, id) * 100)} points`,
         ].join(" | ")} |`);
     }
-    lines.push("", "## What a second review adds", "", "| First | Second | New known bugs per pair | Which |", "|---|---|---|---|");
+    const judge = entries.findLast((entry) => entry.type === "judged")?.model ?? "none yet";
+    lines.push("", `Judge: ${judge}.`, "", "The split of the allowance between reviewers is an estimate. Codex reports whole points, so a point falls on whichever review crosses it. Claude's reading arrives before the answer's own output is counted, so the end of one answer falls on the next call. The plan totals under Allowance are the reliable figures.", "", "## What a second review adds", "", "| First | Second | New known bugs per pair | Which |", "|---|---|---|---|");
     for (const [first, second] of [
         ["sol", "sol"],
         ["sol", "astra"],
@@ -87,6 +89,13 @@ export function renderShippedReport(out, cases, entries) {
         const names = result.bugs.map((bug) => `${bug.caseId} ${bug.index + 1}`).join(", ") || "none";
         lines.push(`| ${first} | ${first === second ? `${second} again` : second} | ${result.added.toFixed(1)} | ${names} |`);
     }
+    const gaps = SHIPPED_REVIEWERS.flatMap(({ id }) => {
+        const missing = outcomes.filter((entry) => entry.reviewer === id && !healthy.has(entry.caseId) && !entry.findings);
+        return missing.length > 0 ? [`${id} ${missing.length}`] : [];
+    });
+    if (gaps.length > 0) {
+        lines.push("", `Incomplete: reviews of changes with known bugs that have no judged result: ${gaps.join(", ")}. A missing review adds nothing here, so every figure that uses one of these reviewers is too low.`);
+    }
     lines.push("", "## Known bugs", "", `| Case | Later fix | ${SHIPPED_REVIEWERS.map(({ id }) => id).join(" | ")} |`);
     lines.push(`|---|---|${SHIPPED_REVIEWERS.map(() => "---").join("|")}|`);
     for (const bug of bugs) {
@@ -96,14 +105,14 @@ export function renderShippedReport(out, cases, entries) {
         });
         lines.push(`| ${bug.caseId} ${bug.index + 1} | ${bug.fix} | ${cells.join(" | ")} |`);
     }
-    lines.push("", "## Allowance", "", ...["codex", "claude"].map((pool) => `- ${pool}: ${points(spent(readings, pool))} of the week, counting everything on the account during the run.`), `- Judge, within claude: ${points(spent(readings, "claude", "judge"))}.`);
+    lines.push("", "## Allowance", "", ...["codex", "claude"].map((pool) => `- ${pool}: ${points(spent(readings, pool))} of the week, counting everything on the account during the run.`), `- Judge, within claude: about ${Math.round(spent(readings, "claude", "judge") * 100)} points.`);
     const started = entries.filter((entry) => entry.type === "started");
     const finished = new Set(reviews.map(keyOf));
     const problems = [
         ...started.filter((entry) => !finished.has(keyOf(entry))).map((entry) => `${keyOf(entry)}: interrupted`),
         ...reviews.filter((entry) => entry.failure).map((entry) => `${keyOf(entry)}: ${entry.failure?.split("\n")[0]}`),
-        ...entries
-            .filter((entry) => entry.type === "judged")
+        // A later run may have judged it after all.
+        ...[...new Map(entries.filter((entry) => entry.type === "judged").map((entry) => [keyOf(entry), entry])).values()]
             .filter((entry) => entry.failure)
             .map((entry) => `${keyOf(entry)}: not judged, ${entry.failure?.split("\n")[0]}`),
     ];

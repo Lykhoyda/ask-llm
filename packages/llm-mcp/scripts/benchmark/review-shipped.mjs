@@ -27,6 +27,8 @@ const AGENT_FILE = resolve(HERE, "../../agents/codex-reviewer.md");
 const CLAUDE_TIMEOUT_MS = 600_000;
 // Opus takes no part as a reviewer. It is not from the company whose two models the rule compares.
 export const JUDGE_MODEL = "claude-opus-5-6";
+/** The share of each plan's week the owner of the plans allowed for the whole run. */
+const LIMIT = 0.15;
 function isolateEnvironment() {
     const kept = subscriptionEnvironment(process.env);
     for (const name of Object.keys(process.env)) {
@@ -41,10 +43,20 @@ function isolateEnvironment() {
     process.env.GMCPT_LOG_LEVEL = "error";
 }
 // A reviewer that leaves its checkout could meet a newer copy of this project, with the fix in it.
+// A path in the project's own code can be listed too: a person reads the list, so it errs towards showing more.
 export function outsideReads(texts, checkout) {
     return texts.filter((text) => {
         const rest = text.replaceAll(checkout, "");
-        return rest.includes(homedir()) || /(?:^|[\s'"=])(?:~|\$HOME)\//.test(rest) || rest.startsWith("web_search");
+        if (rest.startsWith("web_search") || rest.includes(homedir()))
+            return true;
+        if (/(?:^|[\s'"=:])(?:~|\$HOME|\$\{HOME\})(?:[/\s'"]|$)/.test(rest))
+            return true;
+        if (/(?:^|[\s'"=:/])\.\.(?:[/\s'"]|$)/.test(rest))
+            return true;
+        return [...rest.matchAll(/(?:^|[\s'"=:<])\/([^/\s'"]*)/g)].some(([, top = ""]) => {
+            // Programs and devices, not project files; a first folder that does not exist is a pattern, such as `/foo/`.
+            return !["bin", "sbin", "usr", "dev"].includes(top) && existsSync(`/${top}`);
+        });
     });
 }
 async function askCodex(model, prompt, cwd) {
@@ -154,10 +166,9 @@ function signIns() {
     }
     return problems;
 }
-const USAGE = `Usage: node review-shipped.mjs --out DIR [--check | --report] [--cases ids] [--repeats N] [--limit SHARE] --yes
+const USAGE = `Usage: node review-shipped.mjs --out DIR [--check | --report] [--cases ids] [--repeats N] --yes
   --check   read both sign-ins and the weekly allowance left, then stop before any review
   --report  write the report again from DIR without any call
-  --limit   stop before a plan has used this share of its weekly allowance (default 0.15)
 Run the same command again to go on after a stop. Create DIR/stop to stop after the calls in progress.`;
 async function main() {
     const { values } = parseArgs({
@@ -165,7 +176,6 @@ async function main() {
             out: { type: "string" },
             cases: { type: "string" },
             repeats: { type: "string", default: "2" },
-            limit: { type: "string", default: "0.15" },
             check: { type: "boolean" },
             report: { type: "boolean" },
             yes: { type: "boolean" },
@@ -173,8 +183,7 @@ async function main() {
         },
     });
     const repeats = Number(values.repeats);
-    const limit = Number(values.limit);
-    if (values.help || !values.out || !Number.isInteger(repeats) || repeats < 1 || !(limit > 0 && limit <= 1)) {
+    if (values.help || !values.out || !Number.isInteger(repeats) || repeats < 1) {
         console.log(USAGE);
         return values.help ? 0 : 2;
     }
@@ -209,11 +218,11 @@ async function main() {
         promptDigest: createHash("sha256").update(template).digest("hex"),
         cases: cases.map((reviewCase) => reviewCase.id),
         repeats,
-        limit,
+        limit: LIMIT,
     };
     const earlier = entries.find((entry) => entry.type === "plan");
     if (earlier && JSON.stringify(earlier) !== JSON.stringify(plan)) {
-        console.error(`${out} holds a run with another commit, prompt, case list, repeat count or limit. Use a new --out.`);
+        console.error(`${out} holds a run with another commit, prompt, case list or repeat count. Use a new --out.`);
         return 2;
     }
     const problems = signIns();
@@ -233,22 +242,25 @@ async function main() {
             ...(closed ? { closed } : {}),
         });
         const measure = async (pool, label, closed = false) => note(pool, (await readAllowance(pool, scratch, process.env)).windows, label, closed);
+        const starts = [];
         for (const pool of ["codex", "claude"]) {
             const { windows } = await readAllowance(pool, scratch, process.env);
             const used = Math.max(...windows.filter((window) => isWeekly(window.name)).map((window) => window.used));
             if (!Number.isFinite(used))
                 throw new Error(`${pool} reported no weekly window`);
             console.log(`${pool}: signed in, ${((1 - used) * 100).toFixed(0)}% of the weekly allowance left.`);
-            if (!values.check)
-                note(pool, windows, "start");
-            if (!earlier && 1 - used < limit) {
-                console.error(`${pool} has less left than the ${limit * 100} points this run may use. No review was started.`);
+            starts.push({ pool, windows });
+            if (!earlier && 1 - used < LIMIT) {
+                console.error(`${pool} has less left than the ${LIMIT * 100} points this run may use. No review was started.`);
                 return 2;
             }
         }
-        console.log(`The run stops before either plan has used ${(limit * 100).toFixed(0)} points of its weekly allowance.`);
+        console.log(`The run stops before either plan has used ${(LIMIT * 100).toFixed(0)} points of its weekly allowance.`);
         if (values.check)
             return 0;
+        // Only now: after a refused start, the next run would count everything used in between as its own.
+        for (const { pool, windows } of starts)
+            note(pool, windows, "start");
         if (!earlier)
             record(plan);
         const stops = new Set();
@@ -264,25 +276,17 @@ async function main() {
                 ? "it was asked to stop"
                 : existsSync(join(out, "stop"))
                     ? "the stop file exists"
-                    : stopReason(readings(), pool, limit);
+                    : stopReason(readings(), pool, LIMIT);
             if (reason)
                 stops.add(`${what} stopped: ${reason}.`);
             return reason === null;
         };
-        const checkouts = new Map();
-        const checkoutOf = (reviewCase) => {
-            const ready = checkouts.get(reviewCase.id);
-            if (ready)
-                return ready;
-            // Named by number: the case's own name says whether it holds a bug.
-            const folder = join(scratch, `project-${checkouts.size + 1}`);
-            prepareCheckout(REPO, reviewCase.change.commit, folder);
-            checkouts.set(reviewCase.id, folder);
-            return folder;
-        };
+        // One name for every change: the case's own name says whether it holds a bug.
+        const checkout = join(scratch, "project");
         const runReview = async (reviewer, reviewCase, repeat) => {
             const key = { reviewer: reviewer.id, caseId: reviewCase.id, repeat };
-            const checkout = checkoutOf(reviewCase);
+            if (!existsSync(checkout))
+                prepareCheckout(REPO, reviewCase.change.commit, checkout);
             const prompt = shippedPrompt(template, reviewCase, checkout);
             record({ type: "started", ...key });
             const started = Date.now();
@@ -299,6 +303,7 @@ async function main() {
             record({
                 type: "review",
                 ...key,
+                model: reviewer.model,
                 text: failure ? null : (answer?.text ?? null),
                 ...(failure ? { failure } : {}),
                 durationMs: Date.now() - started,
@@ -328,15 +333,16 @@ async function main() {
                     stops.add(`Reviews stopped: two ${reviewer.id} reviews in a row failed.`);
             }
         };
+        const tried = new Set();
         const judgeAll = async () => {
-            const done = new Set(entries.filter((entry) => entry.type === "judged").map(keyOf));
+            const done = new Set(entries.filter((entry) => entry.type === "judged" && entry.findings).map((entry) => keyOf(entry)));
             const reviews = entries.filter((entry) => entry.type === "review").filter((entry) => entry.text !== null);
             // By repeat and case, so a stop leaves the reviewers equally judged.
             const order = (key) => `${key.repeat} ${key.caseId}`;
             for (const entry of reviews.sort((a, b) => order(a).localeCompare(order(b)))) {
                 const key = { reviewer: entry.reviewer, caseId: entry.caseId, repeat: entry.repeat };
                 const reviewCase = cases.find((candidate) => candidate.id === entry.caseId);
-                if (done.has(keyOf(key)) || !reviewCase)
+                if (done.has(keyOf(key)) || tried.has(keyOf(key)) || !reviewCase)
                     continue;
                 const prompt = judgePrompt(REPO, reviewCase, entry.text ?? "");
                 let findings = null;
@@ -361,7 +367,8 @@ async function main() {
                     else
                         await measure("claude", "judge");
                 }
-                record({ type: "judged", ...key, findings, ...(findings ? {} : { failure }), usage });
+                tried.add(keyOf(key));
+                record({ type: "judged", ...key, model: JUDGE_MODEL, findings, ...(findings ? {} : { failure }), usage });
                 console.log(`${keyOf(key)}: ${findings ? `${findings.length} findings judged` : `NOT JUDGED ${failure}`}`);
             }
         };
@@ -375,6 +382,8 @@ async function main() {
             for (const result of plans)
                 if (result.status === "rejected")
                     stops.add(`Reviews stopped: ${result.reason}.`);
+            // Another change's copy can hold this one's fix, and a reviewer can read outside its folder: keep one at a time.
+            rmSync(checkout, { recursive: true, force: true });
         };
         const changes = Array.from({ length: repeats }, (_, index) => index + 1).flatMap((repeat) => 
         // The first model alternates, so neither always gets the fresher allowance window.
@@ -386,6 +395,9 @@ async function main() {
         }
         try {
             await judgeAll();
+            const left = [...tried].filter((key) => !entries.some((entry) => entry.type === "judged" && entry.findings && keyOf(entry) === key));
+            if (left.length > 0)
+                stops.add(`${left.length} reviews were not judged. Run the same command again to judge them.`);
             // Codex's reading is free; Claude's costs one tiny Haiku call. Both close this run's share of the account's use.
             await measure("codex", "end", true);
             await measure("claude", "end", true);

@@ -66,17 +66,19 @@ The recall benchmark above uses its own prompt, medium effort for Codex and no p
 
 - **Prompt:** the block `/ask-llm-review` sends, read from `agents/codex-reviewer.md` at run time, with the case's `CLAUDE.md` rules, cited ADRs and diff pasted in. All three reviewers get the same prompt.
 - **Reviewers:** `gpt-6.2-sol` and `gpt-6.3-astra` through the Codex executor, and `claude-fable-5-2` with `ask-claude`'s read-only flags. All run at high effort, pinned, with no fallback model.
-- **Checkout:** each case gets a folder with the project as it stood at the change, and the change uncommitted. It has a history of one commit, so the later fix is not in it. The report lists any review that read the home folder or searched the web; read those by hand.
+- **Checkout:** each case gets a folder with the project as it stood at the change, and the change uncommitted. It has a history of one commit, so the later fix is not in it. Only one copy exists at a time, because another case's copy can hold the fix. The report lists any review that read outside its copy or searched the web; read those by hand.
 - **Judge:** `claude-opus-5-6`, with no tools and without the reviewer's name, lists each review's findings and matches them to the known bugs by comparing them with the fix. Every finding on an `ok-*` case is a false finding.
 
 ### The rule
 
-Astra is recommended as the default only if it misses at most one more known bug per repeat than Sol, with no more findings on `ok-*` changes. Otherwise Sol stays. A missing Sol review counts as if it found every bug, and a missing Astra review as if it found none. The run changes no default.
+Astra is recommended as the default only if it misses at most one more known bug per repeat than Sol, with no more findings on `ok-*` changes. Otherwise Sol stays. A missing Sol review counts as if it found every bug, and a missing Astra review as if it found none. A healthy change that either of them has no result for keeps Sol. The run changes no default.
 
 ### What it does not show
 
 - Two repeats show only large differences.
 - In Claude Code, a Claude agent checks Codex's findings before a person sees them. That step is not measured.
+- The Codex executor returns the model it asked for, so an answer from another Codex model cannot be seen. An answer from another Claude model counts as failed.
+- The split of the allowance between reviewers is an estimate; the totals per plan are measured.
 - `/fable-review` sends Fable its own instructions, not this prompt.
 
 ### Running it
@@ -88,11 +90,11 @@ node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shippe
 node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --report  # write the report again
 ```
 
-It refuses CI, an API-key sign-in and a plan with less left than the limit. It reads each plan's weekly allowance after every call, judge calls included. It starts no call that could take a plan past 15 points of its week (`--limit`), and it also stops when the five-hour window is 90% used. The readings cover the whole account, so other work at the same time counts too.
+It refuses CI, an API-key sign-in and a plan with less left than the limit. It reads each plan's weekly allowance after every call, judge calls included. It starts no call that could take a plan past 15 points of its week, and it also stops when the five-hour window is 90% used. The readings cover the whole account, so other work at the same time counts too.
 
 It takes one change at a time through all three reviewers, and judges the finished reviews before the next Fable review. A stop at the limit then leaves Sol and Astra compared on the same changes.
 
-The same command goes on where a run stopped. A review that was started is never sent twice, so the count never passes the plan. To stop early, create a file named `stop` in the output folder or send SIGTERM: the calls in progress finish first. Exit code 3 means it stopped with work left. Everything is in `run.jsonl` and `report.md` in the output folder.
+The same command goes on where a run stopped. A review that was started is never sent twice, so the count never passes the plan. A review whose judging failed is judged again. To stop early, create a file named `stop` in the output folder or send SIGTERM: the calls in progress finish first. Exit code 3 means it stopped with work left. Everything is in `run.jsonl` and `report.md` in the output folder.
 
 # codex-pair prompt A/B benchmark (ADR-100)
 

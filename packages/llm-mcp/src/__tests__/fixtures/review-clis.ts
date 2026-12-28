@@ -2,7 +2,7 @@
 // STUB_DIR/plan.json sets the points each call takes and who is signed out; every call is logged to STUB_DIR/calls.jsonl.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -11,6 +11,12 @@ interface StubPlan {
   claudePoints: number;
   signedOut?: "codex" | "claude";
   failing?: string;
+  /** A requested Claude model that another model answers for. */
+  replaced?: string;
+  /** Codex stops reporting its allowance after its first review. */
+  unreadable?: boolean;
+  codexUsed?: number;
+  claudeUsed?: number;
 }
 
 interface StubCall {
@@ -20,6 +26,7 @@ interface StubCall {
   prompt: string;
   log?: string;
   changed?: string;
+  siblings?: string[];
 }
 
 const dir = process.env.STUB_DIR ?? "";
@@ -69,6 +76,7 @@ function saveReview(prompt: string): void {
     kind: "review",
     prompt,
     log: execFileSync("git", ["log", "--all", "--format=%s"], { encoding: "utf8" }),
+    siblings: readdirSync(".."),
     changed: execFileSync("git", ["diff", "--name-only"], { encoding: "utf8" }),
   });
 }
@@ -103,7 +111,7 @@ function claudeAnswer(prompt: string): void {
     save({ kind: "judge", prompt });
     text = first ? "I compared the review with the known bugs." : judgeText(prompt);
   }
-  const used = 0.2 + (callsOf("claude") * plan.claudePoints) / 100;
+  const used = (plan.claudeUsed ?? 20) / 100 + (callsOf("claude") * plan.claudePoints) / 100;
   print({ type: "system", subtype: "init", model });
   print({
     type: "rate_limit_event",
@@ -116,7 +124,7 @@ function claudeAnswer(prompt: string): void {
     result: text,
     session_id: "5f0f3c1e-1111-4c4c-9a9a-0d5d1b7a2c11",
     duration_ms: 1000,
-    modelUsage: { [model]: { inputTokens: 900, outputTokens: 80 } },
+    modelUsage: { [plan.replaced === model ? "claude-sonnet-5-6" : model]: { inputTokens: 900, outputTokens: 80 } },
   });
 }
 
@@ -125,8 +133,12 @@ function appServer(): void {
     const { id, method } = JSON.parse(line) as { id?: number; method: string };
     if (method === "initialize") print({ id, result: {} });
     if (method !== "account/rateLimits/read") return;
+    if (plan.unreadable && callsOf("codex") > 0) return print({ id, error: { message: "rate limits unavailable" } });
     const primary = { usedPercent: 5, windowDurationMins: 300 };
-    const secondary = { usedPercent: 10 + callsOf("codex") * plan.codexPoints, windowDurationMins: 10080 };
+    const secondary = {
+      usedPercent: (plan.codexUsed ?? 10) + callsOf("codex") * plan.codexPoints,
+      windowDurationMins: 10080,
+    };
     print({ id, result: { rateLimits: { primary, secondary } } });
   });
 }
