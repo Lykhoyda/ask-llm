@@ -118,6 +118,8 @@ export interface ProviderSpec {
   // Set false to locate the executable and read local state without starting its CLI; defaults to true.
   probeVersion?: boolean;
   installHint?: string;
+  // Set for a provider nobody should newly install; when it is absent, the check is skipped with this text.
+  retiredNotice?: string;
   probeAvailability?: () => Promise<boolean>;
   availabilitySuccess?: string;
   availabilityFailure?: string;
@@ -290,7 +292,13 @@ export async function runDiagnostics(providers: ProviderSpec[]): Promise<Diagnos
       ...(await probeStates(spec, { cliPath: probe.cliPath, available, pathEnv: resolvedPath })),
     });
 
-    if (probe.cliPath === undefined) {
+    if (probe.cliPath === undefined && spec.retiredNotice) {
+      checks.push({
+        name: `Provider: ${spec.name}`,
+        status: "skip",
+        message: `not installed. ${spec.retiredNotice}`,
+      });
+    } else if (probe.cliPath === undefined) {
       checks.push({
         name: `Provider: ${spec.name}`,
         status: "warn",

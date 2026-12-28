@@ -185,6 +185,8 @@ export function doctorHelp(includeHosts = false): string {
           "(today only Antigravity); exercised stays not-run unless --live is given.",
           "Codex account and model catalog discovery uses an isolated app-server when safe.",
           "Login status is the fallback. Catalog membership does not establish model access.",
+          "Text ends with the reviewer that is ready, or likely ready where only a live call",
+          "could check its sign-in, and one command to use it.",
         ]
       : []),
     "",

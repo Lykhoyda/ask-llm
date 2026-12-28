@@ -8,8 +8,9 @@ describe("provider registry drift guard", () => {
     expect(Object.keys(PROVIDERS).sort()).toEqual([...CANONICAL_PROVIDERS].sort());
   });
 
-  it("every provider has an install hint", () => {
-    expect(Object.keys(INSTALL_HINTS).sort()).toEqual([...CANONICAL_PROVIDERS].sort());
+  // Intent (ADR-227): nobody is told to install a deprecated provider.
+  it("every provider has an install hint, except the deprecated Gemini CLI", () => {
+    expect(Object.keys(INSTALL_HINTS).sort()).toEqual(CANONICAL_PROVIDERS.filter((key) => key !== "gemini").sort());
   });
 
   it("registers Claude Code as the Claude provider executor", () => {

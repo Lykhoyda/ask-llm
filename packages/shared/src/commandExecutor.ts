@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { EXECUTION } from "./constants.js";
 import { Logger } from "./logger.js";
 import { getSpawnEnv } from "./shellPath.js";
@@ -343,7 +344,10 @@ export async function executeCommand(
         isResolved = true;
         clearTimeout(timer);
         cleanupSignal();
-        Logger.error(`Process error:`, error);
+        // spawn reports a missing working directory as ENOENT too.
+        const notFound =
+          (error as NodeJS.ErrnoException).code === "ENOENT" && (!options?.cwd || existsSync(options.cwd));
+        Logger.error(notFound ? `${command} was not found on PATH.` : `Could not start ${command}: ${error.message}`);
         reject(new Error(`Failed to spawn command: ${error.message}`));
       }
     });

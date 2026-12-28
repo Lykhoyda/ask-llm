@@ -56,7 +56,7 @@ If no supported assistant is found, use [manual configuration](https://lykhoyda.
 
 Source: https://lykhoyda.github.io/ask-llm/start/first-review.html
 
-Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures the connection; it does not install providers or sign you in. If a provider CLI such as Codex has never been signed in on this machine, sign in first and rerun `ask-llm setup`.
+Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures the connection; it does not install providers or sign you in. If a provider CLI such as Codex has never been signed in on this machine, sign in first and rerun `ask-llm setup`. Setup ends by naming the reviewer that is ready and one command to try, or the one step still needed.
 
 Open a project with a small staged change. With both Claude Code and Codex signed in, ask in Claude Code:
 
@@ -664,6 +664,16 @@ Run diagnostics before changing configuration:
 ask-llm doctor
 ask-llm doctor --json
 ```
+
+The text report ends with the reviewer you can use now and one command to try it, or the one step needed to get one. `ask-llm setup` ends the same way:
+
+```text
+Ready: Codex, signed in.
+  Try it in Claude Code: /ask-llm-review
+Not installed: Grok, Ollama, Antigravity
+```
+
+Neither command makes a live call to check a sign-in. **Ready** means the provider's own CLI reports a signed-in account (or `--live` got an answer); quota and model access can still stop a review. **Likely ready** means the sign-in, API key or local model is unchecked, and the line says so. Both prefer a reviewer from another company than your assistant's. JSON and TOON output, and the provider-only `ask-llm-mcp doctor`, do not carry this ending.
 
 The report distinguishes these states:
 
@@ -1415,16 +1425,13 @@ After a global install, use `ask-llm doctor` for host and provider states. The o
 
 ## Installation Issues
 
-### "Command not found: gemini" / "codex" / "ollama"
+### "Command not found: codex" / "ollama"
 
 Provider CLI is not installed or not on PATH
 
 A provider CLI is missing or not on PATH. Install:
 
 ```bash
-# Gemini
-npm install -g @google/gemini-cli
-
 # Codex
 npm install -g @openai/codex
 # then follow the codex CLI's auth instructions
@@ -1436,8 +1443,7 @@ ollama pull qwen3.8:27b
 Verify:
 
 ```bash
-gemini --version    # or: which gemini
-codex --version
+codex --version    # or: which codex
 ollama list
 ```
 

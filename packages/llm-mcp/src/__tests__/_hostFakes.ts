@@ -78,6 +78,10 @@ export function installFakeHost(bin: string, name: string): void {
     `  [ "$2" = marketplace ] && echo '{"ask-llm-plugins":{}}' > "$p/known_marketplaces.json"`,
     `  [ "$2" = install ] && echo '{"version":2,"plugins":{"ask-llm@ask-llm-plugins":[{"scope":"user"}]}}' > "$p/installed_plugins.json"`,
     "  exit 0; fi",
+    // Read-only provider probes; without a recorded reply the CLI reads as signed out.
+    `case "$*" in "login status"|"auth status"|app-server*|"doctor --json"|--help)`,
+    `  echo "$*" >> "$HOME/.fake-${name}-probes"; [ "$1" = app-server ] && exit 1`,
+    `  cat "$HOME/.fake-${name}-login" 2>/dev/null && exit 0; echo "Not logged in"; exit 1 ;; esac`,
     `printf '%s\\t' "$@" >> "$HOME/.fake-${name}-argv"; echo >> "$HOME/.fake-${name}-argv"`,
     `mode=$(cat "$HOME/.fake-${name}-mode" 2>/dev/null)`,
     `if [ "$mode" = fail ]; then echo "error: unexpected argument --scope found" >&2; exit 2; fi`,
@@ -108,6 +112,11 @@ export function installFakeHost(bin: string, name: string): void {
 
 export function setFakeMode(home: string, name: string, mode: FakeMode): void {
   writeFileSync(join(home, `.fake-${name}-mode`), mode);
+}
+
+// `reply` is what the CLI's own login status command prints when signed in.
+export function setFakeLogin(home: string, name: "codex" | "claude", reply: string): void {
+  writeFileSync(join(home, `.fake-${name}-login`), `${reply}\n`);
 }
 
 export function fakeArgv(home: string, name: string): string[][] {

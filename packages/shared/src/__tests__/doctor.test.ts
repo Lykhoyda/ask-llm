@@ -261,6 +261,23 @@ describe("runDiagnostics", () => {
     expect(check?.fix).toBe("npm install -g missing-cli");
   });
 
+  // Intent (ADR-227): doctor does not advise installing a provider that is going away.
+  it("skips an absent retired provider with its notice instead of an install hint", async () => {
+    const report = await runDiagnostics([
+      {
+        key: "gemini",
+        name: "Gemini",
+        command: "this-command-definitely-does-not-exist-anywhere-1234567890",
+        retiredNotice: "Use antigravity instead.",
+      },
+    ]);
+    expect(report.checks.find((c) => c.name === "Provider: Gemini")).toEqual({
+      name: "Provider: Gemini",
+      status: "skip",
+      message: "not installed. Use antigravity instead.",
+    });
+  });
+
   it("reports a detected unsupported CLI with its version and remediation", async () => {
     let assessedVersion: string | undefined;
     const provider: ProviderSpec = {

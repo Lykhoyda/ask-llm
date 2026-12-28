@@ -1,5 +1,5 @@
 import type { probeCodexAppServer } from "@ask-llm/codex-mcp/executor";
-import type { ProviderSpec } from "@ask-llm/shared";
+import { PROVIDER_DEPRECATIONS, type ProviderName, type ProviderSpec } from "@ask-llm/shared";
 import { INSTALL_HINTS, isProviderEligible, PROVIDERS } from "../constants.js";
 import { loadProviderModule } from "./providerModules.js";
 import { localProviderStates } from "./providerStates.js";
@@ -86,6 +86,7 @@ export async function buildProviderSpecs({ includeCodexLoginMode = false, subscr
       name: config.name,
       command: config.command,
       installHint,
+      retiredNotice: PROVIDER_DEPRECATIONS[key as ProviderName],
       probeAvailability,
       availabilitySuccess: config.availabilitySuccess,
       availabilityFailure: config.availabilityFailure,

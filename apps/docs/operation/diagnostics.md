@@ -11,6 +11,16 @@ ask-llm doctor
 ask-llm doctor --json
 ```
 
+The text report ends with the reviewer you can use now and one command to try it, or the one step needed to get one. `ask-llm setup` ends the same way:
+
+```text
+Ready: Codex, signed in.
+  Try it in Claude Code: /ask-llm-review
+Not installed: Grok, Ollama, Antigravity
+```
+
+Neither command makes a live call to check a sign-in. **Ready** means the provider's own CLI reports a signed-in account (or `--live` got an answer); quota and model access can still stop a review. **Likely ready** means the sign-in, API key or local model is unchecked, and the line says so. Both prefer a reviewer from another company than your assistant's. JSON and TOON output, and the provider-only `ask-llm-mcp doctor`, do not carry this ending.
+
 The report distinguishes these states:
 
 | State | Meaning |

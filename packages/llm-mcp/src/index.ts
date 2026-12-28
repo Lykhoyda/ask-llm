@@ -505,10 +505,9 @@ export async function runAskLlm(
 
   const executor = call.getExecutor(provider);
   if (!executor) {
-    const hint = INSTALL_HINTS[provider] ?? "";
-    throw new Error(
-      `Provider "${provider}" is not available. ${hint ? `Install: ${hint}` : "Check that the CLI is on your PATH."}`,
-    );
+    const hint = INSTALL_HINTS[provider];
+    const fallback = PROVIDER_DEPRECATIONS[provider as ProviderName] ?? "Check that the CLI is on your PATH.";
+    throw new Error(`Provider "${provider}" is not available. ${hint ? `Install: ${hint}` : fallback}`);
   }
 
   const result = await executor({

@@ -318,6 +318,39 @@ describe("executeCommand timeoutMs parameter overrides env (issue #45)", () => {
   );
 });
 
+// Intent (ADR-227): a missing tool gives one plain line instead of an error stack.
+describe("executeCommand reports a tool that cannot start", () => {
+  const run = async (command: string, cwd?: string) => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(
+        executeCommand(command, [], undefined, undefined, undefined, undefined, undefined, undefined, { cwd }),
+      ).rejects.toThrow(`Failed to spawn command: spawn ${command} ENOENT`);
+      return stderr.mock.calls.map((parts) =>
+        parts.map((part) => (part instanceof Error ? part.stack : part)).join(" "),
+      );
+    } finally {
+      stderr.mockRestore();
+      warn.mockRestore();
+    }
+  };
+
+  it("names a missing command in one line", async () => {
+    const lines = await run("ask-llm-no-such-tool");
+    expect(lines.filter((line) => line.includes("ask-llm-no-such-tool"))).toEqual([
+      expect.stringMatching(/ask-llm-no-such-tool was not found on PATH\.\s*$/),
+    ]);
+    expect(lines.join("\n")).not.toContain("    at ");
+  });
+
+  it("does not blame PATH when the working directory is missing", async () => {
+    const lines = (await run("node", "/no/such/directory")).join("\n");
+    expect(lines).toContain("Could not start node: spawn node ENOENT");
+    expect(lines).not.toContain("not found on PATH");
+  });
+});
+
 describe("executeCommand stdin payload (issue #30)", () => {
   const ECHO_STDIN = ["-e", "process.stdin.pipe(process.stdout)"];
   // Real-spawn tests need a generous timeout: Node 22 startup + stdin pipe
