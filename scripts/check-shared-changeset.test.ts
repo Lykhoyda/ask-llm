@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 
-it("requires a canonical changeset when a private bundled provider changes", () => {
+it("requires a canonical changeset when a private bundled provider changes, not when only its format or tests do", () => {
   const root = mkdtempSync(join(tmpdir(), "ask-llm-bundled-changeset-"));
   const script = resolve(import.meta.dirname, "check-shared-changeset.ts");
   const source = join(root, "packages/codex-mcp/src/executor.ts");
@@ -41,6 +41,14 @@ it("requires a canonical changeset when a private bundled provider changes", () 
     git("checkout", "feature");
     const mainMoved = check();
     expect(mainMoved.status, mainMoved.stdout + mainMoved.stderr).toBe(0);
+
+    // docs/CONTRIBUTING.md: a pull request without a published behavior change skips the changeset.
+    mkdirSync(join(root, "packages/codex-mcp/src/__tests__/fixtures"), { recursive: true });
+    writeFileSync(join(root, "packages/codex-mcp/src/__tests__/executor.test.ts"), "export const limit = 8000;\n");
+    writeFileSync(join(root, "packages/codex-mcp/src/__tests__/fixtures/fake-codex.ts"), "export const reply = 1;\n");
+    commit("tests only");
+    const testsOnly = check();
+    expect(testsOnly.status, testsOnly.stdout + testsOnly.stderr).toBe(0);
 
     writeFileSync(source, 'export const value = { a: " x", b: [1, 2] };\n');
     commit("whitespace inside a string literal");
