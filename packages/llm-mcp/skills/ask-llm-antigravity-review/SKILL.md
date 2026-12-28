@@ -1,12 +1,12 @@
 ---
 name: ask-llm-antigravity-review
-description: Get a second opinion from Google Antigravity (agy) on your current code changes. Analyzes staged/unstaged diffs and returns prioritized findings. Use when the user asks to "review with Antigravity", "Antigravity code review", or "ask agy to check my code".
+description: Get a second opinion from Google Antigravity (agy) on your current code changes. Reviews the whole branch, committed and uncommitted, and returns prioritized findings. Use when the user asks to "review with Antigravity", "Antigravity code review", or "ask agy to check my code".
 ---
 
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Gather the relevant staged, unstaged, and untracked code changes; build a bounded context brief; request an Antigravity review; verify each reported finding against source; and return only prioritized, source-supported findings. Preserve read-only intent, provider authentication errors, timeout behavior, and explicit failure disclosure.
+Collect the changes with the shared step in `../ask-llm-review/scope.md`, which covers the whole branch unless the user asks for another range. Start the answer with the reviewed range and the files skipped because their names suggest secrets. Build a bounded context brief; request an Antigravity review; verify each reported finding against source; and return only prioritized, source-supported findings. Preserve read-only intent, provider authentication errors, timeout behavior, and explicit failure disclosure.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
@@ -43,13 +43,10 @@ The skill requests one review. Google permits running the unmodified Antigravity
 
 ## Instructions
 
-1. Gather the diff to review:
-   - Run `git diff` to get unstaged changes
-   - Run `git diff --cached` to get staged changes
-   - Combine both into a single diff
+1. Collect the changes as [../ask-llm-review/scope.md](../ask-llm-review/scope.md) describes, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` as the command. Its table gives the range option for what the user asked.
 
-2. If the diff is empty, inform the user there are no changes to review.
+2. If there is nothing to review in that range, tell the user which range was checked and stop.
 
-3. Launch the `antigravity-reviewer` agent with the diff content. The agent handles the review prompt, confidence filtering, and output formatting. The unified tool registered by `ask-llm setup` reaches Antigravity with `provider: "antigravity"`.
+3. Launch the `antigravity-reviewer` agent with the diff path and the command's whole summary. The agent handles the review prompt, confidence filtering, and output formatting. The unified tool registered by `ask-llm setup` reaches Antigravity with `provider: "antigravity"`.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:END -->

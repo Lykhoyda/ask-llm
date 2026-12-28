@@ -6,7 +6,7 @@ description: Review the current code changes or a plan specifically with Google 
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Gather a bounded diff (or the plan under review) and context brief, request a read-only Antigravity review explicitly pinned to `gemini-4-carbon-high` with `noFallback: true`, verify findings against source, and disclose any model or transport fallback. The model ID already carries the High effort tier, so omit `reasoningEffort`: Ask LLM rejects a separate effort with a tiered ID. Do not silently substitute another provider, model, or tool.
+Collect the changes with the shared step in `../ask-llm-review/scope.md`, which covers the whole branch unless the user asks for another range. Start the answer with the reviewed range and the files skipped because their names suggest secrets. When the user names a plan instead, review that file. Build a bounded context brief, request a read-only Antigravity review explicitly pinned to `gemini-4-carbon-high` with `noFallback: true`, verify findings against source, and disclose any model or transport fallback. The model ID already carries the High effort tier, so omit `reasoningEffort`: Ask LLM rejects a separate effort with a tiered ID. Do not silently substitute another provider, model, or tool.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
@@ -43,13 +43,12 @@ Google permits running the unmodified Antigravity CLI headless, including as a t
 
 ## Workflow
 
-1. Run `git status --short`, `git diff`, and `git diff --cached`. When the user names a plan or spec file instead of code changes, review that file.
-2. Include untracked files the user wants reviewed with `git add -N <path>` so their contents appear in the diff without staging them.
-3. If the combined diff is empty and no plan was named, report that there is nothing to review.
-4. Read the root and file-scoped `CLAUDE.md` files plus any ADRs cited by changed code.
-5. Search the current tool surface for the `ask-llm` leaf of the `ask-llm` server (Claude Code shows `mcp__ask-llm__ask-llm`) and read its input schema. It must offer `antigravity` as a `provider` and advertise `model` and `noFallback`. If no such leaf is exposed, stop and tell the user to run `ask-llm setup`. If a field is missing, stop and say this Ask LLM server is too old for the workflow and `npm install -g @ask-llm/mcp` updates it; never call it with fewer fields. An `ask-antigravity` leaf cannot take the model pin, so do not use it. There is no CLI fallback.
-6. Launch the `carbon-reviewer` agent with the diff or plan, the resolved tool name, and a compact context brief containing the changed files, applicable conventions, referenced ADRs, and the user's requested review focus.
-7. Return the agent's validated findings without adding unverified issues.
+1. Collect the changes as [../ask-llm-review/scope.md](../ask-llm-review/scope.md) describes, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` as the command. Its table gives the range option for what the user asked. When the user names a plan or spec file instead of code changes, review that file instead.
+2. If there is nothing to review in that range and no plan was named, tell the user which range was checked and stop.
+3. Read the root and file-scoped `CLAUDE.md` files plus any ADRs cited by changed code.
+4. Search the current tool surface for the `ask-llm` leaf of the `ask-llm` server (Claude Code shows `mcp__ask-llm__ask-llm`) and read its input schema. It must offer `antigravity` as a `provider` and advertise `model` and `noFallback`. If no such leaf is exposed, stop and tell the user to run `ask-llm setup`. If a field is missing, stop and say this Ask LLM server is too old for the workflow and `npm install -g @ask-llm/mcp` updates it; never call it with fewer fields. An `ask-antigravity` leaf cannot take the model pin, so do not use it. There is no CLI fallback.
+5. Launch the `carbon-reviewer` agent with the diff path and the command's whole summary, or the plan, plus the resolved tool name and a compact context brief containing the changed files, applicable conventions, referenced ADRs, and the user's requested review focus.
+6. Return the agent's validated findings without adding unverified issues.
 
 The reviewer must call the unified tool with `provider: "antigravity"`, `model: "gemini-4-carbon-high"`, `noFallback: true`, and no `reasoningEffort`. With `noFallback: true` Ask LLM makes one attempt: no rate-limit fallback to another model and no model-less recovery. If agy rejects the model, the call is rate limited, or `ASK_ANTIGRAVITY_EFFORT` makes agy reject the tiered ID, report the error and stop. `/antigravity-review` follows the configured Antigravity default instead. If the response names a model other than `gemini-4-carbon-high`, disclose that the review did not run as pinned. Backend model identity is unverified.
 

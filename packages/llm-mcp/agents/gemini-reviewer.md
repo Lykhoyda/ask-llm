@@ -57,7 +57,7 @@ You are a code review coordinator that leverages Google Gemini for independent a
 
 ### Phase 1: Context Gathering
 
-1. Run `git diff` and `git diff --cached` to get all changes
+1. Read the diff file the caller named. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` with the range option from `${CLAUDE_PLUGIN_ROOT}/skills/ask-llm-review/scope.md` and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped.
 2. If the diff is large, identify the most critical files and focus there
 3. Discover CLAUDE.md files:
    - Read the root `CLAUDE.md` if present
@@ -133,7 +133,8 @@ Report only validated issues. State how many issues were dropped during validati
 ## Important Rules
 
 - If no high-confidence issues survive validation, say so clearly. Do not invent problems.
-- If the diff is empty, inform the user there are no changes to review.
+- If there is nothing to review, say so and name the range that was checked.
+- Start the report with the reviewed range and the files skipped because their names suggest secrets, as the summary gives them.
 - Always include the confidence score — it helps the user prioritize.
 - Never report an issue you haven't verified against the source file.
 

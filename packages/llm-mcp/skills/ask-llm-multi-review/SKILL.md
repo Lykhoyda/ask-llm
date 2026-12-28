@@ -6,7 +6,7 @@ description: This skill should be used when the user asks to "review my code wit
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Build one Context Brief and bounded diff, dispatch the same review contract concurrently to the selected providers, then independently verify every finding against repository source. Classify findings as VERIFIED, REJECTED, or UNVERIFIABLE; preserve size consent at 50KB/150KB; never silently drop a failed provider; and report included/excluded context.
+Collect the changes with the shared step in `../ask-llm-review/scope.md`, which covers the whole branch unless the user asks for another range. Start the answer with the reviewed range and the files skipped because their names suggest secrets. Build one Context Brief, dispatch the same review contract concurrently to the selected providers, then independently verify every finding against repository source. Classify findings as VERIFIED, REJECTED, or UNVERIFIABLE; preserve size consent at 50KB/150KB; never silently drop a failed provider; and report included/excluded context.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
@@ -53,22 +53,20 @@ The two skills compose. Run both when you want both questions answered; do not m
 
 ### Phase 1: Gather and prepare the diff
 
-1. Get the working-tree state:
-   - `git status --short` to see what's modified/added/deleted
-   - For untracked files the user wants reviewed, run `git add -N <files>` so they appear in `git diff` (intent-to-add)
-   - Combine `git diff` (unstaged) and `git diff --cached` (staged) into a single diff
+1. Collect the changes as [../ask-llm-review/scope.md](../ask-llm-review/scope.md) describes, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` as the command. Its table gives the range option for what the user asked.
 
-2. **Filter the diff** — exclude noise that providers don't need:
+2. **Filter the diff** — exclude noise that providers don't need, with pathspecs after `--` on the same command:
    - Pathspec exclusions: `:!docs/` `:!apps/docs/` `:!*.md` `:!yarn.lock` `:!*.lock` `:!*.png` `:!*.jpg` `:!*.svg`
-   - Example: `git diff -- ':!docs/' ':!*.md' ':!yarn.lock'`
+   - Example: `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs" -- ':!docs/' ':!*.md' ':!yarn.lock'`
    - The user's own ADR/docs additions are not what they want providers to review
+   - The summary counts the files this filter left out; report that count
 
 3. **Size-check the diff:**
-   - Measure: `wc -c diff.patch`
+   - The summary's `Diff:` line gives the size in bytes
    - **< 50KB**: send as-is
    - **50–150KB**: warn the user "this is a large diff, providers may take 5–15 min" and continue
    - **> 150KB**: tell the user, ask whether to truncate (head -c 150000) or split by package, do NOT silently send a giant payload
-   - **Empty**: stop and inform the user "no changes to review"
+   - **Nothing to review in this range**: stop and tell the user which range was checked
 
 4. **Create a Context Brief** — a compact manifest that makes the handoff reproducible. Put it before the diff in every reviewer prompt; do not use it as an excuse to paste more raw files by default.
 
@@ -81,7 +79,8 @@ Intent:
 - Providers: <list the actual providers selected for this run>
 
 Scope:
-- Base ref:
+- Reviewed range (the summary's `Range:` line):
+- Skipped because their names suggest secrets:
 - Changed files:
 - Included files/docs:
 - Excluded files/docs and reason:
@@ -108,8 +107,8 @@ Keep the brief tiny for simple diffs. Escalate detail when the diff is over 50KB
 ### Phase 2: Dispatch (with fallback)
 
 **Preferred: launch both reviewer agents in parallel** using the Agent tool in a single message:
-- `antigravity-reviewer` agent with the Context Brief + diff content
-- `codex-reviewer` agent with the Context Brief + diff content
+- `antigravity-reviewer` agent with the Context Brief + diff path
+- `codex-reviewer` agent with the Context Brief + diff path
 - Each agent performs its own multi-phase pipeline: Context → Prompt → Validation → Report
 
 > `antigravity-reviewer` requires `agy` installed + logged in and the Antigravity MCP server registered. If it's unavailable it will say so — present the codex-only result and note "antigravity skipped (agy not available)" rather than failing the whole review. To include Gemini instead/as well, also launch the `gemini-reviewer` agent.
@@ -118,11 +117,12 @@ Keep the brief tiny for simple diffs. Escalate detail when the diff is over 50KB
 
 ```bash
 launcher="${CLAUDE_PLUGIN_ROOT}/scripts/plugin-mcp-server.mjs"
+review_diff="<path from the Diff: line>"
 
-GMCPT_TIMEOUT_MS=1500000 node "$launcher" run antigravity-run -- "$REVIEW_PROMPT" < diff.patch > /tmp/mr-antigravity.out 2> /tmp/mr-antigravity.err &
+GMCPT_TIMEOUT_MS=1500000 node "$launcher" run antigravity-run -- "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-antigravity.out 2> /tmp/mr-antigravity.err &
 agy_pid=$!
 
-GMCPT_TIMEOUT_MS=1500000 node "$launcher" run codex-run -- "$REVIEW_PROMPT" < diff.patch > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
+GMCPT_TIMEOUT_MS=1500000 node "$launcher" run codex-run -- "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
 codex_pid=$!
 
 agy_rc=0; wait $agy_pid || agy_rc=$?
@@ -161,6 +161,8 @@ When a provider fails (timeout, capacity exhaustion, exit code ≠ 0, 0-byte out
 ## Multi-Provider Review
 
 **Context used:**
+- Range: <the summary's `Range:` line>
+- Skipped because their names suggest secrets: <files, or none>
 - Included: <files / packages>
 - Excluded: <files / patterns and reason>
 - Diff bytes: <N>

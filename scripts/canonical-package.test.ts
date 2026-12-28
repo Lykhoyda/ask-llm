@@ -35,6 +35,7 @@ it("packs the server, command entrypoints, host resources, and Pi discovery meta
       ".mcp.json",
       "mcp.json",
       "skills/ask-llm-review/SKILL.md",
+      "skills/ask-llm-review/scope.md",
       "skills/ask-llm-brainstorm/codex-strict.sh",
       "agents/codex-reviewer.md",
       "hooks/hooks.json",
@@ -42,6 +43,7 @@ it("packs the server, command entrypoints, host resources, and Pi discovery meta
       "prompts/review.txt",
       "scripts/codex-pair-session.mjs",
       "scripts/plugin-mcp-server.mjs",
+      "scripts/review-diff.mjs",
       "scripts/lib/state.mjs",
       "codex-pair-defaults.json",
     ]) {

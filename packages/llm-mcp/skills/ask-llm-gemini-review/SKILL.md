@@ -1,6 +1,6 @@
 ---
 name: ask-llm-gemini-review
-description: Deprecated (the Gemini CLI provider will be removed in the next major release; prefer ask-llm-antigravity-review or ask-llm-carbon-review). Get a second opinion from Gemini CLI on your current code changes. Analyzes staged/unstaged diffs and returns prioritized findings. Use when user asks to "review with Gemini", "Gemini code review", or "ask Gemini to check my code".
+description: Deprecated (the Gemini CLI provider will be removed in the next major release; prefer ask-llm-antigravity-review or ask-llm-carbon-review). Get a second opinion from Gemini CLI on your current code changes. Reviews the whole branch, committed and uncommitted, and returns prioritized findings. Use when user asks to "review with Gemini", "Gemini code review", or "ask Gemini to check my code".
 ---
 
 <!-- PORTABLE-CONTRACT:START -->
@@ -8,7 +8,7 @@ description: Deprecated (the Gemini CLI provider will be removed in the next maj
 
 The Gemini CLI provider is deprecated and will be removed in the next major release of Ask LLM. Tell the user so once, and that `/antigravity-review` and `/carbon-review` review with Gemini models through Antigravity, then continue with this review.
 
-Gather the relevant staged, unstaged, and untracked code changes; build a bounded context brief; request a Gemini review; verify each reported finding against source; and return only prioritized, source-supported findings. Pass `model: "gemini-4-neon"` unless the user names an exact model for this review. Keep the canonical `gemini-3.8-flash` quota fallback, timeout, and explicit failure disclosure.
+Collect the changes with the shared step in `../ask-llm-review/scope.md`, which covers the whole branch unless the user asks for another range. Start the answer with the reviewed range and the files skipped because their names suggest secrets. Build a bounded context brief; request a Gemini review; verify each reported finding against source; and return only prioritized, source-supported findings. Pass `model: "gemini-4-neon"` unless the user names an exact model for this review. Keep the canonical `gemini-3.8-flash` quota fallback, timeout, and explicit failure disclosure.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
@@ -36,13 +36,10 @@ Review current code changes by delegating to the `gemini-reviewer` agent.
 
 ## Instructions
 
-1. Gather the diff to review:
-   - Run `git diff` to get unstaged changes
-   - Run `git diff --cached` to get staged changes
-   - Combine both into a single diff
+1. Collect the changes as [../ask-llm-review/scope.md](../ask-llm-review/scope.md) describes, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` as the command. Its table gives the range option for what the user asked.
 
-2. If the diff is empty, inform the user there are no changes to review.
+2. If there is nothing to review in that range, tell the user which range was checked and stop.
 
-3. Launch the `gemini-reviewer` agent with the diff and the exact model if the user named one. Otherwise, the reviewer uses its Neon default.
+3. Launch the `gemini-reviewer` agent with the diff path and the command's whole summary, and the exact model if the user named one. Otherwise, the reviewer uses its Neon default.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:END -->

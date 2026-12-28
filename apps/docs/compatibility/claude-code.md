@@ -57,7 +57,7 @@ Every agent sets `effort: high`, whatever effort your session uses. `CLAUDE_CODE
 
 #### `fable-reviewer`
 
-This native reviewer analyzes the current diff directly in an isolated context pinned to `fable`. It has read-only tools, verifies every candidate against the source, and reports only findings at 80% confidence or higher.
+This native reviewer analyzes your branch's changes directly in an isolated context pinned to `fable`. It has read-only tools, verifies every candidate against the source, and reports only findings at 80% confidence or higher.
 
 Invoke it with `/fable-review`.
 
@@ -81,7 +81,7 @@ Provider-backed review agents use a 3-phase workflow with confidence-based filte
 
 **Phase 1: Context Gathering**
 - Read the project's `CLAUDE.md` for conventions
-- Analyze the git diff (staged + unstaged)
+- Read the collected diff: the whole branch plus staged, unstaged and untracked files, unless you name [another range](/workflows/review-changes#what-gets-reviewed)
 - Identify affected files and their purpose
 
 **Phase 2: Provider Consultation**

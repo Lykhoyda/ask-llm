@@ -14,7 +14,7 @@ Each skill contains its portable contract and host adapters. The detailed agent-
 
 ### `/fable-review`
 
-Review the current diff directly with a read-only agent pinned to Fable. Findings are checked against the source and filtered at 80% confidence.
+Review your branch directly with a read-only agent pinned to Fable. Findings are checked against the source and filtered at 80% confidence.
 
 ```text
 /fable-review
@@ -30,7 +30,7 @@ Run the same independent review contract with an isolated coordinator that expli
 
 ### `/astra-review`
 
-Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews the current diff or a plan you name, read-only, and reports only source-verified findings.
+Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews your branch or a plan you name, read-only, and reports only source-verified findings.
 
 ```text
 /astra-review
@@ -38,7 +38,7 @@ Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews th
 
 ### `/carbon-review`
 
-Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-high`. The ID carries the High effort tier, so the call sends no separate effort. It makes a single attempt (`noFallback: true`) with a 15-minute limit, and reviews the current diff or a plan you name.
+Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-high`. The ID carries the High effort tier, so the call sends no separate effort. It makes a single attempt (`noFallback: true`) with a 15-minute limit, and reviews your branch or a plan you name.
 
 ```text
 /carbon-review
@@ -52,11 +52,12 @@ Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-
 
 Provider review skills follow the same pattern:
 
-1. Gather staged and unstaged git changes
+1. Collect the whole branch: every commit since the merge base with the default branch, plus staged, unstaged and untracked files ([choose another range](/workflows/review-changes#what-gets-reviewed))
 2. Read project conventions from `CLAUDE.md`
 3. Send the diff + context to the provider
 4. Return findings filtered by confidence (80%+ threshold)
 5. Group results: **Critical** (90%+) vs **Important** (80-89%)
+6. State the reviewed range and any files skipped because their names suggest secrets
 
 ### `/gemini-review`
 
@@ -159,7 +160,7 @@ Run independent code reviews from Antigravity and Codex in parallel, **verify** 
 
 Pipeline:
 
-1. **Gather and prepare the diff**: `git status` first; `git add -N` for untracked files; pathspec exclusion of docs/binaries (`:!docs/` `:!*.md` `:!yarn.lock` `:!*.png`); 3-tier size policy (`<50KB` send as-is, `50–150KB` warn about expected wall time, `>150KB` ask before sending).
+1. **Gather and prepare the diff**: the [shared step](/workflows/review-changes#what-gets-reviewed) collects the whole branch and leaves out files whose names suggest secrets; pathspec exclusion of docs/binaries (`:!docs/` `:!*.md` `:!yarn.lock` `:!*.png`); 3-tier size policy (`<50KB` send as-is, `50–150KB` warn about expected wall time, `>150KB` ask before sending).
 2. **Dispatch with fallback**: preferred path is the `antigravity-reviewer` and `codex-reviewer` agents in parallel; falls back to direct Bash dispatch of the `antigravity-run` and `codex-run` runners through the plugin launcher (`scripts/plugin-mcp-server.mjs run <runner>`, which runs them from the plugin's pinned `@ask-llm/mcp` release, so marketplace installs without `dist/` work) using the [ADR-050](https://github.com/Lykhoyda/ask-llm/blob/main/docs/DECISIONS.md) dispatch pattern when agents are unavailable.
 3. **Verify each finding**: for every finding above 80/100 confidence, Read the file at the cited line and check whether the claim is actually true. Classifies as **VERIFIED** (claim holds), **REJECTED** (false positive), or **UNVERIFIABLE** (cannot confirm without runtime). This step exists specifically because confidence scores aren't an oracle.
 4. **Resilient failure handling**: when a provider fails (timeout, exit ≠ 0, 0-byte output), surface the failure inline with stderr instead of silently dropping. Partial results are explicit.

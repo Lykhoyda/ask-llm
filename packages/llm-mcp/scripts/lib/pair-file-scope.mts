@@ -138,12 +138,13 @@ function matchesIgnoreRule(filePath: string, markerDir: string, rules: GlobRule[
 
 type ScopeSkip = { kind: "built-in" } | { kind: "rule"; reason: string };
 
-function isSecretPath(path: string): boolean {
+// Takes a lowercased path relative to the project, so parent folders outside it never match.
+export function isSecretPath(path: string): boolean {
   const parts = path.split(sep);
   const name = parts.at(-1) ?? "";
   return (
     parts.some((part) => part.startsWith(".env") || [".aws", ".gnupg", ".ssh"].includes(part)) ||
-    /\.(?:key|pem|p12|pfx|jks|kdbx)$/.test(name) ||
+    /\.(?:env|key|pem|p12|pfx|jks|kdbx)$/.test(name) ||
     /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|\.?credentials?|\.?secrets?|\.?keys?|service[-_]account)(?:[._-]|$)/.test(name) ||
     [".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials"].includes(name)
   );

@@ -88,10 +88,9 @@ describe.each(SKILL_SHELLS)("skill runner legs from a marketplace plugin without
     );
     const argsFile = path.join(workdir, "codex-args");
     // The skill names fixed /tmp output files; this keeps the test from overwriting a real session's files.
-    const block = dispatchBlock("ask-llm-multi-review", "**Fallback when reviewer agents are unavailable**").replaceAll(
-      "/tmp/mr-",
-      `${workdir}/mr-`,
-    );
+    const block = dispatchBlock("ask-llm-multi-review", "**Fallback when reviewer agents are unavailable**")
+      .replaceAll("/tmp/mr-", `${workdir}/mr-`)
+      .replace("<path from the Diff: line>", path.join(workdir, "diff.patch"));
     const output = run(`set +e\n${block}\necho "agy_rc=$agy_rc codex_rc=$codex_rc"`, workdir, {
       REVIEW_PROMPT: "Review this diff.",
       FAKE_CODEX_ARGS_FILE: argsFile,
