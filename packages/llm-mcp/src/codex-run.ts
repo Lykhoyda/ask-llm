@@ -5,7 +5,13 @@ import { formatCodexSelection } from "@ask-llm/shared";
 const args = process.argv.slice(2);
 const review = args[0] === "--review";
 if (review) args.shift();
-const model = args[0] === "--model" ? args.splice(0, 2)[1] : undefined;
+const named = args[0] === "--model";
+const model = named ? args.splice(0, 2)[1] : undefined;
+// A piped diff would otherwise pass for a prompt, and the review would spend on a model nobody chose.
+if (named && !model?.trim()) {
+  console.error("ask-codex-run: --model needs a model id");
+  process.exit(1);
+}
 const prompt = args.join(" ");
 
 async function readStdin(): Promise<string> {
