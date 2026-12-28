@@ -13,6 +13,16 @@ function answeringModel(modelUsage: ModelUsage | undefined): string | undefined 
   return Object.entries(modelUsage ?? {}).sort(([, a], [, b]) => tokens(b) - tokens(a))[0]?.[0];
 }
 
+// Claude Code prints some failures, such as a refused model, as the JSON result on stdout and leaves stderr empty.
+function printedFailure(stdout: string): string | undefined {
+  try {
+    const { result } = JSON.parse(stdout) as { result?: unknown };
+    return typeof result === "string" && result.trim() ? result : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function runClaudeReview(
   prompt: string,
   timeoutMs: number,
@@ -58,7 +68,7 @@ export function runClaudeReview(
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (code !== 0) return fail(stderr || `claude exit ${code}`, "error");
+      if (code !== 0) return fail(printedFailure(stdout) ?? (stderr || `claude exit ${code}`), "error");
       try {
         const output = JSON.parse(stdout);
         if (output.is_error || (output.subtype && output.subtype !== "success")) {

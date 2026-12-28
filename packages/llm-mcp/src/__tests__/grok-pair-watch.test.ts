@@ -96,6 +96,7 @@ let prompt = '';
 process.stdin.on('data', chunk => prompt += chunk);
 process.stdin.on('end', () => {
   fs.appendFileSync(process.env.CAPTURE, JSON.stringify({name: ${JSON.stringify(name)}, args: process.argv.slice(2), prompt}) + '\\n');
+  if (process.env.CLAUDE_REFUSAL) { console.log(JSON.stringify({type:'result',subtype:'success',is_error:true,result:process.env.CLAUDE_REFUSAL})); process.exitCode = 1; return; }
   if (process.env.REVIEW_FAIL === '1') { console.log(JSON.stringify({is_error:true, result:'review unavailable'})); return; }
   const findings = process.env.REVIEW_FINDINGS ? JSON.parse(process.env.REVIEW_FINDINGS) : [{severity:'high',title:'Review note',body:'Check the invariant',file:'file.ts',line_start:1}];
   const result = JSON.stringify({verdict:'needs-attention', findings});
@@ -327,6 +328,15 @@ process.stdin.on('end', () => {
     writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
     env.REVIEW_FAIL = "1";
     expect(run()).toContain("review failed: review unavailable");
+  });
+
+  // Intent: someone without access to the pinned model learns why each review failed (ADR-226).
+  it("shows the reason Claude Code printed when it exits with an error", () => {
+    writeFileSync(join(root, ".codex-pair/context.md"), "---\nreviewer: claude\n---\nProject context");
+    // Printed by Claude Code 2.1.358, with exit code 1 and an empty stderr, when the endpoint answers 404 for the model.
+    env.CLAUDE_REFUSAL =
+      "There's an issue with the selected model (claude-opus-5-6). It may not exist or you may not have access to it. Run --model to pick a different model.";
+    expect(run()).toContain("review failed: There's an issue with the selected model (claude-opus-5-6).");
   });
 
   // Intent: the Claude pair reviewer has no fallback and fails where its pinned model is unavailable (ADR-226).
