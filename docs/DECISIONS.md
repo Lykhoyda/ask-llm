@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-229: Choose the default reviewer by measuring the review people get
+
+**Status:** Accepted (2026-12-28). Complements ADR-221.
+
+**Context:** ADR-221's first pass found Sol and Astra equal on 5 known bugs, with Astra faster and quieter. It used its own prompt, medium effort for Codex and an empty folder, so it did not measure the shipped review, and its line matching miscounted in both directions. Nothing showed whether Sol should stay the default reviewer.
+
+**Decision:** Add `review-shipped` beside `review-recall`. It sends the prompt block in `agents/codex-reviewer.md` at high effort, from a checkout of each case, to Sol, Astra and Fable. The checkout has a history of one commit, because a clone or worktree would hold the later fix. Claude Opus 5.6 judges each review against the fix without seeing the reviewer's name: it is not one of the reviewers, and not from the company whose two models the rule compares. The rule is fixed before the run: Astra is recommended only if it misses at most one more known bug per repeat than Sol, with no more findings on healthy changes; gaps count against Astra. The runner measures both plans after every call and starts none that could pass 15 points of a week's allowance. It takes one change at a time through all three reviewers and judges as it goes, so a stop leaves Sol and Astra compared on the same changes. `scripts/check-workflow-security.ts` rejects it in workflow files.
+
+**Consequences:** The default can be chosen on 19 known bugs instead of 5. Two repeats still show only large differences. The check that a Claude agent makes on Codex's findings in Claude Code is not measured. A change to the prompt block's slots makes the runner fail until its slots are updated. The benchmark changes no default by itself.
+
 ## ADR-228: Collect the changes under review with one shared script
 
 **Status:** Accepted (2026-12-28).

@@ -1,0 +1,325 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { type Reading, spent, stopReason } from "../../scripts/benchmark/lib/budget.mjs";
+import { loadCases } from "../../scripts/benchmark/lib/cases.mjs";
+import { type JudgedFinding, parseJudgement } from "../../scripts/benchmark/lib/judge.mjs";
+import { prepareCheckout, shippedPromptTemplate } from "../../scripts/benchmark/lib/shipped-prompt.mjs";
+import { chooseDefault, type Outcome, secondOpinion } from "../../scripts/benchmark/lib/verdict.mjs";
+import { outsideReads } from "../../scripts/benchmark/review-shipped.mjs";
+import { PLUGIN_ROOT } from "./_helpers.js";
+
+// The shipped review benchmark measures the review people get and may use at most 15% of either plan's weekly
+// allowance. Its rule: Astra becomes the recommended default only if it misses at most one more known bug than Sol,
+// with no more false findings.
+const BENCHMARK = join(PLUGIN_ROOT, "scripts", "benchmark");
+const CASES = ["bug-shell-path", "ok-literal-review-inputs"];
+const cases = loadCases(join(BENCHMARK, "cases"), CASES);
+const temps: string[] = [];
+
+afterEach(() => {
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+interface StubCall {
+  cli: string;
+  kind: string;
+  args: string[];
+  prompt: string;
+  log: string;
+  changed: string;
+}
+
+function standIns(plan: { codexPoints: number; claudePoints: number; signedOut?: string; failing?: string }) {
+  const root = mkdtempSync(join(tmpdir(), "review-shipped-test-"));
+  temps.push(root);
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  const fixture = join(PLUGIN_ROOT, "src", "__tests__", "fixtures", "review-clis.ts");
+  for (const cli of ["codex", "claude"]) {
+    writeFileSync(join(bin, cli), `#!/bin/sh\nexec "${process.execPath}" "${fixture}" ${cli} "$@"\n`);
+    chmodSync(join(bin, cli), 0o755);
+  }
+  writeFileSync(join(root, "plan.json"), JSON.stringify(plan));
+  const out = join(root, "out");
+  const env: NodeJS.ProcessEnv = { ...process.env, STUB_DIR: root, PATH: `${bin}:${process.env.PATH}` };
+  for (const name of ["CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "ASK_LLM_PATH"]) delete env[name];
+  const lines = <T>(path: string) =>
+    existsSync(path)
+      ? readFileSync(path, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as T)
+      : [];
+  return {
+    out,
+    run: (extra: string[] = ["--yes"], more: NodeJS.ProcessEnv = {}) =>
+      spawnSync(
+        process.execPath,
+        [join(BENCHMARK, "review-shipped.mjs"), "--out", out, "--cases", CASES.join(","), ...extra],
+        { env: { ...env, ...more }, encoding: "utf8" },
+      ),
+    calls: (kind: string) => lines<StubCall>(join(root, "calls.jsonl")).filter((call) => call.kind === kind),
+    report: () => readFileSync(join(out, "report.md"), "utf8"),
+  };
+}
+
+function finding(...bugs: number[]): JudgedFinding {
+  return { title: "t", file: null, bugs, reason: "r" };
+}
+
+function outcome(reviewer: string, caseId: string, repeat: number, findings: JudgedFinding[] | null): Outcome {
+  return { reviewer, caseId, repeat, findings };
+}
+
+describe("a whole run against stand-in CLIs", () => {
+  it("reviews every case once per repeat, judges each review, and repeats nothing when run again", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0.1 });
+    const first = stand.run();
+    expect(first.stderr).toBe("");
+    expect(first.status).toBe(0);
+    // 2 cases x 2 repeats x 3 reviewers; the one judgement that came back as prose is asked again.
+    expect(stand.calls("review")).toHaveLength(12);
+    expect(stand.calls("judge")).toHaveLength(13);
+    const report = stand.report();
+    // By hand: Sol finds one of two bugs and one false finding per healthy change; Astra finds nothing at all.
+    expect(report).toContain("**The rule picks astra.** Known bugs missed per repeat: sol 1, astra 2.");
+    expect(report).toContain("Findings on healthy changes: sol 2, astra 0, over 2 healthy reviews");
+    // Fable finds the terminal bug, which neither Sol repeat finds.
+    expect(report).toContain("| sol | sol again | 0.0 | none |");
+    expect(report).toContain("| sol | fable | 1.0 | bug-shell-path 1 |");
+    // Four Fable reviews at 0.1 points each.
+    expect(report).toMatch(/\| fable \|.*\| 0\.4 points \|/);
+
+    expect(stand.run().status).toBe(0);
+    expect(stand.calls("review")).toHaveLength(12);
+    expect(stand.calls("judge")).toHaveLength(13);
+  }, 60_000);
+
+  it("sends the shipped prompt at high effort, read-only, from a checkout that holds no later history", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    expect(stand.run(["--yes", "--repeats", "1"]).status).toBe(0);
+    const calls = stand.calls("review").filter((call) => call.prompt.includes("packages/shared/src/shellPath.ts"));
+    expect(calls).toHaveLength(3);
+    for (const call of calls) {
+      expect(call.prompt).toContain("ONLY report issues with confidence >= 80.");
+      expect(call.prompt).not.toMatch(/\[paste /);
+      expect(call.log.trim()).toBe("Base");
+      // The whole change is there, as in a real review, not only the files the benchmark diff keeps.
+      expect(call.changed.trim().split("\n")).toEqual(
+        execFileSync("git", ["diff", "--name-only", "--no-renames", "0bb0b8e97d75^", "0bb0b8e97d75"], {
+          cwd: PLUGIN_ROOT,
+          encoding: "utf8",
+        })
+          .trim()
+          .split("\n"),
+      );
+    }
+    const codex = calls.filter((call) => call.cli === "codex").map((call) => call.args.join(" "));
+    expect(codex).toHaveLength(2);
+    for (const args of codex) {
+      expect(args).toContain('model_reasoning_effort="high"');
+      expect(args).toContain("--sandbox read-only");
+    }
+    const fable = calls.find((call) => call.cli === "claude")?.args.join(" ");
+    expect(fable).toContain("--tools Read,Glob,Grep");
+    expect(fable).toContain("--effort high");
+  }, 60_000);
+
+  it("stops each plan before a further call could pass 15 points, judge calls included, and says why", () => {
+    const stand = standIns({ codexPoints: 4, claudePoints: 4 });
+    const result = stand.run();
+    expect(result.status).toBe(3);
+    // Three calls use 12 points; a fourth like them would reach 16.
+    expect(stand.calls("review").filter((call) => call.cli === "codex")).toHaveLength(3);
+    const claude = stand.calls("review").filter((call) => call.cli === "claude").length + stand.calls("judge").length;
+    expect(claude).toBe(3);
+    expect(result.stdout).toContain("codex reviews stopped: another call could pass the limit: 12.0 of 15 points");
+    expect(result.stdout).toContain("Judging stopped: another call could pass the limit: 12.0 of 15 points");
+    expect(stand.report()).toContain("**The rule picks sol.**");
+    // A later run keeps the count.
+    expect(stand.run().status).toBe(3);
+    expect(stand.calls("review").filter((call) => call.cli === "codex")).toHaveLength(3);
+  }, 60_000);
+
+  it("stops after two failed reviews in a row by one reviewer and reports them as failed, not as misses", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0, failing: "gpt-6.2-sol" });
+    expect(stand.run().status).toBe(3);
+    expect(stand.calls("review").filter((call) => call.args.includes("gpt-6.2-sol"))).toHaveLength(2);
+    expect(stand.report()).toContain("sol/bug-shell-path/1: ");
+    expect(stand.report()).toMatch(/\| sol \| 0 \| 2 \| 0\/0, 0\/0 \|/);
+  }, 60_000);
+
+  it("spends a short allowance on judging Sol and Astra on the same change before starting another Fable review", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 2.5 });
+    expect(stand.run().status).toBe(3);
+    // Five calls use 12.5 points: one Fable review, then four judge calls, one of them asked again after prose.
+    expect(stand.calls("review").filter((call) => call.cli === "claude")).toHaveLength(1);
+    expect(stand.calls("judge")).toHaveLength(4);
+    expect(stand.report()).toMatch(/\| sol \| 1 \| 0 \|/);
+    expect(stand.report()).toMatch(/\| astra \| 1 \| 0 \|/);
+  }, 60_000);
+
+  it("finishes the calls in progress and starts no other when the stop file exists, then goes on without it", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    mkdirSync(stand.out);
+    writeFileSync(join(stand.out, "stop"), "");
+    expect(stand.run().status).toBe(3);
+    expect(stand.calls("review")).toHaveLength(0);
+    rmSync(join(stand.out, "stop"));
+    expect(stand.run().status).toBe(0);
+    expect(stand.calls("review")).toHaveLength(12);
+  }, 60_000);
+});
+
+describe("the checks before a run", () => {
+  it("reads both sign-ins and the weekly allowance left, and starts no review with --check", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    const result = stand.run(["--check"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("codex: signed in, 90% of the weekly allowance left.");
+    expect(result.stdout).toContain("claude: signed in, 80% of the weekly allowance left.");
+    expect(stand.calls("review")).toHaveLength(0);
+    expect(existsSync(stand.out)).toBe(false);
+  });
+
+  it.each([
+    ["codex", "Codex is not signed in"],
+    ["claude", "Claude Code is not signed in"],
+  ])("starts nothing when %s is signed out", (signedOut, message) => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0, signedOut });
+    const result = stand.run();
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(message);
+    expect(stand.calls("review")).toHaveLength(0);
+  });
+
+  // Standing rule: live provider calls never run on CI.
+  it("refuses to run on CI even with --yes", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    const result = stand.run(["--yes"], { CI: "true" });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("refuses to run on CI");
+    expect(stand.calls("review")).toHaveLength(0);
+  });
+});
+
+describe("measuring the allowance", () => {
+  const reading = (used: number, label = "sol", closed = false): Reading => ({
+    pool: "codex",
+    windows: [
+      { name: "primary 300 min", used: 0.1 },
+      { name: "secondary 10080 min", used },
+    ],
+    label,
+    ...(closed ? { closed } : {}),
+  });
+
+  it("adds up use across a weekly reset and leaves out what others used between two runs", () => {
+    expect(spent([reading(0.9, "start"), reading(0.95), reading(0.02)], "codex")).toBeCloseTo(0.07, 10);
+    const paused = [reading(0.1, "start"), reading(0.12, "end", true), reading(0.4, "start"), reading(0.41)];
+    expect(spent(paused, "codex")).toBeCloseTo(0.03, 10);
+  });
+
+  it("counts the gap after a run that was cut off, since its last call was never measured", () => {
+    expect(spent([reading(0.1, "start"), reading(0.12), reading(0.15, "start")], "codex")).toBeCloseTo(0.05, 10);
+  });
+
+  it("waits when the five-hour window is nearly full", () => {
+    const full = reading(0.1, "start");
+    full.windows[0] = { name: "primary 300 min", used: 0.93 };
+    expect(stopReason([full], "codex", 0.15)).toContain("primary 300 min is 93% used");
+  });
+});
+
+describe("the judge's answer", () => {
+  it("reads known bug numbers as positions in the case", () => {
+    const answer = '{"findings":[{"title":"a","file":null,"bugs":[2,2],"reason":"same cause"}]}';
+    expect(parseJudgement(answer, 2)[0]?.bugs).toEqual([1]);
+  });
+
+  it("rejects a known bug that does not exist", () => {
+    const answer = '{"findings":[{"title":"a","file":null,"bugs":[3],"reason":"r"}]}';
+    expect(() => parseJudgement(answer, 2)).toThrow("does not exist");
+  });
+});
+
+describe("the default-reviewer rule", () => {
+  const review = (reviewer: string, bugs: number[][], noise: number) => [
+    outcome(
+      reviewer,
+      "bug-shell-path",
+      1,
+      bugs.map((found) => finding(...found)),
+    ),
+    outcome(
+      reviewer,
+      "ok-literal-review-inputs",
+      1,
+      Array.from({ length: noise }, () => finding()),
+    ),
+  ];
+  const pick = (outcomes: Outcome[]) => chooseDefault(cases, outcomes, [1], "sol", "astra").recommended;
+
+  it("picks Astra at one more missed bug and equal false findings", () => {
+    expect(pick([...review("sol", [[0]], 1), ...review("astra", [], 1)])).toBe("astra");
+  });
+
+  it("keeps Sol at two more missed bugs or one more false finding", () => {
+    expect(pick([...review("sol", [[0, 1]], 1), ...review("astra", [], 0)])).toBe("sol");
+    expect(pick([...review("sol", [[0]], 1), ...review("astra", [[0]], 2)])).toBe("sol");
+  });
+
+  it("counts a missing Astra review as finding nothing, so a gap never wins it the default", () => {
+    const missing = outcome("astra", "bug-shell-path", 1, null);
+    expect(pick([...review("sol", [[0], [1]], 1), missing, ...review("astra", [], 0).slice(1)])).toBe("sol");
+  });
+
+  it("compares a second company's review with simply asking the first model again", () => {
+    const outcomes = [
+      outcome("sol", "bug-shell-path", 1, [finding(0)]),
+      outcome("sol", "bug-shell-path", 2, []),
+      outcome("fable", "bug-shell-path", 1, [finding(1)]),
+      outcome("fable", "bug-shell-path", 2, [finding(0)]),
+    ];
+    // Sol again adds bug 1 in one of two orders. Fable adds, over four pairs: (1,1) bug 2, (2,1) bug 2, (2,2) bug 1.
+    expect(secondOpinion(cases, outcomes, [1, 2], "sol", "sol")?.added).toBe(0.5);
+    expect(secondOpinion(cases, outcomes, [1, 2], "sol", "fable")?.added).toBe(0.75);
+  });
+});
+
+describe("the project a reviewer opens", () => {
+  it("shows every added, changed and deleted file in git diff", () => {
+    const [deleting] = loadCases(join(BENCHMARK, "cases"), ["bug-agy-failure-reporting"]);
+    const commit = deleting?.change.commit as string;
+    const checkout = join(mkdtempSync(join(tmpdir(), "review-shipped-checkout-")), "project");
+    temps.push(join(checkout, ".."));
+    const repo = join(PLUGIN_ROOT, "..", "..");
+    prepareCheckout(repo, commit, checkout);
+    const changed = (cwd: string, ...range: string[]) =>
+      execFileSync("git", ["diff", "--no-renames", "--name-status", ...range], { cwd, encoding: "utf8" });
+    expect(changed(checkout)).toBe(changed(repo, `${commit}^`, commit));
+  });
+});
+
+describe("the shipped prompt", () => {
+  it("fails instead of measuring something else when the review agent loses its prompt block", () => {
+    const dir = mkdtempSync(join(tmpdir(), "review-shipped-agent-"));
+    temps.push(dir);
+    writeFileSync(join(dir, "agent.md"), "```\nReview the following code changes.\n[paste diff here]\n```\n");
+    expect(() => shippedPromptTemplate(join(dir, "agent.md"))).toThrow("no longer has the slot");
+  });
+});
+
+describe("a reviewer that leaves its checkout", () => {
+  it("lists reads of the home folder and web searches, not reads inside the checkout", () => {
+    const actions = [
+      "/bin/bash -lc 'cat /tmp/project-1/README.md'",
+      "/bin/bash -lc 'grep -r shellPath ~/src/ask-llm'",
+      "web_search ask-llm shellPath fix",
+    ];
+    expect(outsideReads(actions, "/tmp/project-1")).toEqual(actions.slice(1));
+  });
+});

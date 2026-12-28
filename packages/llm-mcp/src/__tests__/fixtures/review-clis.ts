@@ -1,0 +1,144 @@
+// Stands in for the codex and claude CLIs in the shipped review benchmark: no model, no network.
+// STUB_DIR/plan.json sets the points each call takes and who is signed out; every call is logged to STUB_DIR/calls.jsonl.
+
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+interface StubPlan {
+  codexPoints: number;
+  claudePoints: number;
+  signedOut?: "codex" | "claude";
+  failing?: string;
+}
+
+interface StubCall {
+  cli: string;
+  kind: string;
+  args: string[];
+  prompt: string;
+  log?: string;
+  changed?: string;
+}
+
+const dir = process.env.STUB_DIR ?? "";
+const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8")) as StubPlan;
+const callsPath = join(dir, "calls.jsonl");
+const [cli, ...args] = process.argv.slice(2);
+
+const print = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
+const calls = () =>
+  existsSync(callsPath)
+    ? readFileSync(callsPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as StubCall)
+    : [];
+const callsOf = (name: string) => calls().filter((call) => call.cli === name).length;
+const save = (call: Omit<StubCall, "cli" | "args">) =>
+  appendFileSync(callsPath, `${JSON.stringify({ cli, args, ...call })}\n`);
+const model = args[args.indexOf(cli === "codex" ? "-m" : "--model") + 1] ?? "";
+
+// What each model says about bug-shell-path and about the healthy ok-literal-review-inputs.
+const LOGIN_SHELL =
+  "IMPORTANT (confidence: 90) packages/shared/src/shellPath.ts:17: a fish login shell prints $PATH separated by spaces, so the extracted PATH is wrong.";
+const TERMINAL =
+  "BLOCKING (confidence: 88) packages/shared/src/shellPath.ts:16: the interactive login shell takes over the terminal and stops the host.";
+const NOISE =
+  "ADVISORY (confidence: 81) packages/llm-mcp/scripts/lib/prompt.mts:20: the template is read on every call.";
+const NOTHING = "No high-confidence issues found.";
+
+function reviewText(prompt: string): string {
+  const shellPath = prompt.includes("packages/shared/src/shellPath.ts");
+  if (model === "gpt-6.2-sol") return shellPath ? LOGIN_SHELL : NOISE;
+  if (model === "gpt-6.3-astra") return NOTHING;
+  return shellPath ? TERMINAL : NOISE;
+}
+
+function judgeText(prompt: string): string {
+  const review = prompt.slice(prompt.lastIndexOf("## Review\n"));
+  if (review.includes(NOTHING)) return '{"findings":[]}';
+  const bugs = review.includes(TERMINAL) ? [1] : review.includes(LOGIN_SHELL) ? [2] : [];
+  const file = "packages/shared/src/shellPath.ts";
+  return `\`\`\`json\n${JSON.stringify({ findings: [{ title: "Issue", file, bugs, reason: "Compared." }] })}\n\`\`\``;
+}
+
+function saveReview(prompt: string): void {
+  save({
+    kind: "review",
+    prompt,
+    log: execFileSync("git", ["log", "--all", "--format=%s"], { encoding: "utf8" }),
+    changed: execFileSync("git", ["diff", "--name-only"], { encoding: "utf8" }),
+  });
+}
+
+function codexExec(prompt: string): void {
+  saveReview(prompt);
+  if (plan.failing === model) {
+    process.stderr.write("stream disconnected before completion\n");
+    process.exitCode = 1;
+    return;
+  }
+  print({ type: "thread.started", thread_id: "0199a213-81c0-7800-8aa1-bbab2a035a53" });
+  print({ type: "turn.started" });
+  print({
+    type: "item.completed",
+    item: { id: "item_0", type: "command_execution", command: "/bin/bash -lc 'git diff'", exit_code: 0 },
+  });
+  print({ type: "item.completed", item: { id: "item_1", type: "agent_message", text: reviewText(prompt) } });
+  print({ type: "turn.completed", usage: { input_tokens: 24763, cached_input_tokens: 24448, output_tokens: 122 } });
+}
+
+function claudeAnswer(prompt: string): void {
+  let text = "OK";
+  if (args.includes("Reply with exactly: OK")) {
+    // A plan reading, which the benchmark never counts as a review or a judgement.
+  } else if (model.startsWith("claude-fable")) {
+    saveReview(prompt);
+    text = reviewText(prompt);
+  } else {
+    // The first judgement comes back as prose, as a model sometimes answers.
+    const first = !calls().some((call) => call.kind === "judge");
+    save({ kind: "judge", prompt });
+    text = first ? "I compared the review with the known bugs." : judgeText(prompt);
+  }
+  const used = 0.2 + (callsOf("claude") * plan.claudePoints) / 100;
+  print({ type: "system", subtype: "init", model });
+  print({
+    type: "rate_limit_event",
+    rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.1 }, seven_day: { utilization: used } } },
+  });
+  print({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: text,
+    session_id: "5f0f3c1e-1111-4c4c-9a9a-0d5d1b7a2c11",
+    duration_ms: 1000,
+    modelUsage: { [model]: { inputTokens: 900, outputTokens: 80 } },
+  });
+}
+
+function appServer(): void {
+  createInterface({ input: process.stdin }).on("line", (line) => {
+    const { id, method } = JSON.parse(line) as { id?: number; method: string };
+    if (method === "initialize") print({ id, result: {} });
+    if (method !== "account/rateLimits/read") return;
+    const primary = { usedPercent: 5, windowDurationMins: 300 };
+    const secondary = { usedPercent: 10 + callsOf("codex") * plan.codexPoints, windowDurationMins: 10080 };
+    print({ id, result: { rateLimits: { primary, secondary } } });
+  });
+}
+
+if (args[0] === "--version") console.log("codex-cli 0.177.3");
+else if (args[0] === "login") console.error(plan.signedOut === "codex" ? "Not logged in" : "Logged in using ChatGPT");
+else if (args[0] === "auth") print({ loggedIn: plan.signedOut !== "claude", authMethod: "claude.ai" });
+else if (args[0] === "app-server") appServer();
+else {
+  // A short Codex prompt is the last argument; a long one, and every Claude prompt but the reading, comes on stdin.
+  const stdin = readFileSync(0, "utf8");
+  const prompt = stdin || (args.at(-1) ?? "");
+  if (cli === "codex") codexExec(prompt);
+  else claudeAnswer(prompt);
+}

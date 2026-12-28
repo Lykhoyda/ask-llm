@@ -1,8 +1,9 @@
 # Review benchmarks
 
-This folder holds two local-only benchmarks:
+This folder holds three local-only benchmarks:
 
 - **Review recall benchmark** (ADR-221): replays changes from this repository that a later fix repaired, and scores each wrapped reviewer on recall and noise across repeated runs.
+- **Shipped review benchmark** (ADR-229): runs the review people get on the same changes, at high effort with the project to read, and has a judge compare each finding with the later fix.
 - **codex-pair prompt A/B benchmark** (ADR-100): compares two codex-pair prompt templates on hand-written fixtures.
 
 ## Review recall benchmark (ADR-221)
@@ -16,7 +17,7 @@ The method follows Claude Code's `/eval-builder`: take pull requests that introd
 - `change.diff` is the change's diff over reviewed source files (no tests, docs or generated `.mjs`).
 - `case.json` names the change and, for a `bug-*` case, each later fix and the lines it replaced. `git blame` traced those lines back to this change, so the line numbers are in the change's own version of the file.
 
-There are 12 `bug-*` cases (20 known bugs) and 6 `ok-*` cases. An `ok-*` change is at least 30 days old, and no later `fix` commit replaced any of its lines.
+There are 12 `bug-*` cases (19 known bugs) and 6 `ok-*` cases. An `ok-*` change is at least 30 days old, and no later `fix` commit replaced any of its lines.
 
 `mine-cases.mjs` finds and writes them:
 
@@ -58,6 +59,40 @@ The report groups runs by reviewer name, not by model. After a reviewer's model 
 Before and after each reviewer, the runner reads how much of its allowance is used: Codex through `codex app-server` (no model call), Antigravity through the same sandboxed `agy /quota` probe `ask-llm doctor` uses (no model call; it refuses when the OS sandbox cannot start), and Claude Code from the plan windows it reports beside one tiny Haiku call. The reading covers the whole account, so other work running at the same time shows up in it. A review that a fallback model answered instead of the pinned one is recorded as failed (`model_substituted`), so its findings are never scored as the pinned reviewer's. Readings and every run's findings are appended to `allowance.jsonl` and `runs.jsonl` in the output folder.
 
 Go on to more repeats only for a reviewer whose tightest allowance window still has more than half left.
+
+## Shipped review benchmark (ADR-229)
+
+The recall benchmark above uses its own prompt, medium effort for Codex and no project files. This one measures the review ask-llm ships, to choose its default reviewer. It uses the same cases.
+
+- **Prompt:** the block `/ask-llm-review` sends, read from `agents/codex-reviewer.md` at run time, with the case's `CLAUDE.md` rules, cited ADRs and diff pasted in. All three reviewers get the same prompt.
+- **Reviewers:** `gpt-6.2-sol` and `gpt-6.3-astra` through the Codex executor, and `claude-fable-5-2` with `ask-claude`'s read-only flags. All run at high effort, pinned, with no fallback model.
+- **Checkout:** each case gets a folder with the project as it stood at the change, and the change uncommitted. It has a history of one commit, so the later fix is not in it. The report lists any review that read the home folder or searched the web; read those by hand.
+- **Judge:** `claude-opus-5-6`, with no tools and without the reviewer's name, lists each review's findings and matches them to the known bugs by comparing them with the fix. Every finding on an `ok-*` case is a false finding.
+
+### The rule
+
+Astra is recommended as the default only if it misses at most one more known bug per repeat than Sol, with no more findings on `ok-*` changes. Otherwise Sol stays. A missing Sol review counts as if it found every bug, and a missing Astra review as if it found none. The run changes no default.
+
+### What it does not show
+
+- Two repeats show only large differences.
+- In Claude Code, a Claude agent checks Codex's findings before a person sees them. That step is not measured.
+- `/fable-review` sends Fable its own instructions, not this prompt.
+
+### Running it
+
+```bash
+yarn install --immutable && yarn build
+node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --check   # sign-ins and allowance left, no review
+node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --yes     # 108 reviews, each judged against the fix
+node packages/llm-mcp/scripts/benchmark/review-shipped.mjs --out ~/review-shipped --report  # write the report again
+```
+
+It refuses CI, an API-key sign-in and a plan with less left than the limit. It reads each plan's weekly allowance after every call, judge calls included. It starts no call that could take a plan past 15 points of its week (`--limit`), and it also stops when the five-hour window is 90% used. The readings cover the whole account, so other work at the same time counts too.
+
+It takes one change at a time through all three reviewers, and judges the finished reviews before the next Fable review. A stop at the limit then leaves Sol and Astra compared on the same changes.
+
+The same command goes on where a run stopped. A review that was started is never sent twice, so the count never passes the plan. To stop early, create a file named `stop` in the output folder or send SIGTERM: the calls in progress finish first. Exit code 3 means it stopped with work left. Everything is in `run.jsonl` and `report.md` in the output folder.
 
 # codex-pair prompt A/B benchmark (ADR-100)
 
