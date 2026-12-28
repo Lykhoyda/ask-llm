@@ -1119,7 +1119,7 @@ When the hook pauses itself (provider quota exhausted, or 3 consecutive review f
 - Usage varies by the selected model, reasoning effort, and workload; see [Account costs](https://lykhoyda.github.io/ask-llm/operation/costs#account-costs).
 - Files over the size cap fall back to an adaptive partial-view review (header + git diff against HEAD, OR head + tail)
 - `node_modules/`, `dist/`, lockfiles, fonts, archives, sourcemaps, snapshots, minified assets skipped automatically
-- Claude Code also skips `.env*`, common private-key extensions, SSH key names, and common credential or secret-store names. Include and ignore rules cannot re-include these files. This is a filename filter, not content scanning; keep secrets out of ordinary source and marker context.
+- Claude Code also skips `.env*`, `*.env`, common private-key extensions, SSH key names, and common credential or secret-store names. Include and ignore rules cannot re-include these files. This is a filename filter, not content scanning; keep secrets out of ordinary source and marker context.
 - The content-hash cache skips unchanged review inputs; changing reasoning effort causes a cache miss.
 
 For typical opted-in projects (small surface where review depth matters), the cost is acceptable. For routine refactor work across a whole repo, leave the marker file out and use `/codex-review` on demand instead.
