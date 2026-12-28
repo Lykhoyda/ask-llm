@@ -9,32 +9,64 @@ import { afterEach, describe, expect, it } from "vitest";
 const runner = fileURLToPath(new URL("../../dist/codex-run.js", import.meta.url));
 let dir = "";
 
-function codexArgs(...flags: string[]): string {
+function runCodex(flags: string[], settings: Record<string, string> = {}, refused?: string) {
   dir = mkdtempSync(join(tmpdir(), "codex-run-"));
   const log = join(dir, "args");
   const reply = JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "No findings." } });
   const codex = join(dir, "codex");
-  writeFileSync(codex, `#!/bin/sh\necho "$@" >> '${log}'\necho '${reply}'\n`);
+  // Codex's refusal grammar for a model the account type does not offer (ADR-126).
+  const refusal = `The ${refused} model is not supported when using Codex with a ChatGPT account.`;
+  const refuse = refused ? `case "$*" in *${refused}*) echo "${refusal}" >&2; exit 1;; esac\n` : "";
+  writeFileSync(codex, `#!/bin/sh\necho "$@" >> '${log}'\n${refuse}echo '${reply}'\n`);
   chmodSync(codex, 0o755);
   // ASK_LLM_PATH replaces the login shell's PATH, which would otherwise find the real codex.
   const env = { ...process.env, ASK_LLM_PATH: `${dir}${delimiter}${process.env.PATH}` };
   for (const name of ["MODEL", "PREFERRED_MODEL", "REASONING_EFFORT"]) delete env[`ASK_CODEX_${name}`];
-  execFileSync(process.execPath, [runner, ...flags, "Review this diff."], { env, stdio: "pipe" });
-  return readFileSync(log, "utf8");
+  Object.assign(env, settings);
+  const out = execFileSync(process.execPath, [runner, ...flags, "Review this diff."], {
+    env,
+    encoding: "utf8",
+    stdio: "pipe",
+  });
+  return { out, args: readFileSync(log, "utf8") };
 }
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("ask-codex-run", () => {
-  it("reviews with Astra at high effort under --review", () => {
-    const args = codexArgs("--review");
+  it("reviews with Astra at high effort under --review, and says which model answered", () => {
+    const { out, args } = runCodex(["--review"]);
 
     expect(args).toContain("-m gpt-6.3-astra");
     expect(args).toContain('model_reasoning_effort="high"');
     expect(args).not.toContain("--review");
+    expect(out).toContain("selected gpt-6.3-astra · reasoning effort configured high\n");
   });
 
-  it("stays on Sol without it", () => {
-    expect(codexArgs()).toContain("-m gpt-6.2-sol");
+  it("says when Sol answered in Astra's place", () => {
+    const { out } = runCodex(["--review"], {}, "gpt-6.3-astra");
+
+    expect(out).toContain("selected gpt-6.2-sol · reasoning effort configured high · fallback");
+  });
+
+  it("reviews on the model named with --model", () => {
+    const { args } = runCodex(["--review", "--model", "gpt-6.2-sol"]);
+
+    expect(args).toContain("-m gpt-6.2-sol");
+    expect(args).not.toContain("astra");
+    expect(args).not.toContain("--model");
+  });
+
+  it("keeps high effort when ASK_CODEX_REASONING_EFFORT is not an effort", () => {
+    const { args } = runCodex(["--review"], { ASK_CODEX_REASONING_EFFORT: "invalid" });
+
+    expect(args).toContain('model_reasoning_effort="high"');
+  });
+
+  it("stays on Sol, and prints the answer alone, without --review", () => {
+    const { out, args } = runCodex([]);
+
+    expect(args).toContain("-m gpt-6.2-sol");
+    expect(out).toBe("No findings.\n");
   });
 });

@@ -32,6 +32,7 @@ import { assertCodexSupportsModel, CodexModelSupportError } from "./codexVersion
 // `parseCodexDoctorJson` stays internal — tests import it from "./codexDoctor.js".
 export { type CodexAppServerProbe, probeCodexAppServer } from "./codexAppServer.js";
 export { enrichCodexDoctor } from "./codexDoctor.js";
+export { isCodexReasoningEffort } from "../constants.js";
 
 export function resolveCodexTimeoutMs(): number {
   return resolveTimeoutMs(EXECUTION.CODEX_TIMEOUT_ENV_VAR, EXECUTION.DEFAULT_CODEX_TIMEOUT_MS);

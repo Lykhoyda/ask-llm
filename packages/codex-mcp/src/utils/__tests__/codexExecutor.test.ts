@@ -1207,9 +1207,8 @@ describe("configured preferred model tier", () => {
   };
 
   beforeEach(() => {
-    // Sol is both DEFAULT and PREFERRED out of the box. Give the legacy
-    // escape hatch a distinct value so this suite continues to exercise its
-    // opt-in downgrade and cache-isolation behavior.
+    // A value distinct from DEFAULT keeps the downgrade and cache isolation
+    // exercised whatever the factory models are.
     MODELS.PREFERRED = "test-preferred-model";
   });
 

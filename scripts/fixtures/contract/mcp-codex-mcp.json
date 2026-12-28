@@ -27,7 +27,7 @@
           "type": "object"
         },
         "preferred": {
-          "description": "Set true for a code or plan review a person asks for: it tries the review model (gpt-6.3-astra) first and uses gpt-6.2-sol if that attempt fails. Leave unset for other calls.",
+          "description": "Set true, with reasoningEffort high, for a code or plan review a person asks for: it tries the review model (gpt-6.3-astra) first and uses gpt-6.2-sol if that attempt fails. Leave unset for other calls.",
           "type": "boolean"
         },
         "prompt": {
@@ -340,7 +340,7 @@
           "type": "string"
         },
         "preferred": {
-          "description": "Set true for a code or plan review a person asks for: it tries the review model (gpt-6.3-astra) first and uses gpt-6.2-sol if that attempt fails. Leave unset for other calls.",
+          "description": "Set true, with reasoningEffort high, for a code or plan review a person asks for: it tries the review model (gpt-6.3-astra) first and uses gpt-6.2-sol if that attempt fails. Leave unset for other calls.",
           "type": "boolean"
         },
         "prompt": {

@@ -58,7 +58,7 @@ export const askCodexArgsSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      `Set true for a code or plan review a person asks for: it tries the review model (${MODELS.PREFERRED}) first and uses ${MODELS.DEFAULT} if that attempt fails. Leave unset for other calls.`,
+      `Set true, with reasoningEffort high, for a code or plan review a person asks for: it tries the review model (${MODELS.PREFERRED}) first and uses ${MODELS.DEFAULT} if that attempt fails. Leave unset for other calls.`,
     ),
   noFallback: z
     .boolean()
