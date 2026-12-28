@@ -96,7 +96,7 @@ Provider-backed review agents use a 3-phase workflow with confidence-based filte
 
 #### `codex-reviewer`
 
-Sends code changes to OpenAI Codex (GPT-6.2 Sol) for review. Automatic fallback to GPT-6.1 Terra on quota limits.
+Sends code changes to OpenAI Codex for review with GPT-6.3 Astra at high effort, unless you [chose another model](/providers/codex#reviews-you-ask-for). Falls back to GPT-6.2 Sol if that attempt fails, then to GPT-6.1 Terra on quota limits.
 
 #### `antigravity-reviewer`
 

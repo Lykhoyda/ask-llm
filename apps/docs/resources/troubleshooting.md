@@ -140,7 +140,7 @@ curl http://localhost:11434/api/tags    # Ollama
   preview="Provider quota exhausted"
 >
 
-**The executor handles this automatically**: Gemini falls back from `gemini-4-neon` to `gemini-3.8-flash`, and Codex falls back from `gpt-6.2-sol` to `gpt-6.1-terra`. You'll see `usage.fellBack: true` in the structured response.
+**The executor handles this automatically**: Gemini falls back from `gemini-4-neon` to `gemini-3.8-flash`, and Codex falls back from `gpt-6.2-sol` to `gpt-6.1-terra`. A review you ask for moves from `gpt-6.3-astra` to `gpt-6.2-sol` when the Astra attempt fails. You'll see `usage.fellBack: true` in the structured response.
 
 If both the default model and its fallback hit quota, the call fails with both errors surfaced. Wait for the quota window to reset, or:
 

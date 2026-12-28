@@ -15,11 +15,11 @@ Never apply review fixes without asking the user first. If a provider or reviewe
 
 ### Pi adapter
 
-Use one native `ask-multi` call for concurrent provider dispatch, then perform source verification in the current host context. Do not use the Claude runner binaries or raw provider CLIs.
+Use one native `ask-multi` call for concurrent provider dispatch, with `options: { codex: { preferred: true, reasoningEffort: "high" } }` when Codex is selected, then perform source verification in the current host context. Do not use the Claude runner binaries or raw provider CLIs.
 
 ### Other hosts adapter
 
-Codex, Cursor Agent, Antigravity, Grok Build, Gemini CLI and OpenCode get this skill from their skills folder, not from a plugin. Apply the availability filtering, dispatch, and reporting steps in `../ask-llm-review/transport.md`, then verify every returned finding against source in the current host context. Do not run raw provider CLIs.
+Codex, Cursor Agent, Antigravity, Grok Build, Gemini CLI and OpenCode get this skill from their skills folder, not from a plugin. Apply the availability filtering, dispatch, and reporting steps in `../ask-llm-review/transport.md`, with one change: leave Codex out of `multi-llm` and consult it with its own review call (`preferred: true`, `reasoningEffort: "high"`, `sandbox: "read-only"`, `model` unset unless the user named one), since `multi-llm` cannot select the review model. Then verify every returned finding against source in the current host context. Do not run raw provider CLIs.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->
 ### Claude Code adapter
@@ -122,7 +122,7 @@ review_diff="<path from the Diff: line>"
 GMCPT_TIMEOUT_MS=1500000 node "$launcher" run antigravity-run -- "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-antigravity.out 2> /tmp/mr-antigravity.err &
 agy_pid=$!
 
-GMCPT_TIMEOUT_MS=1500000 node "$launcher" run codex-run -- "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
+GMCPT_TIMEOUT_MS=1500000 node "$launcher" run codex-run -- --review "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
 codex_pid=$!
 
 agy_rc=0; wait $agy_pid || agy_rc=$?

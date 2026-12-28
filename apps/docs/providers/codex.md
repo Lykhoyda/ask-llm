@@ -1,5 +1,5 @@
 ---
-description: Bridge Claude with OpenAI Codex CLI for GPT-6.2 Sol code review and analysis. Automatic fallback to GPT-6.1 Terra on quota limits.
+description: Bridge Claude with OpenAI Codex CLI for code review with GPT-6.3 Astra and analysis with GPT-6.2 Sol. Automatic fallback to GPT-6.1 Terra on quota limits.
 ---
 
 # Codex
@@ -62,15 +62,24 @@ Schema calls bypass the response cache. Pass the schema on each turn that needs 
 
 <FallbackChain provider="codex" />
 
-- **Default:** `gpt-6.2-sol`
+- **Reviews you ask for:** `gpt-6.3-astra` at `high` effort ([details](#reviews-you-ask-for))
+- **Other calls:** `gpt-6.2-sol`
 - **codex-pair:** `gpt-6.2-sol` (GPT-6.2 Sol) at `high` effort. Quota fallback stays Terra
-- **Explicit Astra:** `gpt-6.3-astra`, also used by `/astra-review` at `high` effort
+- **Model-pinned reviews:** `/astra-review` and `/sol-review` name their model and never substitute another, except Terra on quota
 - **Quota fallback:** `gpt-6.1-terra`, the cheaper, faster GPT-6.1 tier
-- **Overrides:** `ASK_CODEX_MODEL`, `ASK_CODEX_FALLBACK_MODEL`, or the per-call `model` parameter
+- **Overrides:** `ASK_CODEX_MODEL`, `ASK_CODEX_PREFERRED_MODEL`, `ASK_CODEX_FALLBACK_MODEL`, or the per-call `model` parameter
+
+### Reviews you ask for
+
+`/codex-review` and `/multi-review`, on every host, send `preferred: true` at `high` effort. Ask LLM then picks the first of these: the model you name in the request, `ASK_CODEX_PREFERRED_MODEL`, `ASK_CODEX_MODEL`, `gpt-6.3-astra`. Plain `ask-codex` calls and codex-pair stay on Sol.
+
+On a Codex account that does not offer Astra, the Astra attempt fails and the review runs again on `gpt-6.2-sol`. The answer's attribution line ends in **fallback** and names the model that answered. Any failed Astra attempt is retried this way, including a timeout or a quota error, so a failing review can take longer. To skip Astra, set `ASK_CODEX_MODEL=gpt-6.2-sol`, or use `/sol-review` for one review.
+
+The default is the maintainer's choice, not a benchmark result: the [review benchmark's rule](https://github.com/Lykhoyda/ask-llm/blob/main/docs/DECISIONS.md) kept Sol, and the maintainer chose Astra for the extra real problems Astra found, accepting slower and longer reviews.
 
 ## Key Features
 
-- **GPT-6.2 Sol access** via the official Codex CLI
+- **GPT-6.3 Astra and GPT-6.2 Sol access** via the official Codex CLI
 - **Reasoning control:** ordinary calls default to `medium`; `/codex-review` and `/brainstorm` use `high`; direct calls can request `low`, `medium`, `high`, `xhigh`, `max`, or `ultra`. `ultra` is opt-in only (maximum reasoning with automatic task delegation) and is not a review default
 - **Native session continuity:** omit `sessionId` for an ephemeral one-off call; pass `sessionId: ""` on turn one to persist a thread, then pass its returned `thread_id` on later turns. Follow-ups use `codex exec resume <id>` with the stable `-c sandbox_mode="<mode>"` grammar (zero replay cost, Codex retains state).
 - **Read-only, non-interactive sandbox:** fresh calls use `codex exec --sandbox read-only`; resumed calls use the equivalent supported config override `-c sandbox_mode="read-only"`. Both keep second-opinion, review, and edit-proposal calls from modifying the workspace. Every call also passes `-c approval_policy="never"` and `-c approvals_reviewer="user"`, so Codex cannot ask for, or approve for itself, a command outside the sandbox. Codex CLI 0.180.0 and later would otherwise let a reviewer model decide such requests in `workspace-write` calls. `ask-codex` accepts only `sandbox: "read-only"`. Use the separate `ask-codex-write` tool for file creation (e.g. `/codex-image`); it uses `workspace-write` and advertises write access. The unified `ask-llm` tool also accepts explicit `sandbox: "workspace-write"` and is marked writable.

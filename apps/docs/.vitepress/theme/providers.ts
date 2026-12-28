@@ -34,7 +34,8 @@ export const PROVIDER_DOCS: Record<ProviderId, ProviderDoc> = {
     defaultModel: "gpt-6.2-sol",
     fallbackModel: "gpt-6.1-terra",
     tier: "hero",
-    tagline: "GPT-6.2 Sol workhorse reviewer. Code reasoning for targeted reviews and architecture critique.",
+    tagline:
+      "GPT-6.3 Astra reviews, GPT-6.2 Sol for other questions. Code reasoning for targeted reviews and architecture critique.",
     tools: ["ask-codex", "ask-codex-edit", "get-usage-stats", "ping"],
     docPath: "/providers/codex",
   },

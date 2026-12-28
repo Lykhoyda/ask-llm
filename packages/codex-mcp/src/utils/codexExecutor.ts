@@ -101,9 +101,9 @@ export interface CodexExecutorOptions {
   sandbox?: "read-only" | "workspace-write";
   outputSchema?: Record<string, unknown>;
   onProgress?: (newOutput: string) => void;
-  // Opt-in for /codex-review and /brainstorm: try MODELS.PREFERRED first and
+  // Set by the review workflows: try MODELS.PREFERRED first and
   // downgrade to MODELS.DEFAULT on any failure. Honored only for fresh
-  // (no sessionId), non-edit calls with no explicit model. See ADR-132.
+  // (no sessionId), non-edit calls with no explicit model. See ADR-132 and ADR-230.
   preferred?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;

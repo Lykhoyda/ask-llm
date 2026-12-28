@@ -39,16 +39,18 @@ Known deliberate NON-alignments to leave alone unless a user asks:
 - **Unified options fail closed.** `ask-llm` supports `includeDirs` with Codex, Claude and Antigravity, `reasoningEffort` with Codex, Grok and Antigravity, and `noFallback` on Antigravity and read-only Codex calls. `preferred` and `sandbox` are Codex-only. Unsupported combinations fail validation. The shared `executeCodexCLI` rejects `includeDirs` when resuming a session across direct, unified and Pi calls. Cursor Agent accepts validated relative `includeDirs` through repeated `--add-dir`, returns the structured conversation ID, and resumes it with `--resume` while preserving provider + exact model attribution.
 - **Grok does not enable xAI storage or server-side tools.** `store:false` and no tools keep API consultations one-shot and cost-bounded. Grok CLI runs one read-only turn. Cursor Agent runs `--mode ask` without `--force` or automatic workspace trust.
 - **Claude host suppression** is intentional: Claude Code rejects nested Claude Code sessions, so `ask-llm-mcp` exposes Claude only to Codex and other non-Claude-Code hosts.
-- **Codex review/brainstorm model:** Unpinned Codex CLI calls (`/codex-review`,
-  `/multi-review`, and the raw `ask-codex` default) use `gpt-6.2-sol` and fall
-  back to `gpt-6.1-terra` on quota. `codex-pair` defaults to `gpt-6.2-sol`
+- **Codex review/brainstorm model:** Reviews a person asks for (`/codex-review`,
+  `/multi-review` and their portable adapters) send `preferred: true` and use
+  `gpt-6.3-astra` at `high`, falling back to `gpt-6.2-sol` (ADR-230). Other
+  unpinned Codex calls, the raw `ask-codex` default among them, use `gpt-6.2-sol`
+  and fall back to `gpt-6.1-terra` on quota. `codex-pair` defaults to `gpt-6.2-sol`
   (`CODEX_PAIR_MODEL`) at `high` reasoning effort, with that same Terra fallback.
   See [Brainstorm](../apps/docs/workflows/brainstorm.md) for the exact architect
   panel and its catalog verification requirements. `/sol-review` pins `gpt-6.2-sol` and
   `/astra-review` pins `gpt-6.3-astra`, both at `high` (ADR-199 and follow-up). `/carbon-review`
   pins Antigravity `gemini-4-carbon-high` with `noFallback: true` (ADR-208).
-  `ASK_CODEX_PREFERRED_MODEL` remains a compatibility escape hatch; the raw
-  `ask-codex` tool only attempts it separately when `preferred: true` and its
-  value differs from `ASK_CODEX_MODEL`. Both GPT-6.2 models were verified on
+  `ASK_CODEX_PREFERRED_MODEL` sets the review model, else `ASK_CODEX_MODEL`,
+  else `gpt-6.3-astra`; it is attempted separately only when it differs from the
+  default. Both GPT-6.2 models were verified on
   Codex CLI 0.167.0 with a ChatGPT subscription. See [Versions](VERSIONS.md)
   for the legacy Astra version check.

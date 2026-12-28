@@ -50,8 +50,11 @@ export const STATUS_MESSAGES = {
 // tool descriptions and drift-guard tests reference this, not the live value.
 // GPT-6.2 Sol ranked first in the refreshed Codex 0.167.0 catalog (ADR-199).
 export const FACTORY_DEFAULT_MODEL = "gpt-6.2-sol";
+// Reviews a person asks for send `preferred: true` and use this model; the maintainer's
+// choice, not the benchmark's rule (ADR-230).
+export const FACTORY_REVIEW_MODEL = "gpt-6.3-astra";
 // Pairing, /sol-review, and the Cursor brainstorm participant use GPT-6.2 Sol.
-// Unpinned ask-codex and /codex-review follow FACTORY_DEFAULT_MODEL.
+// Plain ask-codex calls follow FACTORY_DEFAULT_MODEL.
 export const CODEX_PAIR_MODEL = "gpt-6.2-sol";
 export const ASTRA_MIN_CODEX_VERSION = "0.153.0"; // Legacy gpt-6-astra only (ADR-163).
 export const CODEX_VERSION_CHECK_TIMEOUT_MS = 5_000;
@@ -74,9 +77,9 @@ export const DEFAULT_REASONING_EFFORT = isCodexReasoningEffort(configuredReasoni
 
 export const MODELS = {
   DEFAULT: process.env.ASK_CODEX_MODEL || FACTORY_DEFAULT_MODEL,
-  // Preferred collapses to DEFAULT unless ASK_CODEX_PREFERRED_MODEL differs.
-  // The executor then skips the extra preferred attempt.
-  PREFERRED: process.env.ASK_CODEX_PREFERRED_MODEL || FACTORY_DEFAULT_MODEL,
+  // The review model. ASK_CODEX_MODEL wins over the built-in one, so PREFERRED then
+  // equals DEFAULT and the executor makes no separate preferred attempt.
+  PREFERRED: process.env.ASK_CODEX_PREFERRED_MODEL || process.env.ASK_CODEX_MODEL || FACTORY_REVIEW_MODEL,
   // GPT-6.1 Terra is the cheaper, faster -m-selectable quota fallback (ADR-187).
   // Users can still pin another supported model through ASK_CODEX_FALLBACK_MODEL.
   FALLBACK: process.env.ASK_CODEX_FALLBACK_MODEL || "gpt-6.1-terra",
