@@ -34,7 +34,8 @@ export interface PollResult {
   unchanged: string[];
 }
 
-const NPM_PACKAGES = ["@openai/codex", "@anthropic-ai/claude-code", "@earendil-works/pi-coding-agent"];
+// OpenCode 2 ships as `@opencode/cli`; `opencode-ai` stopped at 1.x, so its `latest` no longer tracks releases.
+const NPM_PACKAGES = ["@openai/codex", "@anthropic-ai/claude-code", "@earendil-works/pi-coding-agent", "@opencode/cli"];
 const GITHUB_RELEASES = ["google-antigravity/antigravity-cli", "ollama/ollama"];
 // Cursor Agent installs as `agent`; `cursor-agent` is its older alias name.
 const LOCAL_VERSIONS: Record<string, string[]> = {

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   diffSnapshots,
   mergeSnapshot,
@@ -8,6 +8,7 @@ import {
   parseCursorAgentModels,
   parseGrokModels,
   parseVersion,
+  takeSnapshot,
   type Snapshot,
 } from "./upstream-poll.ts";
 
@@ -140,5 +141,30 @@ describe("upstream poll diff", () => {
       unchanged: ["models:cursor-agent"],
     });
     expect(diffSnapshots(undefined, current).baseline).toEqual(["models:cursor-agent", "version:opencode"]);
+  });
+});
+
+describe("upstream poll sources", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  // ASK-81: OpenCode 2 moved to npm `@opencode/cli`, and its changed `--version` output broke setup unnoticed.
+  it("names a new OpenCode 2 release on npm as a change, without an installed CLI", async () => {
+    vi.stubEnv("PATH", "/nonexistent");
+    // Versions from the npm registry: 2.6.3 broke setup, 2.6.7 was `latest` on 2026-12-28.
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === "https://registry.npmjs.org/@opencode%2Fcli/latest"
+        ? Response.json({ name: "@opencode/cli", version: "2.6.7" })
+        : new Response(null, { status: 404 }),
+    );
+    const previous: Snapshot = {
+      takenAt: "2026-12-18T07:00:00.000Z",
+      readings: { "npm:@opencode/cli": { status: "ok", value: "2.6.3" } },
+    };
+    expect(diffSnapshots(previous, await takeSnapshot()).changed).toEqual([
+      { key: "npm:@opencode/cli", from: "2.6.3", to: "2.6.7" },
+    ]);
   });
 });

@@ -21,7 +21,7 @@ pins stay frozen until the provider is removed.
 
 The poll reads, without sending a prompt:
 
-- npm `latest` for `@openai/codex`, `@anthropic-ai/claude-code` and `@earendil-works/pi-coding-agent`;
+- npm `latest` for `@openai/codex`, `@anthropic-ai/claude-code`, `@earendil-works/pi-coding-agent` and `@opencode/cli`;
 - the GitHub latest release of `google-antigravity/antigravity-cli` and `ollama/ollama`;
 - the local `--version` of `codex`, `agy`, `grok`, Cursor Agent (`agent`), `claude`, `pi` and `opencode`;
 - the model ids from `codex debug models`, `agy models`, `grok models` and `agent --list-models`.
@@ -38,7 +38,7 @@ to run, with exit 2, when a CI marker is set.
 |---|---|
 | `models:*` | Model-version watch |
 | `npm:@openai/codex`, `github:*`, `version:codex`, `version:agy`, `version:grok` | Upstream-CLI drift |
-| `npm:@anthropic-ai/claude-code`, `npm:@earendil-works/pi-coding-agent`, `version:claude`, `version:cursor-agent`, `version:pi`, `version:opencode`, `version:codex` | Host-harness lane |
+| `npm:@anthropic-ai/claude-code`, `npm:@earendil-works/pi-coding-agent`, `npm:@opencode/cli`, `version:claude`, `version:cursor-agent`, `version:pi`, `version:opencode`, `version:codex` | Host-harness lane |
 
 ## After a finding
 
@@ -154,7 +154,7 @@ Host-harness lane (read-only investigation → issue ONLY on actionable findings
    - Claude Code: npm @anthropic-ai/claude-code + its CHANGELOG, local `claude --version`
    - Cursor Agent: Cursor's CLI changelog, local `agent --version`
    - Pi: npm @earendil-works/pi-coding-agent + its release notes, local `pi --version`
-   - OpenCode: its release notes, local `opencode --version`
+   - OpenCode: npm @opencode/cli + its release notes, local `opencode --version`
    - Codex as host: openai/codex release notes (skills, plugins, hooks, MCP sections only)
 
 2. FILTER the release notes to these topics and ignore the rest:
