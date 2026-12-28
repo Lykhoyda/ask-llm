@@ -138,7 +138,8 @@ function matchesIgnoreRule(filePath: string, markerDir: string, rules: GlobRule[
 
 type ScopeSkip = { kind: "built-in" } | { kind: "rule"; reason: string };
 
-function isSecretPath(path: string): boolean {
+// Takes a lowercased path relative to the project, so parent folders outside it never match.
+export function isSecretPath(path: string): boolean {
   const parts = path.split(sep);
   const name = parts.at(-1) ?? "";
   return (

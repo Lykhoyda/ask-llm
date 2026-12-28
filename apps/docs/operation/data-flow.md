@@ -4,7 +4,7 @@ description: Understand what a review sends, who can edit, and where session sta
 
 # Data flow
 
-The coding assistant gathers the diff, selected files and relevant project context, then sends that material to the provider you choose. That provider returns an opinion; your assistant remains the editor. Hosting Ask LLM in Claude Code does not mean Claude is the reviewer, and Claude Code cannot consult a nested Claude session.
+The coding assistant gathers the diff, selected files and relevant project context, then sends that material to the provider you choose. The review workflows leave out files whose [names suggest secrets](/workflows/review-changes#what-gets-reviewed) and list them; they do not scan file contents. That provider returns an opinion; your assistant remains the editor. Hosting Ask LLM in Claude Code does not mean Claude is the reviewer, and Claude Code cannot consult a nested Claude session.
 
 ## Review boundaries
 

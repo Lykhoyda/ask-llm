@@ -1,12 +1,12 @@
 ---
 name: ask-llm-review
-description: Get a second opinion from OpenAI Codex on your current code changes. Analyzes staged/unstaged diffs and returns prioritized findings. Use when user asks to "review with Codex", "Codex code review", or "ask Codex to check my code".
+description: Get a second opinion from OpenAI Codex on your current code changes. Reviews the whole branch, committed and uncommitted, and returns prioritized findings. Use when user asks to "review with Codex", "Codex code review", or "ask Codex to check my code".
 ---
 
 <!-- PORTABLE-CONTRACT:START -->
 ## Portable contract
 
-Gather the relevant staged, unstaged, and untracked code changes; build a bounded context brief; request a read-only Codex review at high reasoning effort; verify each reported finding against source; and return only prioritized, source-supported findings. Preserve the configured Sol-to-Terra fallback and disclose it.
+Collect the changes with the shared step in `scope.md` (next to this file): by default the whole branch since its merge base with the default branch, plus staged, unstaged, and untracked files; a base the user names; or uncommitted changes only when the user asks for that. Start the answer with the reviewed range and the files skipped because their names suggest secrets. Build a bounded context brief; request a read-only Codex review at high reasoning effort; verify each reported finding against source; and return only prioritized, source-supported findings. Preserve the configured Sol-to-Terra fallback and disclose it.
 
 Never apply review fixes without asking the user first. If a provider or reviewer fails, times out, or is not invoked, report that plainly; never substitute your own findings or attribute any findings to it.
 <!-- PORTABLE-CONTRACT:END -->
@@ -46,13 +46,10 @@ For **recall-first** review on hot-path code (money handling, security paths, sp
 
 ## Instructions
 
-1. Gather the diff to review:
-   - Run `git diff` to get unstaged changes
-   - Run `git diff --cached` to get staged changes
-   - Combine both into a single diff
+1. Collect the changes as [scope.md](scope.md) describes, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` as the command. Add `--base <ref>` when the user names a base, or `--uncommitted` when they ask for uncommitted changes only.
 
-2. If the diff is empty, inform the user there are no changes to review.
+2. If there is nothing to review in that range, tell the user which range was checked and stop.
 
-3. Launch the `codex-reviewer` agent with the diff content. The agent handles the Codex prompt structure and output formatting, using GPT-6.2 Sol at `high` reasoning effort with automatic Terra fallback.
+3. Launch the `codex-reviewer` agent with the diff path and the command's whole summary. The agent handles the Codex prompt structure and output formatting, using GPT-6.2 Sol at `high` reasoning effort with automatic Terra fallback.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:END -->

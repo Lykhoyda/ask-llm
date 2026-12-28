@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-228: Collect the changes under review with one shared script
+
+**Status:** Accepted (2026-12-28).
+
+**Context:** All ten review skills told the host to run `git diff` and `git diff --cached`. Once work was committed, they answered that there was nothing to review. Untracked files were handled differently from skill to skill, some of them by changing the user's index with `git add -N`, and nine of the ten had no rule about secret files. Claude Code's own review, OpenAI's Codex plugin and `codex review` all cover a branch.
+
+**Decision:** `packages/llm-mcp/scripts/review-diff.mts` collects the changes, and every review skill and reviewer agent uses it through `skills/ask-llm-review/scope.md`. The default range is every commit since the merge base with the default branch, plus staged, unstaged and untracked files. The default branch is `origin/HEAD`, then `origin/main`, `origin/master`, `main` or `master`. `--base <ref>` names another base and `--uncommitted` keeps the old range. The script writes the diff to a private temporary file, because a host may cut long command output without saying so, and prints the range, the untracked files and the skipped files. Files whose names match `isSecretPath()`, the rule codex-pair already uses, are left out and listed; a rename is left out when either name matches. Untracked files join through a private copy of the index. Claude Code runs the committed `.mjs`, since a marketplace install has no `dist/`; other hosts run `ask-llm review-diff`, which loads the same file.
+
+**Consequences:** Reviews of a branch with many commits send a larger diff and use more allowance; the summary gives the size and the range before the call. A base that cannot be compared stops the review instead of shrinking it. Without a default branch, the range falls back to uncommitted changes and a `Note:` line says so. The step does not fetch, so an out-of-date `origin/main` widens the range. The secret rule reads names only: a secret inside an ordinary file is still sent, and an ordinary file with a name such as `credentials.ts` is skipped and listed. Skills installed from the repository before the matching npm release stop with update guidance.
+
 ## ADR-227: End setup and doctor with the reviewer that is ready
 
 **Status:** Accepted (2026-12-28). Extends the deprecation of the Gemini CLI to its install advice.

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Logger } from "@ask-llm/shared";
 import { runDoctorCli } from "./doctorCli.js";
-import { readPackageJson } from "./packageMetadata.js";
+import { PACKAGE_DIR, readPackageJson } from "./packageMetadata.js";
 import { runRemoveCli, runSetupCli } from "./setupCli.js";
 
 const serverCli = fileURLToPath(new URL("./cli.js", import.meta.url));
@@ -16,6 +17,7 @@ function help(): string {
     "  setup           Register Ask LLM with detected hosts (preview: ask-llm setup --dry-run)",
     "  remove          Remove the host registrations that run this ask-llm-mcp",
     "  doctor          Report provider, host, and environment diagnostics",
+    "  review-diff     Collect a branch's changes for the review skills (options: ask-llm review-diff --help)",
     "",
     "Options:",
     "  -h, --help      Show this help",
@@ -56,6 +58,11 @@ if (args.length === 0 || (args.length === 1 && (command === "--help" || command 
       process.exit(1);
     },
   );
+} else if (command === "review-diff") {
+  // The same committed script the Claude Code plugin runs without a build, so both hosts review the same range.
+  const script = pathToFileURL(join(PACKAGE_DIR, "scripts/review-diff.mjs")).href;
+  const { runReviewDiff } = (await import(script)) as { runReviewDiff: (argv: string[]) => number };
+  process.exitCode = runReviewDiff(args.slice(1));
 } else {
   process.stderr.write(`Error: unsupported command or argument.\n\n${help()}`);
   process.exitCode = 2;

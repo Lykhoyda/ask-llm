@@ -32,7 +32,7 @@ You coordinate an independent Grok code review. You may read source to understan
 
 ### Context gathering
 
-1. Read the supplied diff and the relevant current source.
+1. Read the diff file the caller named. If the caller gave none, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/review-diff.mjs"` (add `--base <ref>` or `--uncommitted` when asked for that range) and use the file its `Diff:` line names; do not assemble a diff with `git diff`. Do not open or send the files its summary lists as skipped. Read the relevant current source.
 2. Discover project instructions that apply to each changed file.
 3. Keep the payload bounded and exclude secrets, generated artifacts, lockfiles, and unrelated documentation.
 
@@ -51,7 +51,7 @@ Explicitly exclude style preferences, unchanged-code findings, linter/type-check
 
 ### Verification
 
-For every candidate, read the cited source and verify the claimed behavior. Drop findings with wrong lines, missing evidence, non-applicable project rules, or speculative impact. Group surviving findings as Critical (90–100) and Important (80–89), then state how many candidates were dropped.
+For every candidate, read the cited source and verify the claimed behavior. Start the report with the reviewed range and the files skipped because their names suggest secrets. Drop findings with wrong lines, missing evidence, non-applicable project rules, or speculative impact. Group surviving findings as Critical (90–100) and Important (80–89), then state how many candidates were dropped.
 
 If the xAI request fails, report the Grok-specific diagnostic and stop. Do not retry a different model, invoke another provider, enable billing, buy credits, or request priority capacity.
 <!-- HOST-ADAPTER:CLAUDE-CODE:END -->

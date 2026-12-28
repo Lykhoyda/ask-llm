@@ -14,7 +14,7 @@ Each skill contains its portable contract and host adapters. The detailed agent-
 
 ### `/fable-review`
 
-Review the current diff directly with a read-only agent pinned to Fable. Findings are checked against the source and filtered at 80% confidence.
+Review your branch directly with a read-only agent pinned to Fable. Findings are checked against the source and filtered at 80% confidence.
 
 ```text
 /fable-review
@@ -30,7 +30,7 @@ Run the same independent review contract with an isolated coordinator that expli
 
 ### `/astra-review`
 
-Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews the current diff or a plan you name, read-only, and reports only source-verified findings.
+Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews your branch or a plan you name, read-only, and reports only source-verified findings.
 
 ```text
 /astra-review
@@ -38,7 +38,7 @@ Run the same contract pinned to `gpt-6.3-astra` at high reasoning. It reviews th
 
 ### `/carbon-review`
 
-Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-high`. The ID carries the High effort tier, so the call sends no separate effort. It makes a single attempt (`noFallback: true`) with a 15-minute limit, and reviews the current diff or a plan you name.
+Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-high`. The ID carries the High effort tier, so the call sends no separate effort. It makes a single attempt (`noFallback: true`) with a 15-minute limit, and reviews your branch or a plan you name.
 
 ```text
 /carbon-review
@@ -52,11 +52,12 @@ Run the same read-only contract through Antigravity, pinned to `gemini-4-carbon-
 
 Provider review skills follow the same pattern:
 
-1. Gather staged and unstaged git changes
+1. Collect the whole branch: every commit since the merge base with the default branch, plus staged, unstaged and untracked files ([choose another range](/workflows/review-changes#what-gets-reviewed))
 2. Read project conventions from `CLAUDE.md`
 3. Send the diff + context to the provider
 4. Return findings filtered by confidence (80%+ threshold)
 5. Group results: **Critical** (90%+) vs **Important** (80-89%)
+6. State the reviewed range and any files skipped because their names suggest secrets
 
 ### `/gemini-review`
 
