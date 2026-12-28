@@ -127,7 +127,7 @@ function secretChanges(nameStatus: string): { paths: string[]; labels: string[] 
   const fields = nulList(nameStatus);
   const paths: string[] = [];
   const labels: string[] = [];
-  for (let i = 0; i < fields.length; ) {
+  for (let i = 0; i < fields.length;) {
     const pair = /^[RC]/.test(fields[i]) ? 2 : 1;
     const names = fields.slice(i + 1, i + 1 + pair);
     i += 1 + pair;
@@ -186,7 +186,8 @@ function collect(
   const pathspecs = ["--", ...options.pathspecs, ...excluded.map((path) => `:(top,literal,exclude)${path}`)];
   const names = (specs: string[]) => nulList(git([...DIFF, "--name-only", "-z", range.from, ...specs], inPrivateIndex));
   const included = new Set(names(pathspecs));
-  const unfiltered = options.pathspecs.length > 0 ? names(["--", ...pathspecs.slice(1 + options.pathspecs.length)]) : [];
+  const unfiltered =
+    options.pathspecs.length > 0 ? names(["--", ...pathspecs.slice(1 + options.pathspecs.length)]) : [];
 
   // The main diff reads files from disk. A staged version that differs from disk would be committed unseen.
   const unstaged = new Set(nulList(git([...DIFF, "--no-renames", "--name-only", "-z"], { cwd })));

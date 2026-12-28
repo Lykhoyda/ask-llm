@@ -92,9 +92,7 @@ describe("the reviewed range", () => {
 
   it("covers the whole repository when it starts in a subfolder", () => {
     write("sub/inner.ts", "export const inner = 1;\n");
-    const result = parse(
-      spawnSync(process.execPath, [SCRIPT], { cwd: path.join(repo, "sub"), env, encoding: "utf8" }),
-    );
+    const result = parse(spawnSync(process.execPath, [SCRIPT], { cwd: path.join(repo, "sub"), env, encoding: "utf8" }));
     expect(result.diff).toContain("committed = 1");
     expect(result.diff).toContain("+++ b/sub/inner.ts");
   });

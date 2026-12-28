@@ -135,7 +135,8 @@ function matchesIgnoreRule(filePath, markerDir, rules) {
         return null;
     return lastMatch;
 }
-function isSecretPath(path) {
+// Takes a lowercased path relative to the project, so parent folders outside it never match.
+export function isSecretPath(path) {
     const parts = path.split(sep);
     const name = parts.at(-1) ?? "";
     return (parts.some((part) => part.startsWith(".env") || [".aws", ".gnupg", ".ssh"].includes(part)) ||
