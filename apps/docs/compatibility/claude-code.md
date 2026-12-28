@@ -51,7 +51,7 @@ Use the `/gemini-review` slash command for explicit on-demand pre-commit reviews
 
 Agents are specialized sub-processes that Claude Code dispatches to handle complex tasks. Each agent runs in an isolated context window, preventing review noise from polluting your main conversation.
 
-Every agent sets `effort: high`, whatever effort your session uses. Set `CLAUDE_CODE_EFFORT_LEVEL` to override it.
+Every agent sets `effort: high`, whatever effort your session uses. `CLAUDE_CODE_EFFORT_LEVEL` overrides it, but that variable applies to the whole session: it also sets the main conversation's effort and outranks `/effort` and `--effort`.
 
 ### Review Agents
 
