@@ -39,9 +39,11 @@ export function renderShippedReport(out, cases, entries) {
         "",
         `${planned.length} changes, ${bugs.length} known bugs, ${repeats.length} repeats. ask-llm commit ${plan?.commit ?? "unknown"}.`,
         "",
-        `**The rule picks ${verdict.recommended}.** Known bugs missed per repeat: sol ${verdict.missed.current}, astra ${verdict.missed.challenger}. Findings on healthy changes: sol ${verdict.falseFindings.current}, astra ${verdict.falseFindings.challenger}, over ${verdict.falseFindings.reviews} healthy reviews that both finished.`,
+        `**The rule picks ${verdict.recommended}.** Known bugs missed per repeat: sol ${verdict.missed.current}, astra ${verdict.missed.challenger}. Findings on healthy changes: sol ${verdict.healthyFindings.current}, astra ${verdict.healthyFindings.challenger}, over ${verdict.healthyFindings.reviews} healthy reviews that both finished.`,
         "",
         "The rule picks astra only if it misses at most one more known bug per repeat than sol, with no more findings on healthy changes. Otherwise sol stays.",
+        "",
+        "A finding on a healthy change can be a real problem that no fix has reached yet. The rule counts it either way, so the count alone does not show which reviewer is better. Check these findings against the code.",
     ];
     const kept = entries.find((entry) => entry.type === "kept");
     if (kept) {

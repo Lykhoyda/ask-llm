@@ -38,11 +38,11 @@ export interface DefaultVerdict {
   /** Known bugs missed per repeat; a missing review counts against the challenger. */
   missed: { current: number; challenger: number };
   /** Findings on healthy changes, over the healthy reviews both reviewers finished; the challenger needs all of them. */
-  falseFindings: { current: number; challenger: number; reviews: number };
+  healthyFindings: { current: number; challenger: number; reviews: number };
   missingReviews: number;
 }
 
-/** The challenger wins only if it misses at most one more known bug per repeat, with no more false findings. */
+/** The challenger wins only if it misses at most one more known bug per repeat, with no more findings on healthy changes. */
 export function chooseDefault(
   cases: ReviewCase[],
   outcomes: Outcome[],
@@ -64,7 +64,7 @@ export function chooseDefault(
   const findingsOf = (reviewer: string, repeat: number, caseId: string) =>
     outcomes.find((entry) => entry.reviewer === reviewer && entry.repeat === repeat && entry.caseId === caseId)
       ?.findings ?? null;
-  const falseFindings = { current: 0, challenger: 0, reviews: 0 };
+  const healthyFindings = { current: 0, challenger: 0, reviews: 0 };
   let missingReviews = 0;
   let healthyReviews = 0;
   for (const repeat of repeats) {
@@ -75,18 +75,18 @@ export function chooseDefault(
       if (reviewCase.kind !== "healthy") continue;
       healthyReviews += 1;
       if (!ours || !theirs) continue;
-      falseFindings.current += ours.length;
-      falseFindings.challenger += theirs.length;
-      falseFindings.reviews += 1;
+      healthyFindings.current += ours.length;
+      healthyFindings.challenger += theirs.length;
+      healthyFindings.reviews += 1;
     }
   }
   const misses = { current: missed(current, 0), challenger: missed(challenger, 1) };
   const wins =
     misses.challenger - misses.current <= 1 &&
-    falseFindings.reviews > 0 &&
-    falseFindings.reviews === healthyReviews &&
-    falseFindings.challenger <= falseFindings.current;
-  return { recommended: wins ? challenger : current, missed: misses, falseFindings, missingReviews };
+    healthyFindings.reviews > 0 &&
+    healthyFindings.reviews === healthyReviews &&
+    healthyFindings.challenger <= healthyFindings.current;
+  return { recommended: wins ? challenger : current, missed: misses, healthyFindings, missingReviews };
 }
 
 export interface SecondOpinion {

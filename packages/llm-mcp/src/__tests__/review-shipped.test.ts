@@ -13,7 +13,7 @@ import { PLUGIN_ROOT } from "./_helpers.js";
 
 // The shipped review benchmark measures the review people get and may use at most 15% of either plan's weekly
 // allowance. Its rule: Astra becomes the recommended default only if it misses at most one more known bug than Sol,
-// with no more false findings.
+// with no more findings on healthy changes.
 const BENCHMARK = join(PLUGIN_ROOT, "scripts", "benchmark");
 const CASES = ["bug-shell-path", "ok-literal-review-inputs"];
 const cases = loadCases(join(BENCHMARK, "cases"), CASES);
@@ -116,7 +116,7 @@ describe("a whole run against stand-in CLIs", () => {
     expect(stand.calls("review")).toHaveLength(12);
     expect(stand.calls("judge")).toHaveLength(13);
     const report = stand.report();
-    // By hand: Sol finds one of two bugs and one false finding per healthy change; Astra finds nothing at all.
+    // By hand: Sol finds one of two bugs and one finding per healthy change; Astra finds nothing at all.
     expect(report).toContain("**The rule picks astra.** Known bugs missed per repeat: sol 1, astra 2.");
     expect(report).toContain("Findings on healthy changes: sol 2, astra 0, over 2 healthy reviews");
     // Fable finds the terminal bug, which neither Sol repeat finds.
@@ -483,11 +483,11 @@ describe("the default-reviewer rule", () => {
   ];
   const pick = (outcomes: Outcome[]) => chooseDefault(cases, outcomes, [1], "sol", "astra").recommended;
 
-  it("picks Astra at one more missed bug and equal false findings", () => {
+  it("picks Astra at one more missed bug and equal findings on healthy changes", () => {
     expect(pick([...review("sol", [[0]], 1), ...review("astra", [], 1)])).toBe("astra");
   });
 
-  it("keeps Sol at two more missed bugs or one more false finding", () => {
+  it("keeps Sol at two more missed bugs or one more finding on healthy changes", () => {
     expect(pick([...review("sol", [[0, 1]], 1), ...review("astra", [], 0)])).toBe("sol");
     expect(pick([...review("sol", [[0]], 1), ...review("astra", [[0]], 2)])).toBe("sol");
   });
@@ -497,7 +497,7 @@ describe("the default-reviewer rule", () => {
     expect(pick([...review("sol", [[0], [1]], 1), missing, ...review("astra", [], 0).slice(1)])).toBe("sol");
   });
 
-  it("keeps Sol when a healthy change has no Astra result, even with no other false findings", () => {
+  it("keeps Sol when a healthy change has no Astra result, even with no other findings on healthy changes", () => {
     const second = outcome("astra", "ok-literal-review-inputs", 2, null);
     const sol = [1, 2].flatMap((repeat) => review("sol", [[0]], 1).map((entry) => ({ ...entry, repeat })));
     const astra = [1, 2].flatMap((repeat) => review("astra", [[0]], 0).map((entry) => ({ ...entry, repeat })));

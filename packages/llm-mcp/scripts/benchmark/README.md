@@ -32,7 +32,7 @@ Pick fixes that repaired a logic error visible in the change. Skip fixes that on
 
 ### Scoring
 
-A finding catches a known bug when it names the same file and a line within 3 lines of a replaced line. Every finding on an `ok-*` case is noise. The report gives, per reviewer:
+A finding catches a known bug when it names the same file and a line within 3 lines of a replaced line. The report counts every finding on an `ok-*` case as noise, although some can be real problems that no fix has reached yet. The report gives, per reviewer:
 
 - recall per repeat, with its mean, range and standard deviation;
 - noise per healthy change, and the share of healthy reviews with any finding;
@@ -68,15 +68,20 @@ The recall benchmark above uses its own prompt, medium effort for Codex and no p
 - **Reviewers:** `gpt-6.2-sol` and `gpt-6.3-astra` through the Codex executor, and `claude-fable-5-2` with `ask-claude`'s read-only flags. All run at high effort, pinned, with no fallback model.
 - **Clean Codex home:** Codex puts the `AGENTS.md` and skills from its home folders into every prompt; `--ignore-user-config` leaves out only `config.toml`. Its reviews run with an empty `HOME` and a temporary `CODEX_HOME` that holds only a link to the sign-in, so they show what a new user gets. The run refuses to start when Codex still shows its model personal instructions or skills, or would not write a refreshed sign-in through the link. Fable runs in safe mode, which already leaves out personal setup.
 - **Checkout:** each case gets a folder with the project as it stood at the change, and the change uncommitted. It has a history of one commit, so the later fix is not in it. Only one copy exists at a time, because another case's copy can hold the fix. The report lists any review that read outside its copy, searched the web or called another tool; read those by hand. Apps connected to the ChatGPT account stay available to Codex, and a call to one is listed too.
-- **Judge:** `claude-opus-5-6`, with no tools and without the reviewer's name, lists each review's findings and matches them to the known bugs by comparing them with the fix. Every finding on an `ok-*` case is a false finding.
+- **Judge:** `claude-opus-5-6`, with no tools and without the reviewer's name, lists each review's findings and matches them to the known bugs by comparing them with the fix. On an `ok-*` case it only counts them.
 
 ### The rule
 
 Astra is recommended as the default only if it misses at most one more known bug per repeat than Sol, with no more findings on `ok-*` changes. Otherwise Sol stays. A missing Sol review counts as if it found every bug, and a missing Astra review as if it found none. A healthy change that either of them has no result for keeps Sol. The run changes no default.
 
+### Result (2026-12-28)
+
+The rule keeps Sol: Astra missed no more known bugs, but had 11 findings on `ok-*` changes against Sol's 5. The recommendation given with the result was to keep Sol too. The maintainer chose Astra instead, for its additional true problems, which a check by hand confirmed, and accepts slower and longer reviews. A separate change makes the switch, only for the reviews people ask for; plain `ask-codex` questions and codex-pair stay on Sol. ADR-229 has the numbers and the missing results.
+
 ### What it does not show
 
 - Two repeats show only large differences.
+- A finding on an `ok-*` change can be a real problem that no fix has reached yet. The rule counts it either way, so the count alone does not show which reviewer is better. Check these findings against the code.
 - In Claude Code, a Claude agent checks Codex's findings before a person sees them. That step is not measured.
 - The Codex executor returns the model it asked for, so an answer from another Codex model cannot be seen. An answer from another Claude model counts as failed.
 - The split of the allowance between reviewers is an estimate; the totals per plan are measured.

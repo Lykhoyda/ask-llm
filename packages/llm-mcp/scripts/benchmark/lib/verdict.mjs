@@ -7,7 +7,7 @@ export function found(outcomes, reviewer, repeat, bug) {
     const outcome = outcomes.find((entry) => entry.reviewer === reviewer && entry.repeat === repeat && entry.caseId === bug.caseId);
     return outcome?.findings ? outcome.findings.some((finding) => finding.bugs.includes(bug.index)) : null;
 }
-/** The challenger wins only if it misses at most one more known bug per repeat, with no more false findings. */
+/** The challenger wins only if it misses at most one more known bug per repeat, with no more findings on healthy changes. */
 export function chooseDefault(cases, outcomes, repeats, current, challenger) {
     const bugs = knownBugs(cases);
     const missed = (reviewer, whenMissing) => repeats.reduce((sum, repeat) => sum +
@@ -17,7 +17,7 @@ export function chooseDefault(cases, outcomes, repeats, current, challenger) {
         }, 0), 0) / repeats.length;
     const findingsOf = (reviewer, repeat, caseId) => outcomes.find((entry) => entry.reviewer === reviewer && entry.repeat === repeat && entry.caseId === caseId)
         ?.findings ?? null;
-    const falseFindings = { current: 0, challenger: 0, reviews: 0 };
+    const healthyFindings = { current: 0, challenger: 0, reviews: 0 };
     let missingReviews = 0;
     let healthyReviews = 0;
     for (const repeat of repeats) {
@@ -30,17 +30,17 @@ export function chooseDefault(cases, outcomes, repeats, current, challenger) {
             healthyReviews += 1;
             if (!ours || !theirs)
                 continue;
-            falseFindings.current += ours.length;
-            falseFindings.challenger += theirs.length;
-            falseFindings.reviews += 1;
+            healthyFindings.current += ours.length;
+            healthyFindings.challenger += theirs.length;
+            healthyFindings.reviews += 1;
         }
     }
     const misses = { current: missed(current, 0), challenger: missed(challenger, 1) };
     const wins = misses.challenger - misses.current <= 1 &&
-        falseFindings.reviews > 0 &&
-        falseFindings.reviews === healthyReviews &&
-        falseFindings.challenger <= falseFindings.current;
-    return { recommended: wins ? challenger : current, missed: misses, falseFindings, missingReviews };
+        healthyFindings.reviews > 0 &&
+        healthyFindings.reviews === healthyReviews &&
+        healthyFindings.challenger <= healthyFindings.current;
+    return { recommended: wins ? challenger : current, missed: misses, healthyFindings, missingReviews };
 }
 /** What a second review adds to a first one. Passing the same reviewer twice compares its own repeats. */
 export function secondOpinion(cases, outcomes, repeats, first, second) {
