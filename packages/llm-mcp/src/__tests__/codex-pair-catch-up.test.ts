@@ -242,25 +242,30 @@ it("uses successful retained content hashes even after the cache expires and ret
   // Losing the successful row makes the same content eligible again.
   writeFileSync(logPath(), `${JSON.stringify({ ...recorded, verdict: "retried" })}\n`);
   stop("parse-failed");
+  // Each report starts a process that competes with the running review, so wait for the review to start before polling.
+  await expect.poll(receivedCalls, { timeout: 5000 }).toBe(1);
   await expect
     .poll(() => report(), { timeout: 5000 })
     .toEqual([{ repository: repo, file: "tracked.ts", status: "failed" }]);
 
   stop();
+  await expect.poll(receivedCalls, { timeout: 5000 }).toBe(2);
   await expect.poll(() => report(), { timeout: 5000 }).toEqual([]);
   expect(receivedCalls()).toBe(2);
 
   marker("model: gpt-6.2-sol\nreasoningEffort: high", repo, "# Revised instructions");
   expect(report()).toEqual([{ repository: repo, file: "tracked.ts", status: "not-started" }]);
   stop();
+  await expect.poll(receivedCalls, { timeout: 5000 }).toBe(3);
   await expect.poll(() => report(), { timeout: 5000 }).toEqual([]);
 
   marker("model: other-model\nreasoningEffort: high", repo, "# Revised instructions");
   expect(report()).toEqual([{ repository: repo, file: "tracked.ts", status: "not-started" }]);
   stop();
+  await expect.poll(receivedCalls, { timeout: 5000 }).toBe(4);
   await expect.poll(() => report(), { timeout: 5000 }).toEqual([]);
   expect(receivedCalls()).toBe(4);
-});
+}, 8000);
 
 it("returns from Stop while the first review runs and hands a concurrent edit to the existing debounce worker", async () => {
   marker("blockOn: HIGH");
