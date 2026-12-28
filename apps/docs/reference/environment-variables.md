@@ -16,8 +16,8 @@ description: Provider defaults, route selection, timeouts and execution gates.
 | ASK_CURSOR_TIMEOUT_MS | 600000 | Model-neutral Cursor Agent harness timeout |
 | ASK_GEMINI_MODEL | gemini-4-neon | Override the Gemini default model; see the [Flash-Lite opt-in](/providers/gemini#flash-lite) |
 | ASK_GEMINI_FALLBACK_MODEL | gemini-3.8-flash | Override the Gemini quota fallback model; see the [Flash-Lite fallback opt-in](/providers/gemini#flash-lite) |
-| ASK_CODEX_MODEL | gpt-6.2-sol | Override the Codex default model |
-| ASK_CODEX_PREFERRED_MODEL | gpt-6.2-sol | Legacy review-tier escape hatch; only attempted separately when it differs from ASK_CODEX_MODEL |
+| ASK_CODEX_MODEL | gpt-6.2-sol | Override the Codex model, for reviews you ask for too (they use gpt-6.3-astra when unset) |
+| ASK_CODEX_PREFERRED_MODEL | ASK_CODEX_MODEL, else gpt-6.3-astra | Model for [reviews you ask for](/providers/codex#reviews-you-ask-for); a failed attempt uses ASK_CODEX_MODEL, else gpt-6.2-sol |
 | ASK_CODEX_FALLBACK_MODEL | gpt-6.1-terra | Override the Codex quota fallback model |
 | ASK_CODEX_REASONING_EFFORT | medium | Default Codex reasoning effort; per-call reasoningEffort wins. For pairing, see [Codex Pair configuration](/advanced/codex-pair#configuration-knobs) |
 | ASK_CLAUDE_MODEL | opus | Override the Claude default model |

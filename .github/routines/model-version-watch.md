@@ -61,7 +61,7 @@ CI-enforced by `scripts/check-docs-drift.ts`). Read the current values from:
 
 | Provider | Pin location | Fields |
 |---|---|---|
-| codex | `packages/codex-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `CODEX_PAIR_MODEL`, `MODELS.FALLBACK` |
+| codex | `packages/codex-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `FACTORY_REVIEW_MODEL`, `CODEX_PAIR_MODEL`, `MODELS.FALLBACK` |
 | claude | `packages/claude-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `MODELS.FALLBACK` |
 | grok | `packages/grok-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL`, `GROK_CLI_FACTORY_DEFAULT_MODEL`, `REASONING_EFFORTS`, `GROK_HARNESSES` |
 | ollama | `packages/ollama-mcp/src/constants.ts` | `FACTORY_DEFAULT_MODEL` |

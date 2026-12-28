@@ -71,8 +71,8 @@ Codex calls are ephemeral when `sessionId` is omitted. Pass `sessionId: ""` on t
 
 | Model | Use Case |
 |-------|----------|
-| `gpt-6.3-astra` | Explicit model option and `/astra-review` pin at `high` effort |
-| `gpt-6.2-sol` | Default for Codex consultations and `codex-pair` (`high` effort for pairing). Also the `/sol-review` and direct Codex brainstorm pin. For Cursor catalog IDs, see [Brainstorm](https://lykhoyda.github.io/ask-llm/workflows/brainstorm). |
+| `gpt-6.3-astra` | Reviews you ask for (`preferred: true`), at `high` effort, falling back to Sol; also the `/astra-review` pin |
+| `gpt-6.2-sol` | Default for other Codex consultations and `codex-pair` (`high` effort for pairing). Also the `/sol-review` and direct Codex brainstorm pin. For Cursor catalog IDs, see [Brainstorm](https://lykhoyda.github.io/ask-llm/workflows/brainstorm). |
 | `gpt-6.1-terra` | Automatic cheaper, faster fallback on quota errors |
 
 ## Environment variables
@@ -80,7 +80,7 @@ Codex calls are ephemeral when `sessionId` is omitted. Pass `sessionId: ""` on t
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `ASK_CODEX_MODEL` | `gpt-6.2-sol` | Override the default model |
-| `ASK_CODEX_PREFERRED_MODEL` | `gpt-6.2-sol` | Legacy review-tier escape hatch; only attempted separately when it differs from the default |
+| `ASK_CODEX_PREFERRED_MODEL` | `ASK_CODEX_MODEL`, else `gpt-6.3-astra` | Model for reviews you ask for; a failed attempt uses the default |
 | `ASK_CODEX_FALLBACK_MODEL` | `gpt-6.1-terra` | Override the quota-fallback model |
 | `ASK_CODEX_REASONING_EFFORT` | `medium` | Default reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`, or `ultra`); per-call `reasoningEffort` wins. `ultra` is opt-in only (maximum reasoning with automatic task delegation) and is not used by `/codex-review` or `/brainstorm` defaults |
 | `ASK_CODEX_LOAD_USER_CONFIG` | _(unset)_ | Set to `1` to opt back into loading `~/.codex/config.toml` (hooks, MCP servers, preferences) and execpolicy `.rules` files. By default the wrapper passes `--ignore-user-config --ignore-rules` so behavior stays deterministic across host machines. Auth credentials in `CODEX_HOME` always load regardless. See ADR-071. |

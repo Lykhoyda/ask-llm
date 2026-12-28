@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-230: Use GPT-6.3 Astra for the reviews a person asks for
+
+**Status:** Accepted (2026-12-28). Supersedes ADR-229's "Sol stays the default" for these reviews only.
+
+**Context:** ADR-229 measured the shipped review. Its rule, fixed before the run, kept Sol: Astra had 11 findings on healthy changes against Sol's 5, and the recommendation given with the result was to keep Sol too. A check by hand found all 16 true of the code under review. The benchmark does not show that either model is the better reviewer.
+
+**Decision:** By the maintainer's choice of 2026-12-28, not by the benchmark's rule, a review a person asks for uses `gpt-6.3-astra` at `high` effort. The choice is for the additional true problems Astra found, and gives up speed and brevity: a median review of 81 s against Sol's 62 s, and longer reviews. The review workflows send `preferred: true`, the existing review tier of ADR-132, whose model is now `ASK_CODEX_PREFERRED_MODEL`, else `ASK_CODEX_MODEL`, else `FACTORY_REVIEW_MODEL`; a model named in the request still wins. `ask-codex-run --review`, the fallback of `/multi-review`, does the same. Plain `ask-codex` questions (`FACTORY_DEFAULT_MODEL`), codex-pair (`CODEX_PAIR_MODEL`), `/sol-review`, `/codex-verify`, `/brainstorm`, `/compare` and the `machine` route are unchanged, because the benchmark did not measure them or they are not reviews a person asks for.
+
+**Consequences:** On an account that does not offer Astra, or with a Codex CLI that does not know it, the review runs again on Sol and its attribution says `fallback`. As with any preferred attempt, every failure is retried, timeouts and quota errors included, so a failing review can take up to two full deadlines, and a third attempt on Terra if Sol is out of quota. A separate preferred attempt is never served from the response cache; a call with a named model, or with matching preferred and default models, still can be. A user who set `ASK_CODEX_MODEL` keeps that model. An installed `ask-llm` server older than this change accepts `preferred: true` and reviews with its own default.
+
 ## ADR-229: Choose the default reviewer by measuring the review people get
 
 **Status:** Accepted (2026-12-28). Complements ADR-221.

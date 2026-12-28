@@ -22,7 +22,7 @@ Review your branch directly with a read-only agent pinned to Fable. Findings are
 
 ### `/sol-review`
 
-Run the same independent review contract with an isolated coordinator that explicitly requests `gpt-6.2-sol` at high reasoning from the Codex provider. `/codex-review` instead follows the configured Codex default.
+Run the same independent review contract with an isolated coordinator that explicitly requests `gpt-6.2-sol` at high reasoning from the Codex provider. `/codex-review` instead uses the [review model](/providers/codex#reviews-you-ask-for).
 
 ```text
 /sol-review
@@ -71,13 +71,13 @@ Deprecated with the Gemini CLI provider, which will be removed in the next major
 
 ### `/codex-review`
 
-Get a second opinion from OpenAI Codex (GPT-6.2 Sol) on your current changes.
+Get a second opinion from OpenAI Codex on your current changes, with GPT-6.3 Astra at high effort unless you [chose another model](/providers/codex#reviews-you-ask-for).
 
 ```text
 /codex-review
 ```
 
-Falls back to GPT-6.1 Terra automatically if you hit quota limits.
+Falls back to GPT-6.2 Sol if the Astra attempt fails, such as on an account without Astra, and then to GPT-6.1 Terra on quota limits.
 
 ### `/grok-review`
 

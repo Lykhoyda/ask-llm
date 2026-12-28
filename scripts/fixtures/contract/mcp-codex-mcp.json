@@ -27,7 +27,7 @@
           "type": "object"
         },
         "preferred": {
-          "description": "Opt into ASK_CODEX_PREFERRED_MODEL when it is configured to differ from the gpt-6.2-sol default. The built-in preferred value is also gpt-6.2-sol, so normal calls and review skills should leave this unset.",
+          "description": "Set true, with reasoningEffort high, for a code or plan review a person asks for: it tries the review model (gpt-6.3-astra) first and uses gpt-6.2-sol if that attempt fails. Leave unset for other calls.",
           "type": "boolean"
         },
         "prompt": {
@@ -340,7 +340,7 @@
           "type": "string"
         },
         "preferred": {
-          "description": "Opt into ASK_CODEX_PREFERRED_MODEL when it is configured to differ from the gpt-6.2-sol default. The built-in preferred value is also gpt-6.2-sol, so normal calls and review skills should leave this unset.",
+          "description": "Set true, with reasoningEffort high, for a code or plan review a person asks for: it tries the review model (gpt-6.3-astra) first and uses gpt-6.2-sol if that attempt fails. Leave unset for other calls.",
           "type": "boolean"
         },
         "prompt": {

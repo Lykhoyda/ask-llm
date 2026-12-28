@@ -15,11 +15,11 @@ Never apply review fixes without asking the user first. If a provider or reviewe
 
 ### Pi adapter
 
-Use one native `ask-multi` call for concurrent provider dispatch, then perform source verification in the current host context. Do not use the Claude runner binaries or raw provider CLIs.
+Use one native `ask-multi` call for concurrent provider dispatch, with `options: { codex: { preferred: true, reasoningEffort: "high" } }` when Codex is selected, adding `model` there when the user named a Codex model, then perform source verification in the current host context. Do not use the Claude runner binaries or raw provider CLIs.
 
 ### Other hosts adapter
 
-Codex, Cursor Agent, Antigravity, Grok Build, Gemini CLI and OpenCode get this skill from their skills folder, not from a plugin. Apply the availability filtering, dispatch, and reporting steps in `../ask-llm-review/transport.md`, then verify every returned finding against source in the current host context. Do not run raw provider CLIs.
+Codex, Cursor Agent, Antigravity, Grok Build, Gemini CLI and OpenCode get this skill from their skills folder, not from a plugin. Apply the availability filtering, dispatch, and reporting steps in `../ask-llm-review/transport.md`, with one change: leave Codex out of `multi-llm` and consult it with its own review call (`preferred: true`, `reasoningEffort: "high"`, `sandbox: "read-only"`, `model` unset unless the user named one), since `multi-llm` cannot select the review model. Call `multi-llm` only when other providers remain; when Codex is the only one left, its own call is the whole panel, reported as partial, so the empty-list stop does not apply. Then verify every returned finding against source in the current host context. Do not run raw provider CLIs.
 
 <!-- HOST-ADAPTER:CLAUDE-CODE:START -->
 ### Claude Code adapter
@@ -110,6 +110,7 @@ Keep the brief tiny for simple diffs. Escalate detail when the diff is over 50KB
 - `antigravity-reviewer` agent with the Context Brief + diff path
 - `codex-reviewer` agent with the Context Brief + diff path
 - Each agent performs its own multi-phase pipeline: Context → Prompt → Validation → Report
+- When the user named a Codex model, say so in the `codex-reviewer` prompt
 
 > `antigravity-reviewer` requires `agy` installed + logged in and the Antigravity MCP server registered. If it's unavailable it will say so — present the codex-only result and note "antigravity skipped (agy not available)" rather than failing the whole review. To include Gemini instead/as well, also launch the `gemini-reviewer` agent.
 
@@ -122,7 +123,7 @@ review_diff="<path from the Diff: line>"
 GMCPT_TIMEOUT_MS=1500000 node "$launcher" run antigravity-run -- "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-antigravity.out 2> /tmp/mr-antigravity.err &
 agy_pid=$!
 
-GMCPT_TIMEOUT_MS=1500000 node "$launcher" run codex-run -- "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
+GMCPT_TIMEOUT_MS=1500000 node "$launcher" run codex-run -- --review "$REVIEW_PROMPT" < "$review_diff" > /tmp/mr-codex.out 2> /tmp/mr-codex.err &
 codex_pid=$!
 
 agy_rc=0; wait $agy_pid || agy_rc=$?
@@ -130,6 +131,8 @@ codex_rc=0; wait $codex_pid || codex_rc=$?
 ```
 
 Set the Bash tool's `timeout` parameter to **600000ms** (10-min max). For diffs > 50KB, expect both providers to take real wall time — this is normal.
+
+When the user named a Codex model, add `--model <id>` right after `--review`. The first line of `/tmp/mr-codex.out` names the model that answered and marks a fallback.
 
 Do NOT use raw `agy -p`, `gemini -p`, or `codex exec` — those bypass the project's quota/recovery handling, Codex stdin handling (ADR-042), and PATH resolution (ADR-047). Use the runners through the launcher.
 
@@ -184,7 +187,7 @@ When a provider fails (timeout, capacity exhaustion, exit code ≠ 0, 0-byte out
 
 **Provider stats:**
 - Antigravity: ⟨N⟩ findings, ⟨V⟩ verified, ⟨R⟩ rejected. Status: ⟨ok | failed: ⟨reason⟩⟩
-- Codex: ⟨N⟩ findings, ⟨V⟩ verified, ⟨R⟩ rejected. Status: ⟨ok | failed: ⟨reason⟩⟩
+- Codex: ⟨N⟩ findings, ⟨V⟩ verified, ⟨R⟩ rejected. Model: ⟨the model that answered, and "fallback" when marked⟩. Status: ⟨ok | failed: ⟨reason⟩⟩
 ```
 
 If you have to truncate either provider's response or skip verification due to time pressure, **say so** in the output. Hidden compromises mislead the user.

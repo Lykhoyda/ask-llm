@@ -58,7 +58,7 @@ export const askCodexArgsSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      `Opt into ASK_CODEX_PREFERRED_MODEL when it is configured to differ from the ${MODELS.DEFAULT} default. The built-in preferred value is also ${MODELS.PREFERRED}, so normal calls and review skills should leave this unset.`,
+      `Set true, with reasoningEffort high, for a code or plan review a person asks for: it tries the review model (${MODELS.PREFERRED}) first and uses ${MODELS.DEFAULT} if that attempt fails. Leave unset for other calls.`,
     ),
   noFallback: z
     .boolean()

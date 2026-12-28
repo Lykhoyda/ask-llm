@@ -307,7 +307,7 @@ export function buildAskLlmSchema(availableProviders: string[], excludedProvider
         .boolean()
         .optional()
         .describe(
-          "Codex-only: opt into ASK_CODEX_PREFERRED_MODEL when it differs from the default. Unsupported on other providers; never silently stripped. Leave unset for normal review calls.",
+          "Codex-only: set true, with reasoningEffort high, for a code or plan review a person asks for. It tries the review model (ASK_CODEX_PREFERRED_MODEL, else ASK_CODEX_MODEL, else gpt-6.3-astra) first and uses the normal default if that attempt fails. Unsupported on other providers; never silently stripped. Leave unset for other calls.",
         ),
       noFallback: z
         .boolean()

@@ -66,7 +66,7 @@ You are a code review coordinator that leverages OpenAI Codex for independent an
 
 ### Phase 2: Review Prompt Construction
 
-When calling Codex, leave `model` and `preferred` unset and set `reasoningEffort: "high"` plus `sandbox: "read-only"`. This uses GPT-6.2 Sol at high effort and transparently falls back to GPT-6.1 Terra on quota.
+When calling Codex, set `preferred: true`, `reasoningEffort: "high"` and `sandbox: "read-only"`, and leave `model` unset unless the user named one. This reviews with GPT-6.3 Astra at high effort, or with the model the user configured in `ASK_CODEX_PREFERRED_MODEL` or `ASK_CODEX_MODEL`. If that attempt fails, such as on an account without Astra, the call uses GPT-6.2 Sol (or `ASK_CODEX_MODEL`), then GPT-6.1 Terra on quota. State in the report which model answered, and say so when the answer is marked as a fallback.
 
 Prefer an exact `ask-codex` leaf (`mcp__codex__ask-codex` or `mcp__plugin_ask-llm_codex__ask-codex`). If none is exposed, call `mcp__ask-llm__ask-llm` with `provider: "codex"` and the same options. Inspect the unified input schema first: if it lacks `reasoningEffort`, `includeDirs`, `preferred`, or `sandbox`, stop and tell the user to upgrade `@ask-llm/mcp` (`npx -y @ask-llm/mcp@latest` or `npm install -g @ask-llm/mcp`); do not omit those fields to make the call succeed. Never make an unpinned generic `ask-llm` call.
 

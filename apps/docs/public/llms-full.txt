@@ -405,7 +405,7 @@ Provider-backed review agents use a 3-phase workflow with confidence-based filte
 
 #### `codex-reviewer`
 
-Sends code changes to OpenAI Codex (GPT-6.2 Sol) for review. Automatic fallback to GPT-6.1 Terra on quota limits.
+Sends code changes to OpenAI Codex for review with GPT-6.3 Astra at high effort, unless you [chose another model](https://lykhoyda.github.io/ask-llm/providers/codex#reviews-you-ask-for). Falls back to GPT-6.2 Sol if that attempt fails, then to GPT-6.1 Terra on quota limits.
 
 #### `antigravity-reviewer`
 
@@ -770,7 +770,7 @@ For a single-provider call (`ask-llm` with `provider: "gemini"`), only one of th
 
 Provider executors apply their own controls:
 
-- **Quota fallback**: Gemini Pro → Flash on `RESOURCE_EXHAUSTED`; Codex `gpt-6.2-sol` → `gpt-6.1-terra` on quota errors
+- **Quota fallback**: Gemini Pro → Flash on `RESOURCE_EXHAUSTED`; Codex `gpt-6.2-sol` → `gpt-6.1-terra` on quota errors; a review you ask for tries `gpt-6.3-astra` first and moves to `gpt-6.2-sol` if that fails
 - **Stdin handling**: Codex needs an EOF-terminated pipe rather than `/dev/null`, otherwise it errors out
 - **PATH resolution**: macOS GUI clients (Claude Desktop) don't inherit your shell's PATH; the server resolves it from your login shell at startup
 - **Live progressive output**: Gemini's `--output-format stream-json` deltas are parsed and forwarded to MCP progress notifications, so users see Gemini's prose unfolding rather than a frozen wait
@@ -808,7 +808,7 @@ Hosted CLI providers (Gemini, Codex, Claude, Antigravity) auto-select a sensible
 
 Structured output includes a model label and `usage.fellBack`. For Antigravity, the label is the slug submitted for the successful attempt, including `gemini-4-hydrogen` after a successful rate-limit fallback, or `agy default` after a successful model-less recovery. The backend model is unverified in each case. Grok and Ollama never fall back, so their `fellBack` values are always `false`.
 
-`codex-pair` defaults to `gpt-6.2-sol` at `high` reasoning effort and quota-falls back to `gpt-6.1-terra`. Unpinned Codex consultations also use `gpt-6.2-sol`.
+`codex-pair` defaults to `gpt-6.2-sol` at `high` reasoning effort and quota-falls back to `gpt-6.1-terra`. Other unpinned Codex consultations also use `gpt-6.2-sol`. [Reviews you ask for](https://lykhoyda.github.io/ask-llm/providers/codex#reviews-you-ask-for) use `gpt-6.3-astra`, which takes longer and writes more.
 
 Codex uses `medium` reasoning effort for ordinary calls to preserve the previous default behavior. The quality-first `/ask-llm-review` and `/ask-llm-brainstorm` skills use `high`. Direct `ask-llm` with `provider: "codex"` calls can override this with `reasoningEffort` (`low`, `medium`, `high`, `xhigh`, `max`, or `ultra`). `ultra` is opt-in only: Codex's catalog describes it as maximum reasoning with automatic task delegation, so review and brainstorm defaults stay at `high`.
 
@@ -822,7 +822,7 @@ Different providers excel at different things. Pick by what you're doing, not by
 
 | Task | Suggested provider | Why |
 |---|---|---|
-| Targeted code reasoning, refactor critique | **Codex** | GPT-6.2 Sol is the default; see [Codex Pair](https://lykhoyda.github.io/ask-llm/advanced/codex-pair#configuration-knobs) for pair-review defaults |
+| Targeted code reasoning, refactor critique | **Codex** | GPT-6.3 Astra reviews by default, other questions use GPT-6.2 Sol; see [Codex Pair](https://lykhoyda.github.io/ask-llm/advanced/codex-pair#configuration-knobs) for pair-review defaults |
 | Claude second opinion while working in Codex | **Claude** | Opus 5.6 (`opus`) review through Claude Code CLI, with native session continuation and read-only file access |
 | Grok 4.7 independent critique | **Grok** | Exact model selection, configurable reasoning depth, structured JSON Schema output |
 | Private / air-gapped analysis | **Ollama** | Runs locally, nothing leaves your machine |
@@ -1560,7 +1560,7 @@ curl http://localhost:11434/api/tags    # Ollama
 
 Provider quota exhausted
 
-**The executor handles this automatically**: Gemini falls back from `gemini-4-neon` to `gemini-3.8-flash`, and Codex falls back from `gpt-6.2-sol` to `gpt-6.1-terra`. You'll see `usage.fellBack: true` in the structured response.
+**The executor handles this automatically**: Gemini falls back from `gemini-4-neon` to `gemini-3.8-flash`, and Codex falls back from `gpt-6.2-sol` to `gpt-6.1-terra`. A review you ask for moves from `gpt-6.3-astra` to `gpt-6.2-sol` when the Astra attempt fails. You'll see `usage.fellBack: true` in the structured response.
 
 If both the default model and its fallback hit quota, the call fails with both errors surfaced. Wait for the quota window to reset, or:
 

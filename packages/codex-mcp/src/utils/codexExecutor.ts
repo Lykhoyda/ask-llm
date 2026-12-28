@@ -32,6 +32,7 @@ import { assertCodexSupportsModel, CodexModelSupportError } from "./codexVersion
 // `parseCodexDoctorJson` stays internal — tests import it from "./codexDoctor.js".
 export { type CodexAppServerProbe, probeCodexAppServer } from "./codexAppServer.js";
 export { enrichCodexDoctor } from "./codexDoctor.js";
+export { isCodexReasoningEffort } from "../constants.js";
 
 export function resolveCodexTimeoutMs(): number {
   return resolveTimeoutMs(EXECUTION.CODEX_TIMEOUT_ENV_VAR, EXECUTION.DEFAULT_CODEX_TIMEOUT_MS);
@@ -101,9 +102,9 @@ export interface CodexExecutorOptions {
   sandbox?: "read-only" | "workspace-write";
   outputSchema?: Record<string, unknown>;
   onProgress?: (newOutput: string) => void;
-  // Opt-in for /codex-review and /brainstorm: try MODELS.PREFERRED first and
+  // Set by the review workflows: try MODELS.PREFERRED first and
   // downgrade to MODELS.DEFAULT on any failure. Honored only for fresh
-  // (no sessionId), non-edit calls with no explicit model. See ADR-132.
+  // (no sessionId), non-edit calls with no explicit model. See ADR-132 and ADR-230.
   preferred?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
