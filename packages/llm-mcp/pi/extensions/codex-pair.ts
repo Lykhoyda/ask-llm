@@ -568,12 +568,6 @@ function reviewInput(file: string, toolName: string, raw: string, { config, cont
 
 class CodexQuotaPause extends Error {}
 
-function isReviewQuotaError(error: unknown): boolean {
-  // The Codex predicate matches HTTP 429. Exclude local timeout diagnostics
-  // such as "Command timed out ... (current: 429ms)" before classifying quota.
-  return !(error instanceof Error && error.message.startsWith("Command timed out")) && isQuotaError(error);
-}
-
 async function runReview(
   work: ScheduledReview,
   prompt: string,
@@ -614,7 +608,7 @@ async function runReview(
       result = await attemptCodex(config.model);
     } catch (error) {
       checkEligibility();
-      if (isModelUnavailableError(error) || !isReviewQuotaError(error)) throw error;
+      if (isModelUnavailableError(error) || !isQuotaError(error)) throw error;
       const fallback = config.fallbackModel;
       if (fallback === config.model) {
         throw new CodexQuotaPause(`Codex quota exhausted. Configure a distinct fallbackModel (currently ${fallback}).`);
@@ -624,7 +618,7 @@ async function runReview(
         fellBack = true;
       } catch (fallbackError) {
         checkEligibility();
-        if (isReviewQuotaError(fallbackError) || isModelUnavailableError(fallbackError)) {
+        if (isQuotaError(fallbackError) || isModelUnavailableError(fallbackError)) {
           throw new CodexQuotaPause(
             `Codex quota exhausted and configured fallback ${fallback} was unavailable. Check fallbackModel or ASK_CODEX_FALLBACK_MODEL.`,
           );
