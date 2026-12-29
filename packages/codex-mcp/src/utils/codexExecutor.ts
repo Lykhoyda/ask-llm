@@ -284,7 +284,7 @@ export function parseCodexJsonlOutput(
 // Exported for unit testing — pure predicate over the error message text.
 export function isQuotaError(error: unknown): boolean {
   const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return ERROR_MESSAGES.QUOTA_SIGNALS.some((signal) => msg.includes(signal));
+  return /\b429\b/.test(msg) || ERROR_MESSAGES.QUOTA_SIGNALS.some((signal) => msg.includes(signal));
 }
 
 function isArchivedSessionError(error: unknown): boolean {

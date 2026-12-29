@@ -654,6 +654,13 @@ describe("quota fallback", () => {
     expect(fallbackArgs[fallbackArgs.indexOf(CLI.FLAGS.CONFIG) + 1]).toBe('model_reasoning_effort="high"');
   });
 
+  it("does not switch models for a 429ms command timeout (ADR-231)", async () => {
+    const timeout = new Error("Command timed out after 0s (current: 429ms)");
+    mockExecuteCommand.mockRejectedValueOnce(timeout);
+    await expect(executeCodexCLI({ prompt: "review" })).rejects.toBe(timeout);
+    expect(mockExecuteCommand).toHaveBeenCalledOnce();
+  });
+
   it("retries with fallback model on 429 error", async () => {
     mockExecuteCommand
       .mockRejectedValueOnce(new Error("HTTP 429 Too Many Requests"))

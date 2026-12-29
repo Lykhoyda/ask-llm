@@ -7,7 +7,6 @@ export const ERROR_MESSAGES = {
   QUOTA_SIGNALS: [
     "rate_limit_exceeded",
     "quota_exceeded",
-    "429",
     "insufficient_quota",
     "out of credits",
     "spend cap",

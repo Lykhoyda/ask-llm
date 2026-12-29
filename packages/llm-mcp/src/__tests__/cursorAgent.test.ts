@@ -164,6 +164,9 @@ describe("model-neutral Cursor Agent harness", () => {
       ["401 unauthorized api key", /authentication failed/],
       ["unknown model selected", /model .* unavailable/],
       ["429 spend limit", /quota or spend limit/],
+      // ADR-231: distinguish a status without quota keywords from a duration.
+      ["HTTP 429 Too Many Requests", /quota or spend limit/],
+      ["Command timed out after 0s (current: 429ms)", /Cursor Agent harness failed: Command timed out/],
       ["workspace trust required", /requires this workspace to be trusted/],
     ] as const) {
       executeCommandMock.mockRejectedValueOnce(new Error(raw));
@@ -175,7 +178,7 @@ describe("model-neutral Cursor Agent harness", () => {
     await expect(executeCursorAgent({ provider: "grok", model: "grok-4.7-high", prompt: "bad" })).rejects.toThrow(
       /malformed JSON/,
     );
-    expect(executeCommandMock).toHaveBeenCalledTimes(5);
+    expect(executeCommandMock).toHaveBeenCalledTimes(7);
   });
 
   it.each([

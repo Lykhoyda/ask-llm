@@ -171,7 +171,10 @@ function classifyCliError(error: unknown, model: string, promptFile = false): Er
       `Grok CLI model "${model}" is unavailable. Run \`grok models\` and pass an exact listed ID. No fallback was attempted.`,
     );
   }
-  if (["rate limit", "quota", "usage limit", "credit", "429", "capacity"].some((part) => lower.includes(part))) {
+  if (
+    /\b429\b/.test(lower) ||
+    ["rate limit", "quota", "usage limit", "credit", "capacity"].some((part) => lower.includes(part))
+  ) {
     return new Error(`${ERROR_MESSAGES.RATE_LIMITED} Harness: Grok CLI.`);
   }
   if (["safety", "policy", "refus"].some((part) => lower.includes(part))) {

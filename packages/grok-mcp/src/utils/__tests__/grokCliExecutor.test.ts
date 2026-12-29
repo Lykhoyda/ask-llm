@@ -157,6 +157,9 @@ describe("Grok CLI harness", () => {
       ["401 unauthorized api key", /authentication failed/],
       ["unknown model selected", /model .* unavailable/],
       ["429 rate limit", /quota, credits, or rate limit/],
+      // ADR-231: distinguish a status without quota keywords from a duration.
+      ["HTTP 429 Too Many Requests", /quota, credits, or rate limit/],
+      ["Command timed out after 0s (current: 429ms)", /Grok CLI harness failed: Command timed out/],
       ["content policy refusal", /safety/],
     ] as const) {
       executeCommandMock.mockRejectedValueOnce(new Error(raw));
@@ -165,7 +168,7 @@ describe("Grok CLI harness", () => {
 
     executeCommandMock.mockResolvedValueOnce("not json");
     await expect(executeGrokCLI({ prompt: "malformed" })).rejects.toThrow(/malformed JSON/);
-    expect(executeCommandMock).toHaveBeenCalledTimes(5);
+    expect(executeCommandMock).toHaveBeenCalledTimes(7);
   });
 
   it("classifies sandbox startup failures as harness failures before auth, quota, or safety matching", async () => {
