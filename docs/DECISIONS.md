@@ -1,5 +1,15 @@
 # Architectural Decisions
 
+## ADR-232: Read every codex-pair finding before accepting a clean verdict
+
+**Status:** Accepted (2026-12-29). Amends ADR-083 and ADR-231 for JSON replies with findings.
+
+**Context:** The hook reported and cached “no concerns” both when a reviewer marked its only finding `critical` and when it returned a high finding alongside `clean`. Skipping an unknown severity in a longer list also made a partial review look complete.
+
+**Decision:** Findings take precedence over the verdict. The shared parser must be able to render every entry and recognize its severity (`high`, `medium` or `med`, `low`). Otherwise it rejects the review rather than guessing a severity or dropping an entry. A leading `NONE` cannot turn a rejected findings list into a clean review. An empty list keeps ADR-231's verdict rules, and `clean` without a findings field still counts as a clean review.
+
+**Consequences:** A mixed list with one unreadable finding fails as a whole, so even the readable findings in that list do not count as a successful review. The hook logs `unparsed`, skips the cache and counts the failure toward auto-pause. Pi records a failed attempt.
+
 ## ADR-231: A stopped codex-pair hook ends its reviewer, and an error is reported as what it is
 
 **Status:** Accepted (2026-12-28). Complements ADR-077, ADR-084 and ADR-168.

@@ -168,24 +168,22 @@ const REVIEW_VERDICTS = new Set(["clean", "needs-attention", "concerns"]);
 export function parseConcernsJson(message: string): Concerns | null {
   const obj = tryExtractJson(message) as { verdict?: unknown; findings?: unknown } | null;
   if (!obj || typeof obj !== "object") return null;
-  if (obj.verdict === "clean") {
-    return { high: [], med: [], low: [] };
-  }
-  if (!Array.isArray(obj.findings)) return null;
   const concerns: Concerns = { high: [], med: [], low: [] };
-  for (const f of obj.findings as Finding[]) {
-    if (!f || typeof f !== "object") continue;
-    const sev = typeof f.severity === "string" ? f.severity.toLowerCase() : "";
-    const bucket = SEVERITY_TO_BUCKET[sev];
-    if (!bucket) continue;
-    const rendered = formatFindingBody(f);
-    if (rendered.length === 0) continue;
-    concerns[bucket].push(rendered);
+  if (obj.verdict === "clean" && obj.findings === undefined) return concerns;
+  if (!Array.isArray(obj.findings)) return null;
+  if (obj.findings.length === 0 && obj.verdict !== undefined) {
+    return typeof obj.verdict === "string" && REVIEW_VERDICTS.has(obj.verdict.toLowerCase()) ? concerns : null;
   }
-  // A verdict such as "error" without a concern reports a failed review, not a clean one.
-  const isEmpty = concerns.high.length + concerns.med.length + concerns.low.length === 0;
-  const knowsVerdict = typeof obj.verdict === "string" && REVIEW_VERDICTS.has(obj.verdict.toLowerCase());
-  return isEmpty && obj.verdict !== undefined && !knowsVerdict ? null : concerns;
+  // A skipped finding would turn an incomplete review into a cacheable result, even a clean one.
+  for (const f of obj.findings as Finding[]) {
+    if (!f || typeof f.severity !== "string") return null;
+    const sev = f.severity.toLowerCase();
+    if (!Object.hasOwn(SEVERITY_TO_BUCKET, sev)) return null;
+    const rendered = formatFindingBody(f);
+    if (rendered.length === 0) return null;
+    concerns[SEVERITY_TO_BUCKET[sev]].push(rendered);
+  }
+  return concerns;
 }
 
 function isLegacyNone(trimmed: string): boolean {
@@ -231,7 +229,11 @@ function withoutLeadingJson(message: string): string {
 export function parseRecognizedConcerns(message: string): Concerns | null {
   const fromJson = parseConcernsJson(message);
   if (fromJson) return fromJson;
-  if (isLegacyNone(message.trim())) return { high: [], med: [], low: [] };
+  if (isLegacyNone(message.trim())) {
+    const json = tryExtractJson(message);
+    if (json && typeof json === "object" && "findings" in json) return null;
+    return { high: [], med: [], low: [] };
+  }
   const legacy = parseConcernsLegacy(withoutLeadingJson(message));
   return legacy.high.length + legacy.med.length + legacy.low.length > 0 ? legacy : null;
 }
