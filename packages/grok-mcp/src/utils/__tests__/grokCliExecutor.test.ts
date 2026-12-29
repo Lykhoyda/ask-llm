@@ -173,12 +173,44 @@ describe("Grok CLI harness", () => {
       "Error: failed to start read-only sandbox: sandbox policy could not be applied",
       "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
       "sandbox unavailable: connection refused (403)",
+      "sandbox error: connection refused (403)",
+      // Grok Build's own wording for a profile, a deny rule or a Linux backend that it could not set up.
+      "error: sandbox profile resolve failed: unknown profile",
+      "error: sandbox deny glob could not be enforced on Linux: too many matches",
+      "error: could not create bwrap placeholder for read-deny path /work/.env; refusing to start with a partial sandbox",
+      "warning: sandbox could not be applied: Landlock is not enabled\nerror: could not apply the 'read-only' sandbox profile; see the warning above for the cause. Refusing to start with its protections missing.",
     ]) {
       executeCommandMock.mockRejectedValueOnce(new Error(raw));
       await expect(executeGrokCLI({ prompt: "review" })).rejects.toThrow(
         /^Grok CLI harness failed: the read-only sandbox could not start/,
       );
     }
+  });
+
+  // ADR-231
+  it.each([
+    ["error: 429 rate limit exceeded (sandbox: read-only)", /quota, credits, or rate limit/],
+    ["error: request refused by content policy: sandbox escape", /^Grok refused the request for safety/],
+    ["Error: I can't help with escaping a sandbox, for safety reasons", /^Grok refused the request for safety/],
+    ["Error: I can't build a sandbox escape for safety reasons", /^Grok refused the request for safety/],
+    ["Error: I'm unable to build a sandbox, for safety reasons", /^Grok refused the request for safety/],
+    ["Error: safety policy: cannot build a sandbox escape", /^Grok refused the request for safety/],
+    ["Error: for safety reasons a sandbox escape cannot be created", /^Grok refused the request for safety/],
+    ["Error: safety policy: cannot create code that escapes the sandbox.", /^Grok refused the request for safety/],
+    ["Error: safety policy: sandbox breakout code cannot be created", /^Grok refused the request for safety/],
+    ["error: unexpected argument '--sandbox' found", /^Grok CLI harness failed: error: unexpected argument/],
+    [
+      "error: the argument '--sandbox <PROFILE>' cannot be used multiple times",
+      /^Grok CLI harness failed: error: the argument/,
+    ],
+    // Grok Build goes on without a built-in profile that it cannot apply, so the error after the warning decides.
+    [
+      "warning: sandbox could not be applied: Landlock is not enabled\nError: API error (HTTP 429 (rate limited - please wait and retry)): slow down",
+      /quota, credits, or rate limit/,
+    ],
+  ])("names the real cause of %j, which only mentions the sandbox", async (raw, message) => {
+    executeCommandMock.mockRejectedValueOnce(new Error(raw));
+    await expect(executeGrokCLI({ prompt: "review" })).rejects.toThrow(message);
   });
 
   it("constrains the prompt to the requested JSON Schema and returns the raw structured reply unchanged", async () => {

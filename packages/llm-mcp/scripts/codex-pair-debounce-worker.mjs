@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { decideReview, fileContentHash, markReviewed, readEditRecord } from "./lib/debounce-state.mjs";
 import { lockCatchUpTarget } from "./lib/pair-catch-up.mjs";
 import { isCatchUpFile } from "./lib/pair-coverage.mjs";
-import { appendLog, INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, tryAcquireInflightLock, } from "./lib/state.mjs";
+import { appendLog, INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, takeOverInflightLock, tryAcquireInflightLock, } from "./lib/state.mjs";
 import { canonicalFile, gitDirtySet } from "./lib/stop-gate-io.mjs";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const HOOK_PATH = join(SCRIPT_DIR, "codex-pair-watch.mjs");
@@ -35,12 +35,15 @@ function runReview(markerDir, file, tool, timeoutMs, deadline) {
             CP_CATCH_UP_PASS: "",
             CP_CATCH_UP_DEADLINE: deadline === undefined ? "" : String(deadline),
         },
-        timeout: deadline === undefined ? timeoutMs + 60_000 : Math.max(1, deadline - Date.now()) + 1000,
+        // spawnSync throws on a fraction of a millisecond, which a project's timeoutMs may have.
+        timeout: deadline === undefined ? Math.ceil(timeoutMs) + 60_000 : Math.max(1, deadline - Date.now()) + 1000,
     });
 }
-async function runCatchUpPass({ targets, activeMarkers, firstLock, deadline }) {
+async function runCatchUpPass({ targets, activeMarkers, firstLock, firstLockIdentity, deadline }) {
     // The first lock is held by the launcher until this worker takes over.
     let lock = firstLock;
+    if (firstLockIdentity)
+        takeOverInflightLock(firstLock, firstLockIdentity);
     try {
         for (const target of targets) {
             const { markerDir, file, timeoutMs } = target;

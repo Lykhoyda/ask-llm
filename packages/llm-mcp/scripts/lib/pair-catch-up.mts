@@ -5,7 +5,13 @@ import { fileURLToPath } from "node:url";
 import { hasClaudeWatchGrant } from "./pair-allowlist.mts";
 import { dirtyCoverage, reviewPending } from "./pair-coverage.mts";
 import { collectSessionMarkers } from "./session-registry.mts";
-import { INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, tryAcquireInflightLock } from "./state.mts";
+import {
+  heldLockIdentity,
+  INFLIGHT_TTL_MIN_MS,
+  readPauseInfo,
+  releaseInflightLock,
+  tryAcquireInflightLock,
+} from "./state.mts";
 
 const MAX_FILES = 10;
 const PASS_BUDGET_MS = 120_000;
@@ -21,6 +27,7 @@ export interface CatchUpPass {
   targets: CatchUpTarget[];
   activeMarkers: string[];
   firstLock: string;
+  firstLockIdentity?: string;
   deadline: number;
 }
 
@@ -56,7 +63,8 @@ export function startCatchUp(markerDir: string | null, sessionId: string | undef
     }
     if (!firstLock) return false;
 
-    const pass: CatchUpPass = { targets, activeMarkers, firstLock, deadline };
+    const firstLockIdentity = heldLockIdentity(firstLock);
+    const pass: CatchUpPass = { targets, activeMarkers, firstLock, firstLockIdentity, deadline };
     const worker = spawn(process.execPath, [WORKER_PATH], {
       detached: true,
       stdio: "ignore",

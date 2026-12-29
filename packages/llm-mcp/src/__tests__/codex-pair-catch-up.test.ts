@@ -16,7 +16,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { bumpEditRecord, readEditRecord, markReviewed, contentHash } from "../../scripts/lib/debounce-state.mjs";
-import { inflightLockPath, releaseInflightLock, pausePath, tryAcquireInflightLock } from "../../scripts/lib/state.mjs";
+import {
+  heldLockIdentity,
+  inflightLockPath,
+  pausePath,
+  releaseInflightLock,
+  tryAcquireInflightLock,
+} from "../../scripts/lib/state.mjs";
 import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
 
 const SESSION = "catch-up-test";
@@ -322,6 +328,7 @@ it("leaves the remaining files named when one review consumes the pass budget", 
         targets,
         activeMarkers: [repo],
         firstLock: lock.lockPath,
+        firstLockIdentity: heldLockIdentity(lock.lockPath),
         deadline: Date.now() + 2000,
       }),
     },
@@ -332,6 +339,19 @@ it("leaves the remaining files named when one review consumes the pass budget", 
   ]);
   expect(receivedCalls()).toBe(1);
 }, 8000);
+
+// ADR-231
+it("leaves a lock that another review took before the pass began", () => {
+  marker();
+  const [file, taken] = [join(repo, "a.ts"), "taken by another review"];
+  const { lockPath } = tryAcquireInflightLock(repo, file, 60_000);
+  const firstLockIdentity = heldLockIdentity(lockPath);
+  writeFileSync(lockPath, taken);
+  const targets = [{ markerDir: repo, file, timeoutMs: 800_000 }];
+  const pass = { targets, activeMarkers: [repo], firstLock: lockPath, firstLockIdentity, deadline: Date.now() };
+  run("codex-pair-debounce-worker.mjs", { env: { CP_CATCH_UP_PASS: JSON.stringify(pass) } });
+  expect(readFileSync(lockPath, "utf8")).toBe(taken);
+});
 
 it("uses one ten-file bound across known repositories and excludes ignored, deleted, committed and unknown paths", async () => {
   const sibling = initRepo("registered");

@@ -1,5 +1,24 @@
 # Architectural Decisions
 
+## ADR-231: A stopped codex-pair hook ends its reviewer, and an error is reported as what it is
+
+**Status:** Accepted (2026-12-28). Complements ADR-077, ADR-084 and ADR-168.
+
+**Context:** In ADR-229's run, the reviewers reported eight problems in codex-pair and the Grok CLI harness on changes thought healthy. All eight were true of the code. The one that costs people most: a reviewer leads its own process group, so stopping the hook left Codex running, using the plan's allowance for a review nobody receives, and left the file's lock, so later edits of the file were skipped until it expired. The other seven misread a time, a reply or an error text.
+
+**Decision:**
+
+- **Stop.** A reviewer runs under an owner process, `reviewer-owner.mjs`, which leads the reviewer's process group and has an IPC channel to the hook. At the review's time limit the hook asks the owner to end Codex: `SIGTERM` to the group, and `SIGKILL` five seconds later for what is left, even while the hook waits for a log write. The channel closes when the shared hook ends, however it ends, and the owner then kills the group at once.
+- **Ownership.** The owner signals its own group as process 0, never by number. Once a group is gone, its number can belong to another program, and a review can outlast its reviewer's group: a launcher can end while what it started holds the output from a session of its own. Checking the number first would leave the same gap between the check and the signal.
+- **What the hook does itself.** On `SIGTERM`, `SIGINT` and `SIGHUP` it interrupts a running broker turn and frees the file's lock. It then lets the signal take its default action instead of calling `process.exit`, which would wait for a blocked log write and start a catch-up pass. The Grok adapter forwards the three signals.
+- **Lock.** A hook remembers the time and the content of the lock it took, and frees only that one: a retry or the fallback model can outlast the lock, which the next review of the file then takes. A catch-up pass hands both to its worker, which must not read them from a file that may have changed hands.
+- **Time.** Only the number 429 on its own means quota, not the `429ms` of a connection timeout. The direct attempt after a broker failure gets the time left after the fallback is logged, and does not start when none is left. The worker rounds a fractional `timeoutMs` up for `spawnSync`, which throws on a fraction.
+- **Replies.** A JSON reply without a usable finding is a review only when its verdict is `clean`, `needs-attention` or `concerns`, or missing. Any other verdict makes it `unparsed`, also when it is not a string. A `[HIGH]` inside a JSON object is part of its text; one after the object is still a finding. `NONE` may end with a Windows line end.
+- **Grok errors.** A sandbox startup failure needs wording that says the sandbox itself, or a named part of it, could not be set up. A refusal such as "cannot create code that escapes the sandbox" does not count. Grok Build's warning that it goes on without a built-in profile does not count either, nor does a `--sandbox` flag it rejects.
+- **Not a fault.** Retries and the fallback model after a broker attempt keep the shortened time, as ADR-168 says.
+
+**Consequences:** Each direct review starts one more Node process, and ADR-084's signals by group number no longer apply to reviewers. A hook ended with `SIGKILL` leaves the file locked until the lock expires and a broker turn running, because no handler runs. `SIGKILL` on the Grok adapter alone does not reach the hook it runs. A program that the reviewer moved to a session of its own keeps running. A broker turn stopped before the broker has named it is not interrupted. A reviewer that invents a verdict word for a clean review now counts as a failed review, and three in a row pause codex-pair. A sandbox error in wording that the patterns do not know falls through to the other Grok diagnostics.
+
 ## ADR-230: Use GPT-6.3 Astra for the reviews a person asks for
 
 **Status:** Accepted (2026-12-28). Supersedes ADR-229's "Sol stays the default" for these reviews only.

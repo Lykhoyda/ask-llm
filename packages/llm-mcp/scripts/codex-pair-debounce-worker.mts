@@ -15,6 +15,7 @@ import {
   INFLIGHT_TTL_MIN_MS,
   readPauseInfo,
   releaseInflightLock,
+  takeOverInflightLock,
   tryAcquireInflightLock,
 } from "./lib/state.mts";
 import { canonicalFile, gitDirtySet } from "./lib/stop-gate-io.mts";
@@ -46,13 +47,15 @@ function runReview(markerDir: string, file: string, tool: string, timeoutMs: num
       CP_CATCH_UP_PASS: "",
       CP_CATCH_UP_DEADLINE: deadline === undefined ? "" : String(deadline),
     },
-    timeout: deadline === undefined ? timeoutMs + 60_000 : Math.max(1, deadline - Date.now()) + 1000,
+    // spawnSync throws on a fraction of a millisecond, which a project's timeoutMs may have.
+    timeout: deadline === undefined ? Math.ceil(timeoutMs) + 60_000 : Math.max(1, deadline - Date.now()) + 1000,
   });
 }
 
-async function runCatchUpPass({ targets, activeMarkers, firstLock, deadline }: CatchUpPass) {
+async function runCatchUpPass({ targets, activeMarkers, firstLock, firstLockIdentity, deadline }: CatchUpPass) {
   // The first lock is held by the launcher until this worker takes over.
   let lock: string | undefined = firstLock;
+  if (firstLockIdentity) takeOverInflightLock(firstLock, firstLockIdentity);
   try {
     for (const target of targets) {
       const { markerDir, file, timeoutMs } = target;

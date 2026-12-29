@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { hasClaudeWatchGrant } from "./pair-allowlist.mjs";
 import { dirtyCoverage, reviewPending } from "./pair-coverage.mjs";
 import { collectSessionMarkers } from "./session-registry.mjs";
-import { INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, tryAcquireInflightLock } from "./state.mjs";
+import { heldLockIdentity, INFLIGHT_TTL_MIN_MS, readPauseInfo, releaseInflightLock, tryAcquireInflightLock, } from "./state.mjs";
 const MAX_FILES = 10;
 const PASS_BUDGET_MS = 120_000;
 const WORKER_PATH = fileURLToPath(new URL("../codex-pair-debounce-worker.mjs", import.meta.url));
@@ -42,7 +42,8 @@ export function startCatchUp(markerDir, sessionId, atStop = false) {
         }
         if (!firstLock)
             return false;
-        const pass = { targets, activeMarkers, firstLock, deadline };
+        const firstLockIdentity = heldLockIdentity(firstLock);
+        const pass = { targets, activeMarkers, firstLock, firstLockIdentity, deadline };
         const worker = spawn(process.execPath, [WORKER_PATH], {
             detached: true,
             stdio: "ignore",

@@ -2,10 +2,14 @@
 
 // Process-tree termination (ADR-084/088): POSIX signals the process group of a `detached: true` child.
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { platform } from "node:process";
+import { fileURLToPath } from "node:url";
 
 export const IS_WINDOWS = platform === "win32";
+
+// What a host, a terminal or a closing session sends to stop a hook.
+export const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
 
 export function quoteArgsForWindows(args: string[]): string[] {
   return args.map((arg) => {
@@ -49,4 +53,27 @@ export function terminateProcessTree(
       child.kill?.(signal);
     } catch {}
   }
+}
+
+const REVIEWER_OWNER = fileURLToPath(new URL("./reviewer-owner.mjs", import.meta.url));
+
+// The returned process is the owner of the reviewer's process group (reviewer-owner.mts), which passes the reviewer's
+// input, output and exit code on. It ends the group when this process ends, so nothing here needs a group's number.
+export function spawnReviewer(command: string, args: string[], cwd?: string): ChildProcessWithoutNullStreams {
+  const owner = spawn(process.execPath, [REVIEWER_OWNER, command, ...args], {
+    cwd,
+    stdio: ["pipe", "pipe", "pipe", "ipc"],
+    detached: true,
+  }) as ChildProcessWithoutNullStreams;
+  owner.on("message", (reason) => owner.emit("error", new Error(String(reason))));
+  return owner;
+}
+
+// Asks the reviewer to end; the owner ends what is left of it after five seconds, whatever this process does meanwhile.
+export function stopReviewer(owner: ChildProcess): void {
+  owner.send("stop", () => {});
+}
+
+export function killReviewer(owner: ChildProcess): void {
+  if (owner.connected) owner.disconnect();
 }
