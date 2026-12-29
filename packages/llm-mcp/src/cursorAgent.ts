@@ -92,7 +92,8 @@ function classifyCursorError(error: unknown, model: string, promptViaStdin = fal
     );
   }
   if (
-    ["rate limit", "quota", "usage limit", "credit", "spend", "429", "capacity"].some((part) => lower.includes(part))
+    /\b429\b/.test(lower) ||
+    ["rate limit", "quota", "usage limit", "credit", "spend", "capacity"].some((part) => lower.includes(part))
   ) {
     return new Error(CURSOR_QUOTA_MESSAGE);
   }
