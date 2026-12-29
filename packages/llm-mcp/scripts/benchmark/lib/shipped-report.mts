@@ -170,10 +170,13 @@ export function renderShippedReport(out: string, cases: ReviewCase[], entries: E
       .map((entry) => `${keyOf(entry)}: not judged, ${entry.failure?.split("\n")[0]}`),
   ];
   if (problems.length > 0) lines.push("", "## Failed", "", ...problems.map((problem) => `- ${problem}`));
-  const outside = reviews.filter((entry) => entry.outsideReads.length > 0);
+  const outside = reviews.flatMap((entry) => {
+    // Codex logs the command separately from this bare exec wrapper. An MCP tool named exec is a real call.
+    const reads = entry.outsideReads.filter((read) => read !== "tool_call tool_call  exec null");
+    return reads.length ? [`- ${keyOf(entry)}: ${reads.map((read) => read.slice(0, 400)).join("; ")}`] : [];
+  });
   if (outside.length > 0) {
-    lines.push("", "## Looked outside the checkout", "", "Read these before trusting their results.", "");
-    for (const entry of outside) lines.push(`- ${keyOf(entry)}: ${entry.outsideReads.join("; ").slice(0, 400)}`);
+    lines.push("", "## Looked outside the checkout", "", "Read these before trusting their results.", "", ...outside);
   }
   const report = `${lines.join("\n")}\n`;
   writeFileSync(join(out, "report.md"), report);
