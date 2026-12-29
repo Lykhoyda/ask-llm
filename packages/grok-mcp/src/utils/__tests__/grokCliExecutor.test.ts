@@ -155,11 +155,6 @@ describe("Grok CLI harness", () => {
   it("normalizes auth, model, quota, safety, and malformed output without retry", async () => {
     for (const [raw, pattern] of [
       ["401 unauthorized api key", /authentication failed/],
-      // ADR-231's rule for 429, applied to the sign-in statuses: a duration that holds the digits is not one.
-      ["HTTP 401", /authentication failed/],
-      ["HTTP 403 Forbidden", /authentication failed/],
-      ["Command timed out after 401s (current: 401000ms)", /Grok CLI harness failed: Command timed out/],
-      ["Command timed out after 0s (current: 403ms)", /Grok CLI harness failed: Command timed out/],
       ["unknown model selected", /model .* unavailable/],
       ["429 rate limit", /quota, credits, or rate limit/],
       // ADR-231: distinguish a status without quota keywords from a duration.
@@ -173,7 +168,22 @@ describe("Grok CLI harness", () => {
 
     executeCommandMock.mockResolvedValueOnce("not json");
     await expect(executeGrokCLI({ prompt: "malformed" })).rejects.toThrow(/malformed JSON/);
-    expect(executeCommandMock).toHaveBeenCalledTimes(11);
+    expect(executeCommandMock).toHaveBeenCalledTimes(7);
+  });
+
+  // ADR-231's rule for 429, applied to the sign-in statuses: only the number on its own is one. The local timer's
+  // text never is.
+  it.each([
+    ["HTTP 401", /^Grok CLI authentication failed/],
+    ["HTTP 403 Forbidden", /^Grok CLI authentication failed/],
+    ["connect ECONNREFUSED 127.0.0.1:40310", /^Grok CLI harness failed: connect ECONNREFUSED/],
+    ["Command timed out after 401s (current: 401000ms)", /^Grok CLI harness failed: Command timed out/],
+    ["Command timed out after 0s (current: 403ms)", /^Grok CLI harness failed: Command timed out/],
+    ["Command timed out after 0s (current: 401.5ms)", /^Grok CLI harness failed: Command timed out/],
+  ])("tells a failed sign-in from other digits: %s", async (raw, message) => {
+    executeCommandMock.mockRejectedValueOnce(new Error(raw));
+    await expect(executeGrokCLI({ prompt: "review" })).rejects.toThrow(message);
+    expect(executeCommandMock).toHaveBeenCalledOnce();
   });
 
   it("classifies sandbox startup failures as harness failures before auth, quota, or safety matching", async () => {

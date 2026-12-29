@@ -243,6 +243,9 @@ describe("classifyProviderFailure", () => {
     ["Grok CLI harness failed: sandbox unavailable: connection refused (403)", "auth_failed"],
     ["spawn agy ENOENT", "tool_unavailable"],
     ["request timed out after 300000ms", "timeout"],
+    // A local limit is not an HTTP status, also when a decimal point sets its digits apart.
+    ["Command timed out after 0s (current: 403.5ms)", "timeout"],
+    ["Grok CLI harness failed: Command timed out after 0s (current: 401.5ms). No fallback was attempted.", "timeout"],
     ["Antigravity invocation lock remained busy", "unavailable"],
     ["provider is not loaded", "unavailable"],
     ["unexpected provider failure", "unavailable"],

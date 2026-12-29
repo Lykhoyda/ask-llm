@@ -137,6 +137,10 @@ function reportedModelOf(envelope: GrokCliEnvelope, requested: string): string |
 
 function classifyCliError(error: unknown, model: string, promptFile = false): Error {
   const detail = redactCliSecrets(error instanceof Error ? error.message : String(error));
+  // The local timer's own text, not the CLI's: its advice and its limit, such as 401.5ms, name no cause.
+  if (detail.startsWith("Command timed out")) {
+    return new Error(`Grok CLI harness failed: ${detail}. No fallback was attempted.`);
+  }
   const lower = detail.toLowerCase();
   if (
     lower.includes("enoent") ||

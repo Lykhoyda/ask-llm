@@ -162,11 +162,6 @@ describe("model-neutral Cursor Agent harness", () => {
   it("normalizes auth, model, quota, trust, and malformed-response failures without retry", async () => {
     for (const [raw, pattern] of [
       ["401 unauthorized api key", /authentication failed/],
-      // ADR-231's rule for 429, applied to the sign-in statuses: a duration that holds the digits is not one.
-      ["HTTP 401", /authentication failed/],
-      ["HTTP 403 Forbidden", /authentication failed/],
-      ["Command timed out after 401s (current: 401000ms)", /Cursor Agent harness failed: Command timed out/],
-      ["Command timed out after 0s (current: 403ms)", /Cursor Agent harness failed: Command timed out/],
       ["unknown model selected", /model .* unavailable/],
       ["429 spend limit", /quota or spend limit/],
       // ADR-231: distinguish a status without quota keywords from a duration.
@@ -183,7 +178,24 @@ describe("model-neutral Cursor Agent harness", () => {
     await expect(executeCursorAgent({ provider: "grok", model: "grok-4.7-high", prompt: "bad" })).rejects.toThrow(
       /malformed JSON/,
     );
-    expect(executeCommandMock).toHaveBeenCalledTimes(11);
+    expect(executeCommandMock).toHaveBeenCalledTimes(7);
+  });
+
+  // ADR-231's rule for 429, applied to the sign-in statuses: only the number on its own is one. The local timer's
+  // text never is.
+  it.each([
+    ["HTTP 401", /^Cursor Agent authentication failed/],
+    ["HTTP 403 Forbidden", /^Cursor Agent authentication failed/],
+    ["connect ECONNREFUSED 127.0.0.1:40310", /^Cursor Agent harness failed: connect ECONNREFUSED/],
+    ["Command timed out after 401s (current: 401000ms)", /^Cursor Agent harness failed: Command timed out/],
+    ["Command timed out after 0s (current: 403ms)", /^Cursor Agent harness failed: Command timed out/],
+    ["Command timed out after 0s (current: 401.5ms)", /^Cursor Agent harness failed: Command timed out/],
+  ])("tells a failed sign-in from other digits: %s", async (raw, message) => {
+    executeCommandMock.mockRejectedValueOnce(new Error(raw));
+    await expect(executeCursorAgent({ provider: "grok", model: "grok-4.7-high", prompt: "review" })).rejects.toThrow(
+      message,
+    );
+    expect(executeCommandMock).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -334,6 +346,26 @@ describe("model-neutral Cursor Agent harness", () => {
         prompt: "y".repeat(CURSOR_STDIN_THRESHOLD_BYTES + 1),
       }),
     ).rejects.toThrow(/did not accept a prompt larger than .* over stdin.*Update Cursor CLI.*No fallback/);
+    expect(executeCommandMock).toHaveBeenCalledTimes(1);
+  });
+
+  // The shared timer advises "Try a shorter prompt", which once read as a CLI that rejected the prompt.
+  it("reports a timeout with a stdin prompt as a timeout", async () => {
+    executeCommandMock.mockRejectedValueOnce(
+      new Error(
+        "Command timed out after 0s. The LLM provider took too long to respond. " +
+          "Try a shorter prompt or increase the timeout via the provider env var " +
+          "(ASK_CODEX_TIMEOUT_MS / ASK_CLAUDE_TIMEOUT_MS / ASK_GEMINI_TIMEOUT_MS / " +
+          "ASK_GROK_TIMEOUT_MS / ASK_CURSOR_TIMEOUT_MS) or the global GMCPT_TIMEOUT_MS (current: 403ms).",
+      ),
+    );
+    await expect(
+      executeCursorAgent({
+        provider: "grok",
+        model: "grok-4.7-high",
+        prompt: "y".repeat(CURSOR_STDIN_THRESHOLD_BYTES + 1),
+      }),
+    ).rejects.toThrow(/^Cursor Agent harness failed: Command timed out after 0s\..*\(current: 403ms\)/);
     expect(executeCommandMock).toHaveBeenCalledTimes(1);
   });
 });
