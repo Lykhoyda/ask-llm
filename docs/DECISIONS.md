@@ -6,7 +6,7 @@
 
 **Context:** The hook reported and cached “no concerns” both when a reviewer marked its only finding `critical` and when it returned a high finding alongside `clean`. Skipping an unknown severity in a longer list also made a partial review look complete.
 
-**Decision:** Findings take precedence over the verdict. The shared parser must be able to render every entry and recognize its severity (`high`, `medium` or `med`, `low`). Otherwise it rejects the review rather than guessing a severity or dropping an entry. A leading `NONE` cannot turn a rejected findings list into a clean review. An empty list keeps ADR-231's verdict rules, and `clean` without a findings field still counts as a clean review.
+**Decision:** Findings take precedence over the verdict. The shared parser must be able to render every entry and recognize its severity (`high`, `medium` or `med`, `low`). Otherwise it rejects the review rather than guessing a severity or dropping an entry. An empty list keeps ADR-231's verdict rules, and `clean` without a findings field still counts as a clean review. Before accepting a clean result, including `NONE`, reject a reply that also contains a labelled finding or a nonempty or unfinished findings list.
 
 **Consequences:** A mixed list with one unreadable finding fails as a whole, so even the readable findings in that list do not count as a successful review. The hook logs `unparsed`, skips the cache and counts the failure toward auto-pause. Pi records a failed attempt.
 

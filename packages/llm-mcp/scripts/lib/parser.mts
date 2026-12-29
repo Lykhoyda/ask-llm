@@ -228,10 +228,11 @@ function withoutLeadingJson(message: string): string {
 // Null means no accepted format matched; a legacy reply is recognised only as NONE or with a labelled concern (W8).
 export function parseRecognizedConcerns(message: string): Concerns | null {
   const fromJson = parseConcernsJson(message);
-  if (fromJson) return fromJson;
-  if (isLegacyNone(message.trim())) {
-    const json = tryExtractJson(message);
-    if (json && typeof json === "object" && "findings" in json) return null;
+  if (fromJson && (fromJson.high.length || fromJson.med.length || fromJson.low.length)) return fromJson;
+  if (fromJson || isLegacyNone(message.trim())) {
+    // The first object or NONE can look clean even when a later finding was cut off or used another format.
+    const hasLabel = /^[ \t]*\[[a-z][\w-]*\]/im.test(withoutLeadingJson(message));
+    if (hasLabel || /"findings"\s*:(?!\s*\[\s*\])/.test(message)) return null;
     return { high: [], med: [], low: [] };
   }
   const legacy = parseConcernsLegacy(withoutLeadingJson(message));

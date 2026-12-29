@@ -35,6 +35,17 @@ describe("which reviewer replies count as a review without concerns", () => {
     expect(parseRecognizedConcerns(reply)).toBeNull();
   });
 
+  it.each([
+    '{"verdict":"clean","findings":[]}\n[HIGH] Unchecked index',
+    '{"verdict":"clean"} [MED] Unchecked index',
+    "NONE\r\n  [HIGH] Unchecked index",
+    "NONE\n[CRITICAL] Unchecked index",
+    'NONE\n{"findings":[{"severity":"high","title":"Unchecked index',
+    '{"verdict":"clean"}\n{"findings":[{"severity":"high","title":"Unchecked index"}]}',
+  ])("rejects a clean reply followed by an unread finding in %j", (reply) => {
+    expect(parseRecognizedConcerns(reply)).toBeNull();
+  });
+
   it.each(["error", "clean"])("keeps a high finding despite the verdict %j", (verdict) => {
     const findings = [{ severity: "high", title: "Unchecked index", file: "src/list.ts", line_start: 12 }];
     expect(parseRecognizedConcerns(JSON.stringify({ verdict, findings }))).toEqual({
