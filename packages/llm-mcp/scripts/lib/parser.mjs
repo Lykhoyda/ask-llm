@@ -138,28 +138,27 @@ export function parseConcernsJson(message) {
     const obj = tryExtractJson(message);
     if (!obj || typeof obj !== "object")
         return null;
-    if (obj.verdict === "clean") {
-        return { high: [], med: [], low: [] };
-    }
+    const concerns = { high: [], med: [], low: [] };
+    if (obj.verdict === "clean" && obj.findings === undefined)
+        return concerns;
     if (!Array.isArray(obj.findings))
         return null;
-    const concerns = { high: [], med: [], low: [] };
+    if (obj.findings.length === 0 && obj.verdict !== undefined) {
+        return typeof obj.verdict === "string" && REVIEW_VERDICTS.has(obj.verdict.toLowerCase()) ? concerns : null;
+    }
+    // A skipped finding would turn an incomplete review into a cacheable result, even a clean one.
     for (const f of obj.findings) {
-        if (!f || typeof f !== "object")
-            continue;
-        const sev = typeof f.severity === "string" ? f.severity.toLowerCase() : "";
-        const bucket = SEVERITY_TO_BUCKET[sev];
-        if (!bucket)
-            continue;
+        if (!f || typeof f.severity !== "string")
+            return null;
+        const sev = f.severity.toLowerCase();
+        if (!Object.hasOwn(SEVERITY_TO_BUCKET, sev))
+            return null;
         const rendered = formatFindingBody(f);
         if (rendered.length === 0)
-            continue;
-        concerns[bucket].push(rendered);
+            return null;
+        concerns[SEVERITY_TO_BUCKET[sev]].push(rendered);
     }
-    // A verdict such as "error" without a concern reports a failed review, not a clean one.
-    const isEmpty = concerns.high.length + concerns.med.length + concerns.low.length === 0;
-    const knowsVerdict = typeof obj.verdict === "string" && REVIEW_VERDICTS.has(obj.verdict.toLowerCase());
-    return isEmpty && obj.verdict !== undefined && !knowsVerdict ? null : concerns;
+    return concerns;
 }
 function isLegacyNone(trimmed) {
     return /^NONE(\r?\n|$)/i.test(trimmed);
@@ -190,12 +189,12 @@ export function parseConcernsLegacy(message) {
 }
 // A label inside a JSON object is part of its text, not a finding, so this drops every object ahead of the first label.
 // An object after a label stays, because a finding can quote one.
-function withoutLeadingJson(message) {
+function withoutLeadingJson(message, labelPattern = /\[(?:HIGH|MED|LOW)\]/) {
     let rest = message;
     for (;;) {
         const start = rest.search(/\{\s*"/);
-        const label = rest.search(/\[(?:HIGH|MED|LOW)\]/);
-        if (start === -1 || label < start)
+        const label = rest.search(labelPattern);
+        if (start === -1 || (label !== -1 && label < start))
             return rest;
         const end = objectEnd(rest, start);
         // A JSON string holds no line break, so in a reply that was cut off, a label is a finding when it starts a line.
@@ -207,10 +206,17 @@ function withoutLeadingJson(message) {
 // Null means no accepted format matched; a legacy reply is recognised only as NONE or with a labelled concern (W8).
 export function parseRecognizedConcerns(message) {
     const fromJson = parseConcernsJson(message);
-    if (fromJson)
+    if (fromJson && (fromJson.high.length || fromJson.med.length || fromJson.low.length))
         return fromJson;
-    if (isLegacyNone(message.trim()))
+    if (fromJson || isLegacyNone(message.trim())) {
+        // The first object or NONE can look clean even when a later finding was cut off or used another format.
+        const label = /\[[A-Z][A-Z0-9_-]*\]|^[ \t]*\[[a-z][\w-]*\]/m;
+        if (label.test(withoutLeadingJson(message, label)))
+            return null;
+        if (/"severity"\s*:|"findings"\s*:(?!\s*\[\s*\])/.test(message))
+            return null;
         return { high: [], med: [], low: [] };
+    }
     const legacy = parseConcernsLegacy(withoutLeadingJson(message));
     return legacy.high.length + legacy.med.length + legacy.low.length > 0 ? legacy : null;
 }
