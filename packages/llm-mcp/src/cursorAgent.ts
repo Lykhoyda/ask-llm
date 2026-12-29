@@ -81,7 +81,10 @@ function classifyCursorError(error: unknown, model: string, promptViaStdin = fal
   }
   // A model's explicit weekly exclusion is more specific than an accompanying 403.
   if (lower.includes("not included in your weekly usage")) return new Error(CURSOR_QUOTA_MESSAGE);
-  if (["unauthorized", "authentication", "login", "api key", "401", "403"].some((part) => lower.includes(part))) {
+  if (
+    /\b40[13]\b/.test(lower) ||
+    ["unauthorized", "authentication", "login", "api key"].some((part) => lower.includes(part))
+  ) {
     return new Error(
       "Cursor Agent authentication failed. Run `agent login` or configure CURSOR_API_KEY. Credentials were not logged or returned. No fallback was attempted.",
     );

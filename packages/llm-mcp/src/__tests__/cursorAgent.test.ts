@@ -162,6 +162,11 @@ describe("model-neutral Cursor Agent harness", () => {
   it("normalizes auth, model, quota, trust, and malformed-response failures without retry", async () => {
     for (const [raw, pattern] of [
       ["401 unauthorized api key", /authentication failed/],
+      // ADR-231's rule for 429, applied to the sign-in statuses: a duration that holds the digits is not one.
+      ["HTTP 401", /authentication failed/],
+      ["HTTP 403 Forbidden", /authentication failed/],
+      ["Command timed out after 401s (current: 401000ms)", /Cursor Agent harness failed: Command timed out/],
+      ["Command timed out after 0s (current: 403ms)", /Cursor Agent harness failed: Command timed out/],
       ["unknown model selected", /model .* unavailable/],
       ["429 spend limit", /quota or spend limit/],
       // ADR-231: distinguish a status without quota keywords from a duration.
@@ -178,7 +183,7 @@ describe("model-neutral Cursor Agent harness", () => {
     await expect(executeCursorAgent({ provider: "grok", model: "grok-4.7-high", prompt: "bad" })).rejects.toThrow(
       /malformed JSON/,
     );
-    expect(executeCommandMock).toHaveBeenCalledTimes(7);
+    expect(executeCommandMock).toHaveBeenCalledTimes(11);
   });
 
   it.each([

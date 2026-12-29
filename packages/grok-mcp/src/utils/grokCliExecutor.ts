@@ -161,7 +161,10 @@ function classifyCliError(error: unknown, model: string, promptFile = false): Er
       `Grok CLI harness failed: the read-only sandbox could not start, so no request reached Grok and this is not a safety refusal: ${detail}. Check the sandbox backend Grok Build uses on this machine (for example its Docker socket) and retry. No fallback was attempted.`,
     );
   }
-  if (["unauthorized", "authentication", "login", "api key", "401", "403"].some((part) => lower.includes(part))) {
+  if (
+    /\b40[13]\b/.test(lower) ||
+    ["unauthorized", "authentication", "login", "api key"].some((part) => lower.includes(part))
+  ) {
     return new Error(
       "Grok CLI authentication failed. Run `grok login` or configure XAI_API_KEY for headless use. Credentials were not logged or returned. No fallback was attempted.",
     );
