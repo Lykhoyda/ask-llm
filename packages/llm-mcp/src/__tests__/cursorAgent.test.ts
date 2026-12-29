@@ -186,7 +186,7 @@ describe("model-neutral Cursor Agent harness", () => {
   it.each([
     ["HTTP 401", /^Cursor Agent authentication failed/],
     ["HTTP 403 Forbidden", /^Cursor Agent authentication failed/],
-    ["connect ECONNREFUSED 127.0.0.1:40310", /^Cursor Agent harness failed: connect ECONNREFUSED/],
+    ["connect ETIMEDOUT 127.0.0.1:40310", /^Cursor Agent harness failed: connect ETIMEDOUT/],
     ["Command timed out after 401s (current: 401000ms)", /^Cursor Agent harness failed: Command timed out/],
     ["Command timed out after 0s (current: 403ms)", /^Cursor Agent harness failed: Command timed out/],
     ["Command timed out after 0s (current: 401.5ms)", /^Cursor Agent harness failed: Command timed out/],

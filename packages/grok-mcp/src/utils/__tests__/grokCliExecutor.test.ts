@@ -176,7 +176,7 @@ describe("Grok CLI harness", () => {
   it.each([
     ["HTTP 401", /^Grok CLI authentication failed/],
     ["HTTP 403 Forbidden", /^Grok CLI authentication failed/],
-    ["connect ECONNREFUSED 127.0.0.1:40310", /^Grok CLI harness failed: connect ECONNREFUSED/],
+    ["connect ETIMEDOUT 127.0.0.1:40310", /^Grok CLI harness failed: connect ETIMEDOUT/],
     ["Command timed out after 401s (current: 401000ms)", /^Grok CLI harness failed: Command timed out/],
     ["Command timed out after 0s (current: 403ms)", /^Grok CLI harness failed: Command timed out/],
     ["Command timed out after 0s (current: 401.5ms)", /^Grok CLI harness failed: Command timed out/],
