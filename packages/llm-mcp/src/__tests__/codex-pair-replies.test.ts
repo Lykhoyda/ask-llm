@@ -24,6 +24,7 @@ describe("which reviewer replies count as a review without concerns", () => {
     },
     { verdict: "needs-attention", findings: [{ severity: "constructor", title: "Unchecked index" }] },
     { verdict: "clean", findings: { severity: "high", title: "Unchecked index" } },
+    { verdict: "clean", issues: [{ severity: "critical", title: "Unchecked index" }] },
     { verdict: "needs-attention", findings: ["Unchecked index"] },
     { verdict: "needs-attention", findings: [{ severity: "high", body: " " }] },
   ])("rejects %j rather than reporting a clean or partial review", (reply) => {
@@ -38,6 +39,11 @@ describe("which reviewer replies count as a review without concerns", () => {
   it.each([
     '{"verdict":"clean","findings":[]}\n[HIGH] Unchecked index',
     '{"verdict":"clean"} [MED] Unchecked index',
+    '{"verdict":"clean"} [CRITICAL] Unchecked index',
+    "NONE\n- [HIGH] Unchecked index",
+    '{"verdict":"clean"}\n**[HIGH]** Unchecked index',
+    "NONE\nOne concern: [HIGH] Unchecked index",
+    'NONE\n[{"severity":"critical","title":"Unchecked index"}]',
     "NONE\r\n  [HIGH] Unchecked index",
     "NONE\n[CRITICAL] Unchecked index",
     'NONE\n{"findings":[{"severity":"high","title":"Unchecked index',
@@ -75,6 +81,11 @@ describe("which reviewer replies count as a review without concerns", () => {
     '{"verdict":"error","summary":"cut o\n[HIGH] Unchecked index',
   ])("keeps the labelled finding after the JSON in %j", (reply) => {
     expect(parseRecognizedConcerns(reply)).toEqual({ ...NO_CONCERNS, high: ["Unchecked index"] });
+  });
+
+  it("does not mistake a label in a clean JSON summary for a separate finding", () => {
+    const reply = '{"verdict":"clean","summary":"No [HIGH] concerns remain","findings":[]}';
+    expect(parseRecognizedConcerns(reply)).toEqual(NO_CONCERNS);
   });
 
   it("still accepts a clean verdict with no findings field", () => {

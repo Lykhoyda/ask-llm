@@ -212,12 +212,12 @@ export function parseConcernsLegacy(message: string): Concerns {
 
 // A label inside a JSON object is part of its text, not a finding, so this drops every object ahead of the first label.
 // An object after a label stays, because a finding can quote one.
-function withoutLeadingJson(message: string): string {
+function withoutLeadingJson(message: string, labelPattern = /\[(?:HIGH|MED|LOW)\]/): string {
   let rest = message;
   for (;;) {
     const start = rest.search(/\{\s*"/);
-    const label = rest.search(/\[(?:HIGH|MED|LOW)\]/);
-    if (start === -1 || label < start) return rest;
+    const label = rest.search(labelPattern);
+    if (start === -1 || (label !== -1 && label < start)) return rest;
     const end = objectEnd(rest, start);
     // A JSON string holds no line break, so in a reply that was cut off, a label is a finding when it starts a line.
     if (end === -1) return rest.slice(start).match(/^\[(?:HIGH|MED|LOW)\][\s\S]*/m)?.[0] ?? "";
@@ -231,8 +231,9 @@ export function parseRecognizedConcerns(message: string): Concerns | null {
   if (fromJson && (fromJson.high.length || fromJson.med.length || fromJson.low.length)) return fromJson;
   if (fromJson || isLegacyNone(message.trim())) {
     // The first object or NONE can look clean even when a later finding was cut off or used another format.
-    const hasLabel = /^[ \t]*\[[a-z][\w-]*\]/im.test(withoutLeadingJson(message));
-    if (hasLabel || /"findings"\s*:(?!\s*\[\s*\])/.test(message)) return null;
+    const label = /\[[A-Z][A-Z0-9_-]*\]|^[ \t]*\[[a-z][\w-]*\]/m;
+    if (label.test(withoutLeadingJson(message, label))) return null;
+    if (/"severity"\s*:|"findings"\s*:(?!\s*\[\s*\])/.test(message)) return null;
     return { high: [], med: [], low: [] };
   }
   const legacy = parseConcernsLegacy(withoutLeadingJson(message));
