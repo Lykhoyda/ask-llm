@@ -42,6 +42,13 @@ const GROK_BUILD_JSON_RESULT = {
   modelUsage: { "grok-4.6": { inputTokens: 7210, outputTokens: 1893, cacheReadInputTokens: 41000, modelCalls: 1 } },
 };
 
+// Captured from Grok Build 1.0.70 with a refused proxy: stderr, then the JSON error from stdout.
+// Only the folder name is made up.
+const GROK_BUILD_REFUSED_PROXY = [
+  'Error: Internal error: "reqwest error stream: error sending request for url (https://api.x.ai/v1/responses)"',
+  String.raw`{"type":"error","message":"Internal error: \"reqwest error stream: error sending request for url (https://api.x.ai/v1/responses)\"","cwd":"/work/policy-service"}`,
+].join("\n");
+
 beforeEach(() => {
   vi.clearAllMocks();
   delete process.env.ASK_GROK_TIMEOUT_MS;
@@ -184,6 +191,28 @@ describe("Grok CLI harness", () => {
     executeCommandMock.mockRejectedValueOnce(new Error(raw));
     await expect(executeGrokCLI({ prompt: "review" })).rejects.toThrow(message);
     expect(executeCommandMock).toHaveBeenCalledOnce();
+  });
+
+  // A refused connection once told people to rewrite a harmless prompt, because ECONNREFUSED contains "refus".
+  it.each([
+    "Error: connect ECONNREFUSED 127.0.0.1:8080",
+    "Error: connect ECONNREFUSED ::1:403",
+    "Error: connect ECONNREFUSED 127.0.0.1:429",
+    "Error: tcp connect error: Connection refused (os error 61)",
+    GROK_BUILD_REFUSED_PROXY,
+  ])("reports a refused connection as a connection failure: %s", async (raw) => {
+    executeCommandMock.mockRejectedValueOnce(new Error(raw));
+    await expect(executeGrokCLI({ prompt: "review" })).rejects.toThrow(
+      `Grok CLI could not connect: ${raw}. Check the network connection and any proxy settings`,
+    );
+    expect(executeCommandMock).toHaveBeenCalledOnce();
+  });
+
+  it("still reports a safety refusal that comes with a refused connection", async () => {
+    executeCommandMock.mockRejectedValueOnce(
+      new Error("Error: connect ECONNREFUSED 127.0.0.1:8080\nError: request refused by content policy"),
+    );
+    await expect(executeGrokCLI({ prompt: "review" })).rejects.toThrow(/^Grok refused the request for safety/);
   });
 
   it("classifies sandbox startup failures as harness failures before auth, quota, or safety matching", async () => {

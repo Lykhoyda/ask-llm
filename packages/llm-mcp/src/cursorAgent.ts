@@ -65,6 +65,9 @@ function redactCursorSecrets(message: string): string {
 const CURSOR_QUOTA_MESSAGE =
   "Cursor Agent quota or spend limit was reached. Check Cursor usage settings. Ask LLM does not enable on-demand spend, raise limits, or retry another model/provider.";
 
+// Node's code with its endpoint, and the operating system's words.
+const REFUSED_CONNECTION = /econnrefused(?: \S+:\d+)?|connection ?refused/g;
+
 function classifyCursorError(error: unknown, model: string, promptViaStdin = false): Error {
   const detail = redactCursorSecrets(stripVTControlCharacters(error instanceof Error ? error.message : String(error)));
   // The local timer's own text, not the CLI's: its advice and its limit, such as 401.5ms, name no cause.
@@ -77,7 +80,9 @@ function classifyCursorError(error: unknown, model: string, promptViaStdin = fal
   const backendStartup = rawLower.match(
     /^(?:failed to load models: \[unavailable\] connect econnrefused [\da-f:.]+:\d+|(?:✗ )?failed to reach the cursor api\.(?: if you are behind a corporate proxy, set the https_proxy environment variable\.)?)(?:\r?\n|$)/m,
   );
-  const lower = backendStartup ? rawLower.replace(backendStartup[0], "") : rawLower;
+  const afterStartup = backendStartup ? rawLower.replace(backendStartup[0], "") : rawLower;
+  // Without these words a refused connection is no refusal and its port no status; other failures keep precedence.
+  const lower = afterStartup.replace(REFUSED_CONNECTION, "");
   if (lower.includes("not found") || lower.includes("enoent")) {
     return new Error(
       "Cursor Agent harness is unavailable. Install Cursor CLI and verify `agent --version`. No provider or model fallback was attempted.",
@@ -115,6 +120,11 @@ function classifyCursorError(error: unknown, model: string, promptViaStdin = fal
   if (backendStartup) {
     return new Error(
       "Cursor Agent backend is unreachable during startup. Check the Cursor API endpoint and network/proxy settings, then retry. No fallback was attempted.",
+    );
+  }
+  if (lower !== afterStartup) {
+    return new Error(
+      `Cursor Agent could not connect: ${detail}. Check the network connection and any proxy settings, then retry. No fallback was attempted.`,
     );
   }
   if (promptViaStdin && lower.includes("prompt")) {

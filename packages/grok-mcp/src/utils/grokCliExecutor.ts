@@ -70,6 +70,9 @@ const SANDBOX_STARTUP_FAILURE = [
   ),
 ];
 
+// Node's code with its endpoint, the operating system's words, and what Grok Build 1.0.70 prints for a refused proxy.
+const CONNECTION_FAILURE = /econnrefused(?: \S+:\d+)?|connection ?refused|error sending request for url \([^\s)]*\)/g;
+
 function isPresent(value: string | undefined): value is string {
   return value !== undefined && value.length > 0;
 }
@@ -141,7 +144,10 @@ function classifyCliError(error: unknown, model: string, promptFile = false): Er
   if (detail.startsWith("Command timed out")) {
     return new Error(`Grok CLI harness failed: ${detail}. No fallback was attempted.`);
   }
-  const lower = detail.toLowerCase();
+  // Grok Build's JSON error names the working folder, whose name says nothing about the cause.
+  const rawLower = detail.toLowerCase().replace(/"cwd":"(?:[^"\\]|\\.)*"?/g, "");
+  // Without these words a refused connection is no refusal and its port no status; other failures keep precedence.
+  const lower = rawLower.replace(CONNECTION_FAILURE, "");
   if (
     lower.includes("enoent") ||
     (lower.includes("not found") && (lower.includes("grok") || lower.includes("command")))
@@ -157,9 +163,9 @@ function classifyCliError(error: unknown, model: string, promptFile = false): Er
   }
   // Before auth/quota/safety: a sandbox backend error such as "connection refused" names no model outcome.
   if (
-    SANDBOX_STARTUP_FAILURE.some((failure) => failure.test(lower)) ||
-    lower.includes("docker.sock") ||
-    lower.includes("docker daemon")
+    SANDBOX_STARTUP_FAILURE.some((failure) => failure.test(rawLower)) ||
+    rawLower.includes("docker.sock") ||
+    rawLower.includes("docker daemon")
   ) {
     return new Error(
       `Grok CLI harness failed: the read-only sandbox could not start, so no request reached Grok and this is not a safety refusal: ${detail}. Check the sandbox backend Grok Build uses on this machine (for example its Docker socket) and retry. No fallback was attempted.`,
@@ -186,6 +192,11 @@ function classifyCliError(error: unknown, model: string, promptFile = false): Er
   }
   if (["safety", "policy", "refus"].some((part) => lower.includes(part))) {
     return new Error(`${ERROR_MESSAGES.SAFETY_REFUSAL} Harness: Grok CLI.`);
+  }
+  if (lower !== rawLower) {
+    return new Error(
+      `Grok CLI could not connect: ${detail}. Check the network connection and any proxy settings, then retry. No fallback was attempted.`,
+    );
   }
   return new Error(`Grok CLI harness failed: ${detail}. No fallback was attempted.`);
 }

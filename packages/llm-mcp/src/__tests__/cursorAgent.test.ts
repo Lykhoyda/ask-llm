@@ -198,6 +198,29 @@ describe("model-neutral Cursor Agent harness", () => {
     expect(executeCommandMock).toHaveBeenCalledOnce();
   });
 
+  // A refused connection once told people to rewrite a harmless prompt, because ECONNREFUSED contains "refus".
+  it.each([
+    "Error: connect ECONNREFUSED 127.0.0.1:8080",
+    "Error: connect ECONNREFUSED ::1:403",
+    "Error: connect ECONNREFUSED 127.0.0.1:429",
+    "Error: tcp connect error: Connection refused (os error 61)",
+  ])("reports a refused connection as a connection failure: %s", async (raw) => {
+    executeCommandMock.mockRejectedValueOnce(new Error(raw));
+    await expect(executeCursorAgent({ provider: "grok", model: "grok-4.7-high", prompt: "review" })).rejects.toThrow(
+      `Cursor Agent could not connect: ${raw}. Check the network connection and any proxy settings`,
+    );
+    expect(executeCommandMock).toHaveBeenCalledOnce();
+  });
+
+  it("still reports a safety refusal that comes with a refused connection", async () => {
+    executeCommandMock.mockRejectedValueOnce(
+      new Error("Error: connect ECONNREFUSED 127.0.0.1:8080\nError: request refused by content policy"),
+    );
+    await expect(executeCursorAgent({ provider: "grok", model: "grok-4.7-high", prompt: "review" })).rejects.toThrow(
+      /^Cursor Agent returned a safety refusal/,
+    );
+  });
+
   it.each([
     CURSOR_API_STARTUP_FAILURE,
     CURSOR_API_STARTUP_FAILURE_ANSI,
