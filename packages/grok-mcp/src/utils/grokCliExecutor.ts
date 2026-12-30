@@ -71,7 +71,8 @@ const SANDBOX_STARTUP_FAILURE = [
 ];
 
 // Node's code with its endpoint, the operating system's words, and what Grok Build 1.0.70 prints for a refused proxy.
-const CONNECTION_FAILURE = /econnrefused(?: \S+:\d+)?|connection ?refused|error sending request for url \([^\s)]*\)/g;
+const CONNECTION_FAILURE =
+  /econnrefused(?: [\w.:[\]%-]+:\d+)?|connection ?refused|error sending request for url \([^\s)"]*\)/g;
 
 function isPresent(value: string | undefined): value is string {
   return value !== undefined && value.length > 0;

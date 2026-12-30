@@ -212,10 +212,11 @@ describe("model-neutral Cursor Agent harness", () => {
     expect(executeCommandMock).toHaveBeenCalledOnce();
   });
 
-  it("still reports a safety refusal that comes with a refused connection", async () => {
-    executeCommandMock.mockRejectedValueOnce(
-      new Error("Error: connect ECONNREFUSED 127.0.0.1:8080\nError: request refused by content policy"),
-    );
+  it.each([
+    "Error: connect ECONNREFUSED 127.0.0.1:8080\nError: request refused by content policy",
+    '{"error":"connect ECONNREFUSED 127.0.0.1:8080","reason":"content_policy","status":500}',
+  ])("still reports a safety refusal that comes with a refused connection: %s", async (raw) => {
+    executeCommandMock.mockRejectedValueOnce(new Error(raw));
     await expect(executeCursorAgent({ provider: "grok", model: "grok-4.7-high", prompt: "review" })).rejects.toThrow(
       /^Cursor Agent returned a safety refusal/,
     );

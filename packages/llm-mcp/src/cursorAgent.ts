@@ -66,7 +66,7 @@ const CURSOR_QUOTA_MESSAGE =
   "Cursor Agent quota or spend limit was reached. Check Cursor usage settings. Ask LLM does not enable on-demand spend, raise limits, or retry another model/provider.";
 
 // Node's code with its endpoint, and the operating system's words.
-const REFUSED_CONNECTION = /econnrefused(?: \S+:\d+)?|connection ?refused/g;
+const REFUSED_CONNECTION = /econnrefused(?: [\w.:[\]%-]+:\d+)?|connection ?refused/g;
 
 function classifyCursorError(error: unknown, model: string, promptViaStdin = false): Error {
   const detail = redactCursorSecrets(stripVTControlCharacters(error instanceof Error ? error.message : String(error)));
