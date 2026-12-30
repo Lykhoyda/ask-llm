@@ -289,6 +289,8 @@ export function classifyProviderFailure(error: unknown): ProviderFailureKind {
   const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
 
   if (message.startsWith("grok cli harness failed: the read-only sandbox could not start,")) return "unavailable";
+  // Both quote the CLI's own text, in which a port or a folder name can read as a status or a quota.
+  if (/^(?:grok cli|cursor agent) could not connect:/.test(message)) return "unavailable";
   if (
     message.startsWith(
       "antigravity (agy) hit --print-timeout and returned a truncated answer instead of a complete response.",

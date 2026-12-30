@@ -246,6 +246,10 @@ describe("classifyProviderFailure", () => {
     // A local limit is not an HTTP status, also when a decimal point sets its digits apart.
     ["Command timed out after 0s (current: 403.5ms)", "timeout"],
     ["Grok CLI harness failed: Command timed out after 0s (current: 401.5ms). No fallback was attempted.", "timeout"],
+    // A refused connection is no failed sign-in or used-up quota, whatever port or folder its text names.
+    ["Grok CLI could not connect: Error: connect ECONNREFUSED 127.0.0.1:403. Check the network", "unavailable"],
+    ['Grok CLI could not connect: {"type":"error","cwd":"/work/quota-service"}. Check the network', "unavailable"],
+    ["Cursor Agent could not connect: Error: connect ECONNREFUSED 127.0.0.1:429. Check the network", "unavailable"],
     ["Antigravity invocation lock remained busy", "unavailable"],
     ["provider is not loaded", "unavailable"],
     ["unexpected provider failure", "unavailable"],
