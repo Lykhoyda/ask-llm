@@ -171,6 +171,21 @@ describe("Grok CLI harness", () => {
     expect(executeCommandMock).toHaveBeenCalledTimes(7);
   });
 
+  // ADR-231's rule for 429, applied to the sign-in statuses: only the number on its own is one. The local timer's
+  // text never is.
+  it.each([
+    ["HTTP 401", /^Grok CLI authentication failed/],
+    ["HTTP 403 Forbidden", /^Grok CLI authentication failed/],
+    ["connect ETIMEDOUT 127.0.0.1:40310", /^Grok CLI harness failed: connect ETIMEDOUT/],
+    ["Command timed out after 401s (current: 401000ms)", /^Grok CLI harness failed: Command timed out/],
+    ["Command timed out after 0s (current: 403ms)", /^Grok CLI harness failed: Command timed out/],
+    ["Command timed out after 0s (current: 401.5ms)", /^Grok CLI harness failed: Command timed out/],
+  ])("tells a failed sign-in from other digits: %s", async (raw, message) => {
+    executeCommandMock.mockRejectedValueOnce(new Error(raw));
+    await expect(executeGrokCLI({ prompt: "review" })).rejects.toThrow(message);
+    expect(executeCommandMock).toHaveBeenCalledOnce();
+  });
+
   it("classifies sandbox startup failures as harness failures before auth, quota, or safety matching", async () => {
     for (const raw of [
       "Error: failed to start read-only sandbox: sandbox policy could not be applied",

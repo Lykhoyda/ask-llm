@@ -300,6 +300,8 @@ export function classifyProviderFailure(error: unknown): ProviderFailureKind {
     message.startsWith("antigravity (agy) failed before returning a complete response.")
   )
     return "unavailable";
+  // The local command timer's text, bare or as Grok CLI reports it: its limit can read as a status, such as 401.5ms.
+  if (/^(?:grok cli harness failed: )?command timed out/.test(message)) return "timeout";
   if (matchesAny(message, AUTH_FAILURE_SIGNALS)) return "auth_failed";
   if (matchesAny(message, QUOTA_FAILURE_SIGNALS)) return "rate_limited";
   if (matchesAny(message, TIMEOUT_FAILURE_SIGNALS)) return "timeout";

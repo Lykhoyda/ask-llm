@@ -67,6 +67,10 @@ const CURSOR_QUOTA_MESSAGE =
 
 function classifyCursorError(error: unknown, model: string, promptViaStdin = false): Error {
   const detail = redactCursorSecrets(stripVTControlCharacters(error instanceof Error ? error.message : String(error)));
+  // The local timer's own text, not the CLI's: its advice and its limit, such as 401.5ms, name no cause.
+  if (detail.startsWith("Command timed out")) {
+    return new Error(`Cursor Agent harness failed: ${detail}. No fallback was attempted.`);
+  }
   const rawLower = detail.toLowerCase();
   // Recognize only Cursor's captured backend-startup lines, not generic network failures.
   // Remove only that complete line so mixed account/model/policy failures retain their precedence.
@@ -81,7 +85,10 @@ function classifyCursorError(error: unknown, model: string, promptViaStdin = fal
   }
   // A model's explicit weekly exclusion is more specific than an accompanying 403.
   if (lower.includes("not included in your weekly usage")) return new Error(CURSOR_QUOTA_MESSAGE);
-  if (["unauthorized", "authentication", "login", "api key", "401", "403"].some((part) => lower.includes(part))) {
+  if (
+    /\b40[13]\b/.test(lower) ||
+    ["unauthorized", "authentication", "login", "api key"].some((part) => lower.includes(part))
+  ) {
     return new Error(
       "Cursor Agent authentication failed. Run `agent login` or configure CURSOR_API_KEY. Credentials were not logged or returned. No fallback was attempted.",
     );
