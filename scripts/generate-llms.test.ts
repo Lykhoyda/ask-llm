@@ -49,7 +49,7 @@ it.each([
   ],
   [
     "<SetupTabs />\n[Review](/start/first-review)",
-    "See the install command above; select your host, inspect the preview, and confirm.\n[Review](https://lykhoyda.github.io/ask-llm/start/first-review)",
+    "New here? Use Full setup above (`npm i -g @ask-llm/mcp && ask-llm setup`); press Enter in the grouped host picker to apply ticked hosts, or run `ask-llm setup --dry-run` to preview first.\n[Review](https://lykhoyda.github.io/ask-llm/start/first-review)",
   ],
 ])("generates readable text for %s", (input, expected) => {
   writeFileSync(join(fixture, "apps/docs/start/install.md"), `# Fixture\n\n${input}\n`);
