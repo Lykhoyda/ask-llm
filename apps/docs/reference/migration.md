@@ -128,7 +128,7 @@ New installations use the unified `ask-llm` tool with `provider` instead of thes
 | `@ask-llm/claude-mcp` | `ask-claude` (`model`, `sessionId`, `includeDirs`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "claude"` |
 | `@ask-llm/grok-mcp` | `ask-grok` (`model`, `harness`, `reasoningEffort`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "grok"` |
 | `@ask-llm/antigravity-mcp` | `ask-antigravity` (`sessionId`, `includeDirs`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "antigravity"` |
-| `@ask-llm/ollama-mcp` | `ask-ollama` (`sessionId`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "ollama"` |
+| `@ask-llm/ollama-mcp` | `ask-ollama` (`model`, `sessionId`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "ollama"` |
 | `@ask-llm/gemini-mcp` | `ask-gemini` (`prompt`, `model`, `sessionId`), `ask-gemini-edit`, `fetch-chunk`, `get-usage-stats`, `ping` | `ask-llm` with `provider: "gemini"` (deprecated; use `provider: "antigravity"`) |
 
 ### Earlier Pi npm installation

@@ -18,11 +18,13 @@ Gemini CLI ships a sandboxed code-execution environment that lets the model writ
 Gemini CLI sandbox mode requires the same [account eligibility](/providers/gemini) as other Gemini CLI calls.
 :::
 
+<span id="why-isn-t-there-a-sandbox-parameter-on-ask-gemini-anymore"></span>
+
 ## Why isn't there a `sandbox` parameter on Gemini MCP calls?
 
-`ask-llm` with `provider: "gemini"` has no `sandbox` parameter; use `ask-llm` with `provider: "gemini"` for read-only consultations and analysis. Keeping `sandbox` out of the MCP tool schema reduces noise and LLM-induced parameter hallucinations for a niche feature most users do not need.
+The unified `ask-llm` tool has a `sandbox` parameter, but it works only with `provider: "codex"` and is refused when `provider` is `"gemini"` (the legacy `ask-gemini` tool omitted `sandbox` too). Keeping Gemini's sandbox out of the MCP tool schema reduces noise and parameter hallucinations for a niche feature most users do not need.
 
-The underlying executor still supports sandbox mode programmatically; only the MCP-facing schema omits it.
+The underlying Gemini executor still supports sandbox mode programmatically; only the MCP-facing schema omits Gemini sandbox control.
 
 ## How to use sandbox mode today
 

@@ -2,6 +2,8 @@
 
 > Second opinions for coding agents. Get a second opinion on your code or plan, inside your coding assistant, using the model subscriptions you already have.
 
+These docs follow the `main` branch and may describe changes not yet published on npm; see [What is not released yet](https://lykhoyda.github.io/ask-llm/unreleased.html).
+
 For individual developers and small teams who already use a coding assistant and another model subscription. Review changes or challenge a plan without API keys, copy-paste, or leaving the session.
 
 Install on Linux or macOS with Node.js 24+. Setup opens one grouped host picker with every found host ticked; press Enter to apply the ticked ones (use `--dry-run` or `--verbose` to see each command):
@@ -271,21 +273,21 @@ Source: https://lykhoyda.github.io/ask-llm/compatibility/hosts.html
 
 A host is the coding assistant you work in. A provider is the model you consult. The matrix below is kept equal to the canonical [HOST-PARITY matrix](https://github.com/Lykhoyda/ask-llm/blob/main/docs/HOST-PARITY.md); `ask-llm doctor` prints the rows for installed hosts.
 
-Every host forwards all `ask-llm` options unchanged (provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected). Every MCP host exposes `ask-llm`, `multi-llm`, `ask-cursor-agent`, `ping`, `get-usage-stats`, and `diagnose` plus `ask-llm doctor`, and runs reviews inline unless noted below.
+Every host forwards all `ask-llm` options unchanged (provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected). Every MCP host exposes `ask-llm`, `multi-llm`, `ask-cursor-agent`, `ping`, `get-usage-stats`, and `diagnose` plus `ask-llm doctor`. Pi registers native `ask-llm`, `multi-llm`, and `ask-cursor-agent` with the MCP input schemas, `ask-codex-write` for file writing, and deprecated `ask-codex`, `ask-gemini`, `ask-grok`, `ask-ollama`, `ask-antigravity`, and `ask-multi` aliases, with `ask-llm doctor` only (no `diagnose` tool). Reviews run inline everywhere except Claude Code, which ships isolated reviewer agents in its plugin (Claude Desktop has none).
 
 
 
-| Host | Tools & diagnostics | Skills | Pairing & Stop gate |
+| Host | Skills | Pairing | Stop gate |
 |---|---|---|---|
-| Claude Code | MCP + doctor | Claude plugin (isolated reviewer agents) | Per-edit hooks (off until marker + private allowlist); opt-in `blockOn: HIGH` Stop gate |
-| Codex | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Cursor | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Antigravity | MCP + doctor | `~/.gemini/config/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Grok Build | MCP + doctor | `~/.grok/skills` | Manual per-edit hook (Codex or Claude, off without marker); no Stop gate |
-| Gemini | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Pi | Native tools + `ask-codex-write` + legacy aliases; doctor only | `~/.agents/skills` | Per-edit advisory review (trust + marker + `/codex-pair` consent); non-blocking |
-| Claude Desktop | MCP + doctor | None (tools only) | None |
-| OpenCode | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
+| Claude Code | the Claude plugin, installed by `ask-llm setup` | per-edit codex-pair hooks from the plugin, off until the project has a marker and you add it to your private allowlist | blocks the turn on a HIGH codex-pair finding only with `blockOn: HIGH` |
+| Codex | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Cursor | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Antigravity | `~/.gemini/config/skills`, copied by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Grok Build | `~/.grok/skills`, filled by `ask-llm setup` | per-edit pair hook by manual registration; Codex default or opt-in Claude; off without the marker | none |
+| Gemini | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Pi | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | per-edit Codex or Claude advisory review with project trust, a marker and reviewer-specific `/codex-pair` consent | none; codex-pair findings are non-blocking |
+| Claude Desktop | none (tools only) | none | none |
+| OpenCode | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
 
 
 ## MCP protocol compatibility
@@ -1241,6 +1243,9 @@ Some Claude Code installations don't auto-invoke plugin-declared PostToolUse hoo
 
 **Quick diagnostic**: edit any file under your marker-anchored project. If `.codex-pair/log.jsonl` mtime doesn't advance within ~60s, you're hitting the dispatch bug.
 
+<span id="form-a-plugin-maintainer-you-re-working-on-the-ask-llm-repo-itself"></span>
+<span id="form-b-plugin-user-you-installed-via-marketplace"></span>
+
 **Workaround**: add a `hooks.PostToolUse` block to your **project-local** `.claude/settings.local.json` (per-developer; gitignored by convention) that invokes the hook script directly, bypassing the plugin-dispatch path. (Contributors working on the `ask-llm` repository itself can use the local source-tree form in [`docs/CONTRIBUTING.md`](https://github.com/Lykhoyda/ask-llm/blob/main/docs/CONTRIBUTING.md#local-codex-pair-hook-workaround).)
 
 Resolve the highest semver-sorted version from the cache at invocation time with Node's cross-platform numeric sort, so the workaround keeps working across plugin updates without relying on GNU-only `sort -V`:
@@ -1264,6 +1269,8 @@ Resolve the highest semver-sorted version from the cache at invocation time with
 ```
 
 The Node command picks the highest numeric semver directory under the cache and passes the hook payload through inherited stdin. It is a silent no-op if no install is present.
+
+<span id="after-either-form"></span>
 
 #### After adding the workaround
 
@@ -1357,11 +1364,13 @@ Gemini CLI ships a sandboxed code-execution environment that lets the model writ
 Gemini CLI sandbox mode requires the same [account eligibility](https://lykhoyda.github.io/ask-llm/providers/gemini) as other Gemini CLI calls.
 :::
 
+<span id="why-isn-t-there-a-sandbox-parameter-on-ask-gemini-anymore"></span>
+
 ## Why isn't there a `sandbox` parameter on Gemini MCP calls?
 
-`ask-llm` with `provider: "gemini"` has no `sandbox` parameter; use `ask-llm` with `provider: "gemini"` for read-only consultations and analysis. Keeping `sandbox` out of the MCP tool schema reduces noise and LLM-induced parameter hallucinations for a niche feature most users do not need.
+The unified `ask-llm` tool has a `sandbox` parameter, but it works only with `provider: "codex"` and is refused when `provider` is `"gemini"` (the legacy `ask-gemini` tool omitted `sandbox` too). Keeping Gemini's sandbox out of the MCP tool schema reduces noise and parameter hallucinations for a niche feature most users do not need.
 
-The underlying executor still supports sandbox mode programmatically; only the MCP-facing schema omits it.
+The underlying Gemini executor still supports sandbox mode programmatically; only the MCP-facing schema omits Gemini sandbox control.
 
 ## How to use sandbox mode today
 

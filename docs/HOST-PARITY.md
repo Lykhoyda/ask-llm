@@ -2,20 +2,20 @@
 
 Ask LLM gives every host the same tools, workflows and provider options where the host can carry them; each difference below is a deliberate host limit, not an oversight. Provider differences live in [PROVIDER-PARITY.md](PROVIDER-PARITY.md); this page covers hosts only. `ask-llm doctor` prints the rows for each installed host.
 
-Every host forwards all `ask-llm` options unchanged (provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected). Every MCP host exposes `ask-llm`, `multi-llm`, `ask-cursor-agent`, `ping`, `get-usage-stats`, and `diagnose` plus `ask-llm doctor`, and runs reviews inline unless noted below.
+Every host forwards all `ask-llm` options unchanged (provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected). Every MCP host exposes `ask-llm`, `multi-llm`, `ask-cursor-agent`, `ping`, `get-usage-stats`, and `diagnose` plus `ask-llm doctor`. Pi registers native `ask-llm`, `multi-llm`, and `ask-cursor-agent` with the MCP input schemas, `ask-codex-write` for file writing, and deprecated `ask-codex`, `ask-gemini`, `ask-grok`, `ask-ollama`, `ask-antigravity`, and `ask-multi` aliases, with `ask-llm doctor` only (no `diagnose` tool). Reviews run inline everywhere except Claude Code, which ships isolated reviewer agents in its plugin (Claude Desktop has none).
 
 <!-- HOST-PARITY:START (generated from packages/llm-mcp/src/hosts/parity.ts; host-parity.test.ts keeps them equal) -->
-| Host | Tools & diagnostics | Skills | Pairing & Stop gate |
+| Host | Skills | Pairing | Stop gate |
 |---|---|---|---|
-| Claude Code | MCP + doctor | Claude plugin (isolated reviewer agents) | Per-edit hooks (off until marker + private allowlist); opt-in `blockOn: HIGH` Stop gate |
-| Codex | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Cursor | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Antigravity | MCP + doctor | `~/.gemini/config/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Grok Build | MCP + doctor | `~/.grok/skills` | Manual per-edit hook (Codex or Claude, off without marker); no Stop gate |
-| Gemini | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
-| Pi | Native tools + `ask-codex-write` + legacy aliases; doctor only | `~/.agents/skills` | Per-edit advisory review (trust + marker + `/codex-pair` consent); non-blocking |
-| Claude Desktop | MCP + doctor | None (tools only) | None |
-| OpenCode | MCP + doctor | `~/.agents/skills` | On-demand `ask-llm-codex-pair` skill; no Stop gate |
+| Claude Code | the Claude plugin, installed by `ask-llm setup` | per-edit codex-pair hooks from the plugin, off until the project has a marker and you add it to your private allowlist | blocks the turn on a HIGH codex-pair finding only with `blockOn: HIGH` |
+| Codex | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Cursor | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Antigravity | `~/.gemini/config/skills`, copied by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Grok Build | `~/.grok/skills`, filled by `ask-llm setup` | per-edit pair hook by manual registration; Codex default or opt-in Claude; off without the marker | none |
+| Gemini | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Pi | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | per-edit Codex or Claude advisory review with project trust, a marker and reviewer-specific `/codex-pair` consent | none; codex-pair findings are non-blocking |
+| Claude Desktop | none (tools only) | none | none |
+| OpenCode | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
 <!-- HOST-PARITY:END -->
 
 ## Equal everywhere (tested)

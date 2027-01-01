@@ -17,8 +17,9 @@ function check(path: string) {
 
 function walk(directory: string, extension: string, exceptions: boolean) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    // Provider pages lead with setup but keep split-package tool reference for earlier installations.
-    if (exceptions && ["reference", "providers"].includes(entry.name)) continue;
+    // Reference/Migration keeps retired-package docs, providers name retired packages for migration pointers,
+    // and unreleased.html renders raw changesets that may mention retired packages.
+    if (exceptions && ["reference", "providers", "unreleased.html", "unreleased.md"].includes(entry.name)) continue;
     if (entry.name.startsWith(".")) continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) walk(path, extension, false);
@@ -36,4 +37,4 @@ if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);
 }
-console.log("Onboarding grep passed (Reference/Migration and provider reference are exempt).");
+console.log("Onboarding grep passed (Reference/Migration, provider pages, and unreleased changes are exempt).");

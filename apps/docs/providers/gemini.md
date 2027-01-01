@@ -83,7 +83,6 @@ Restart your host after changing the server environment. With neither override, 
 ## Key Features
 
 - **Multi-turn sessions** via `sessionId` with native `--resume <id>`
-- **Include directories** for monorepo context (`includeDirs` parameter on `ask-gemini-edit`)
 - **Live progressive output:** assistant message deltas stream to MCP progress notifications, no frozen waits on long calls
 - **Structured AskResponse** via outputSchema for programmatic clients
 - **Automatic quota fallback** on `RESOURCE_EXHAUSTED`

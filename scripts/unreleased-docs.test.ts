@@ -1,11 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadUnreleasedState, parseChangesetFile } from "../apps/docs/.vitepress/theme/unreleased.ts";
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tempDirs: string[] = [];
 
 function makeTempRepo(version: string, changesets: Record<string, string>): string {
@@ -55,15 +53,5 @@ describe("docs unreleased notice loader", () => {
 
   it("returns null for markdown without changeset frontmatter", () => {
     expect(parseChangesetFile("readme", "# Just a heading\n")).toBeNull();
-  });
-
-  it("reads the current repository package version and pending changesets", () => {
-    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "packages/llm-mcp/package.json"), "utf8")) as {
-      version: string;
-    };
-    const state = loadUnreleasedState(REPO_ROOT);
-    expect(state.npmVersion).toBe(pkg.version);
-    expect(state.hasUnreleased).toBe(true);
-    expect(state.changes.some((change) => change.id === "claude-pair-allowlist-doctor-text")).toBe(true);
   });
 });

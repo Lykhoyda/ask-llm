@@ -344,6 +344,9 @@ Some Claude Code installations don't auto-invoke plugin-declared PostToolUse hoo
 
 **Quick diagnostic**: edit any file under your marker-anchored project. If `.codex-pair/log.jsonl` mtime doesn't advance within ~60s, you're hitting the dispatch bug.
 
+<span id="form-a-plugin-maintainer-you-re-working-on-the-ask-llm-repo-itself"></span>
+<span id="form-b-plugin-user-you-installed-via-marketplace"></span>
+
 **Workaround**: add a `hooks.PostToolUse` block to your **project-local** `.claude/settings.local.json` (per-developer; gitignored by convention) that invokes the hook script directly, bypassing the plugin-dispatch path. (Contributors working on the `ask-llm` repository itself can use the local source-tree form in [`docs/CONTRIBUTING.md`](https://github.com/Lykhoyda/ask-llm/blob/main/docs/CONTRIBUTING.md#local-codex-pair-hook-workaround).)
 
 Resolve the highest semver-sorted version from the cache at invocation time with Node's cross-platform numeric sort, so the workaround keeps working across plugin updates without relying on GNU-only `sort -V`:
@@ -367,6 +370,8 @@ Resolve the highest semver-sorted version from the cache at invocation time with
 ```
 
 The Node command picks the highest numeric semver directory under the cache and passes the hook payload through inherited stdin. It is a silent no-op if no install is present.
+
+<span id="after-either-form"></span>
 
 #### After adding the workaround
 

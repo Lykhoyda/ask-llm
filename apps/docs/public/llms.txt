@@ -2,6 +2,8 @@
 
 > Second opinions for coding agents. Get a second opinion on your code or plan, inside your coding assistant, using the model subscriptions you already have.
 
+These docs follow the `main` branch and may describe changes not yet published on npm; see [What is not released yet](https://lykhoyda.github.io/ask-llm/unreleased.html).
+
 For individual developers and small teams who already use a coding assistant and another model subscription. Review changes or challenge a plan without API keys, copy-paste, or leaving the session.
 
 Install on Linux or macOS with Node.js 24+. Setup opens one grouped host picker with every found host ticked; press Enter to apply the ticked ones (use `--dry-run` or `--verbose` to see each command):

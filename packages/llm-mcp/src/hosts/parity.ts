@@ -71,46 +71,13 @@ export function parityRowsFor(id: HostId): Record<ParityRow, string> {
   return Object.fromEntries(PARITY_ROWS.map((name) => [name, HOST_PARITY[name][id]])) as Record<ParityRow, string>;
 }
 
-interface ParityTableSummary {
-  toolsAndDiagnostics: string;
-  skills: string;
-  pairingAndStopGate: string;
-}
-
-const DEFAULT_TABLE_SUMMARY: ParityTableSummary = {
-  toolsAndDiagnostics: "MCP + doctor",
-  skills: "`~/.agents/skills`",
-  pairingAndStopGate: "On-demand `ask-llm-codex-pair` skill; no Stop gate",
-};
-
-const TABLE_OVERRIDES: Partial<Record<HostId, Partial<ParityTableSummary>>> = {
-  claude: {
-    skills: "Claude plugin (isolated reviewer agents)",
-    pairingAndStopGate: "Per-edit hooks (off until marker + private allowlist); opt-in `blockOn: HIGH` Stop gate",
-  },
-  agy: {
-    skills: "`~/.gemini/config/skills`",
-  },
-  grok: {
-    skills: "`~/.grok/skills`",
-    pairingAndStopGate: "Manual per-edit hook (Codex or Claude, off without marker); no Stop gate",
-  },
-  pi: {
-    toolsAndDiagnostics: "Native tools + `ask-codex-write` + legacy aliases; doctor only",
-    pairingAndStopGate: "Per-edit advisory review (trust + marker + `/codex-pair` consent); non-blocking",
-  },
-  "claude-desktop": {
-    skills: "None (tools only)",
-    pairingAndStopGate: "None",
-  },
-};
+const TABLE_COLUMNS = ["skills", "pairing", "Stop gate"] as const;
 
 export function renderParityTable(): string {
-  const header = "| Host | Tools & diagnostics | Skills | Pairing & Stop gate |";
+  const header = "| Host | Skills | Pairing | Stop gate |";
   const divider = "|---|---|---|---|";
-  const rows = PARITY_HOSTS.map(({ id, name }) => {
-    const summary = { ...DEFAULT_TABLE_SUMMARY, ...TABLE_OVERRIDES[id] };
-    return `| ${name} | ${summary.toolsAndDiagnostics} | ${summary.skills} | ${summary.pairingAndStopGate} |`;
-  });
+  const rows = PARITY_HOSTS.map(
+    ({ id, name }) => `| ${name} | ${TABLE_COLUMNS.map((column) => HOST_PARITY[column][id]).join(" | ")} |`,
+  );
   return [header, divider, ...rows].join("\n");
 }
