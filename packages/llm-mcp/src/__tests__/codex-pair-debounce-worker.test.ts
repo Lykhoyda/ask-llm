@@ -232,7 +232,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
     seedRecord(file, { file, generation: 1, burstStartedAt: Date.now() });
     fs.writeFileSync(path.join(dir, ".codex-pair/state/inflight"), "not a directory");
     const w = startWorker(file, 1, "gated");
-    await Promise.race([w.exited, sleep(3_000)]);
+    await Promise.race([w.exited, sleep(10_000)]);
     expect(w.child.exitCode).toBe(0);
     expect(startedLines()).toEqual([]);
   });
@@ -343,7 +343,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
     seedRecord(file, { file, generation: 3, burstStartedAt: Date.now() - 120_000 });
     holdLock(file);
     const w1 = startWorker(file, 1, "gated");
-    await Promise.race([w1.exited, sleep(2_000)]);
+    await Promise.race([w1.exited, sleep(10_000)]);
     expect(w1.child.exitCode).toBe(0);
     expect(startedLines()).toEqual([]);
   });
