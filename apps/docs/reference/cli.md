@@ -11,8 +11,8 @@ description: Setup, removal, diagnostics and existing server modes.
 | `ask-llm setup` | Open one grouped host picker (found hosts ticked; deprecated Gemini CLI omitted), apply ticked hosts, print a quiet summary, and name [the reviewer that is ready](/operation/diagnostics) |
 | `ask-llm setup --verbose` | Show the full command preview, individual backup paths and generic client snippet alongside setup |
 | `ask-llm setup --dry-run --json` | Preview only; JSON is available only with `--dry-run` |
-| `ask-llm setup --host claude,cursor` | Limit the picker and changes to the named hosts (`--host gemini` still installs Gemini CLI) |
-| `ask-llm setup -y --host claude` | Install the picker's default hosts without asking (for scripted setup) |
+| `ask-llm setup --host claude,cursor` | Limit the picker and changes to the named hosts (`--host gemini` still connects Gemini CLI) |
+| `ask-llm setup -y --host claude` | Connect the picker's default hosts without asking (for scripted setup) |
 | `ask-llm remove` | Follow [Upgrade and remove](/start/upgrade-remove) for registration removal and separate workflow cleanup |
 | `ask-llm doctor` | Host, provider and environment diagnostics without inference, ending with the reviewer that is ready |
 | `ask-llm doctor --json` | Full structured report |

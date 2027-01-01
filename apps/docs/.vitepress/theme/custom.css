@@ -325,6 +325,11 @@ button:focus-visible {
 }
 
 /* ─── Home ─────────────────────────────────────── */
+.home-notice-wrap {
+  max-width: 960px;
+  margin: var(--space-6) auto 0;
+  padding: 0 var(--space-6);
+}
 .home-content { max-width: 960px; margin: 0 auto; padding: 0 var(--space-6) var(--space-16); }
 /* Scoped to .home-content so it outranks the global `.vp-doc h2` divider rule. */
 .home-content .home-h2 {

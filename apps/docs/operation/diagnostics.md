@@ -19,7 +19,7 @@ Ready: Codex, signed in.
 Not installed: Grok, Ollama, Antigravity
 ```
 
-Neither command makes a live call to check a sign-in. **Ready** means the provider's own CLI reports a signed-in account (or `--live` got an answer); quota and model access can still stop a review. **Likely ready** means the sign-in, API key or local model is unchecked, and the line says so. Both prefer a reviewer from another company than your assistant's. JSON and TOON output, and the provider-only `ask-llm-mcp doctor`, do not carry this ending.
+Neither command makes a live call to check a sign-in. **Ready** means the provider's own CLI reports a signed-in account (or `--live` got an answer); quota and model access can still stop a review. **Likely ready** means the sign-in, API key or local model is unchecked, and the line says so. Both prefer a reviewer from another company than your assistant's. See [Workflow names by host](/reference/skills#workflow-names-by-host) for how `ask-llm-review` is invoked in each assistant. JSON and TOON output, and the provider-only `ask-llm-mcp doctor`, do not carry this ending.
 
 The report distinguishes these states:
 

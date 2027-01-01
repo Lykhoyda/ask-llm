@@ -26,12 +26,20 @@ import TroubleshootingModal from '../.vitepress/components/TroubleshootingModal.
   preview="Provider CLI is not installed or not on PATH"
 >
 
-A provider CLI is missing or not on PATH. Install:
+A provider CLI is missing or not on PATH. Install and sign in:
 
 ```bash
 # Codex
-npm install -g @openai/codex
-# then follow the codex CLI's auth instructions
+npm install -g @openai/codex && codex login
+
+# Claude Code (for non-Claude hosts)
+npm install -g @anthropic-ai/claude-code && claude auth login
+
+# Antigravity (install agy >=1.5.9 from https://antigravity.google, then run agy once to sign in)
+agy --version
+
+# Grok (default xAI API uses XAI_API_KEY; Grok Build CLI uses grok login)
+grok login
 
 # Ollama (https://ollama.com)
 ollama pull qwen3.8:27b
@@ -67,12 +75,14 @@ If it's still failing:
       "command": "/absolute/path/to/ask-llm-mcp",
       "args": [],
       "env": {
-        "ASK_LLM_PATH": "/usr/local/bin:/opt/homebrew/bin:$HOME/.nvm/versions/node/v24.0.0/bin"
+        "ASK_LLM_PATH": "/usr/local/bin:/opt/homebrew/bin:/Users/you/.nvm/versions/node/v24.0.0/bin"
       }
     }
   }
 }
 ```
+
+Write the full path; JSON configuration does not expand `$HOME` or `~`.
 
 3. Restart your MCP client completely (not just reload).
 
@@ -119,17 +129,22 @@ Earlier cache-based registrations can contain stale package metadata. Use [Migra
   preview="Provider CLI isn't authenticated"
 >
 
-Each provider has its own auth flow:
+Each provider has its own auth flow (see [Authentication](/operation/authentication)):
 
-- **Gemini:** Sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](/providers/gemini). Individual access ended June 18, 2026. If you choose Antigravity through Ask LLM, check [Google's Antigravity terms and the local prerequisites](/providers/antigravity).
-- **Codex**: follow `codex` CLI's auth instructions (varies by version)
-- **Ollama**: no auth needed; Ollama just needs to be running locally
+- **Codex:** run `codex login`
+- **Claude:** run `claude auth login`
+- **Grok:** set `XAI_API_KEY` for the default `xai-api` route, or run `grok login` for Grok Build (`grok-cli`)
+- **Antigravity:** run `agy` once to sign in, and confirm [Google's Antigravity terms and the local prerequisites](/providers/antigravity)
+- **Ollama:** no auth needed; Ollama just needs to be running locally
+- **Gemini (deprecated, removed in the next major release):** run `gemini` once and sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](/providers/gemini). Individual access ended June 18, 2026.
 
 Verify each CLI works directly before blaming the MCP server:
 
 ```bash
-gemini "Hello"
-codex exec --skip-git-repo-check "Hello"
+codex login status
+claude auth status
+grok models
+agy --version
 curl http://localhost:11434/api/tags    # Ollama
 ```
 
@@ -154,32 +169,27 @@ If both the default model and its fallback hit quota, the call fails with both e
   preview="Provider call exceeded the per-provider wall-clock timeout"
 >
 
-Defaults differ by provider: **codex 800s** (reasoning models routinely take 5–10 min on substantive prompts), **gemini 210s** (stream-json emits tokens incrementally, usually fast enough). Resolution ladder: per-provider env var > `GMCPT_TIMEOUT_MS` > provider default.
+Defaults differ by provider: **codex 800s** (reasoning models routinely take 5–10 min on substantive prompts), **claude 600s**, **grok 600s**, **cursor-harness 600s**, **ollama 600s**, **antigravity 300s** (900s for `gemini-4-carbon-high`), and **gemini 210s** (deprecated). Resolution ladder: per-provider env var > `GMCPT_TIMEOUT_MS` > provider default.
 
 For long analyses (large diffs, deep Codex reasoning):
 
-1. **Override codex's timeout** when only codex is slow:
+1. **Override a single provider's timeout** when only one route is slow (for example `ASK_CODEX_TIMEOUT_MS`, `ASK_CLAUDE_TIMEOUT_MS`, `ASK_GROK_TIMEOUT_MS`, `ASK_CURSOR_TIMEOUT_MS`, `ASK_OLLAMA_TIMEOUT_MS`, `ASK_ANTIGRAVITY_TIMEOUT_MS`, or `ASK_GEMINI_TIMEOUT_MS`):
    ```json
    { "env": { "ASK_CODEX_TIMEOUT_MS": "1200000" } }   // 20 minutes
    ```
 
-2. **Override gemini's timeout** independently:
+2. **Lift every provider at once** with the global override:
    ```json
-   { "env": { "ASK_GEMINI_TIMEOUT_MS": "600000" } }   // 10 minutes
+   { "env": { "GMCPT_TIMEOUT_MS": "1200000" } }       // applies to every provider
    ```
 
-3. **Lift both at once** with the global override (kept for backward compatibility):
-   ```json
-   { "env": { "GMCPT_TIMEOUT_MS": "1200000" } }       // applies to gemini AND codex
-   ```
+3. **For multi-provider review skills** (`ask-llm-multi-review`, `ask-llm-brainstorm`), large diffs may take 5–15 min; use the diff size policy in those skills (filter docs/binaries, truncate above 150KB) to keep them tractable.
 
-4. **For multi-provider review skills** (`/multi-review`, `/brainstorm`), large diffs may take 5–15 min; use the diff size policy in those skills (filter docs/binaries, truncate above 150KB) to keep them tractable.
-
-5. **For very large prompts**, consider splitting the work or using `ask-gemini` with `includeDirs` instead of one giant prompt.
+4. **For very large prompts**, consider splitting the work or using `ask-llm` with provider `codex`, `claude`, or `antigravity` and `includeDirs` instead of one giant prompt.
 
 Note: Claude Desktop has its own client-side timeout (~4 min on some setups) that runs independently of the server. Raising server-side timeouts past that gives the REPL and direct executor calls more headroom but won't help Claude Desktop sessions specifically.
 
-To check the resolved per-provider timeouts on your machine, run `ask-llm:diagnose`; its `Timeouts:` line shows the effective values for both codex and gemini.
+To check the resolved per-provider timeouts on your machine, run `ask-llm doctor` or `ask-llm:diagnose`; its `Timeouts:` line shows the effective values for `codex`, `claude`, `grok`, `cursor-harness`, and `gemini`.
 
 </TroubleshootingModal>
 
@@ -217,9 +227,7 @@ The brainstorm-coordinator agent uses the correct pattern (single foreground blo
   preview="MCP message size limits or executor timeout"
 >
 
-For Gemini, large responses are chunked automatically; Claude can call `fetch-chunk` to retrieve subsequent chunks from the cached response.
-
-For Codex / Ollama, very large responses can hit the MCP message limit. Workarounds:
+Very large responses can hit the MCP message limit. Workarounds:
 
 - Ask for shorter responses ("3 bullets max", "1-paragraph summary")
 - Split the work; run the prompt twice with narrower scope

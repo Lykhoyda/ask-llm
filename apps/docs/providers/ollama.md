@@ -1,21 +1,21 @@
 ---
-description: Run local LLMs via Ollama for fully private AI code review. No API keys, zero cost, and data never leaves your machine.
+description: Run local LLMs via Ollama for private AI code review. No API keys, zero cost, and data stays on your machine with a local OLLAMA_HOST.
 ---
 
 # Ollama
 
 <ProviderStatus provider="ollama" />
 
-Run local LLMs via Ollama's HTTP API. No API keys needed, fully private, zero cost. Uses native `fetch` against Ollama's local server.
+Run local LLMs via Ollama's HTTP API. No API keys needed, zero cost, and data stays on your machine with a local `OLLAMA_HOST`. Uses native `fetch` against the configured Ollama server.
 
-> **Best for:** private, air-gapped review of code that can't leave your machine: zero cost, no API keys, works offline.
-> **Not for:** frontier-level reasoning. Local 7B models are weaker than hosted frontier models; use Codex when you need maximum capability.
+> **Best for:** private, air-gapped review of code that can't leave your machine (with a local `OLLAMA_HOST`): zero cost, no API keys, works offline.
+> **Not for:** frontier-level reasoning. Local models are weaker than hosted frontier models; use Codex when you need maximum capability.
 
 ## Installation
 
 <InstallSnippet provider="ollama" />
 
-Setup registers the unified Ask LLM server, which consults Ollama through the `ask-llm` tool with `provider: "ollama"`. The tools listed below belong to the retired standalone `@ask-llm/ollama-mcp` server, which is no longer published; `ask-llm` with `provider: "ollama"` reaches the same provider. See [Migration](/reference/migration) to move an earlier installation to the setup registration.
+Setup registers the unified Ask LLM server, which consults Ollama through the `ask-llm` tool with `provider: "ollama"`. The standalone `@ask-llm/ollama-mcp` server is retired; see [Migration](/reference/migration#retired-standalone-tool-tables) for its legacy tool table.
 
 ## Prerequisites
 
@@ -29,13 +29,13 @@ ollama pull qwen3.8:27b
 
 ## Tools
 
-| Tool | Purpose |
-|------|---------|
-| `ask-ollama` | Send prompts to local Ollama via HTTP. Optional `sessionId` for multi-turn; server-side conversation replay since Ollama has no native session support |
-| `get-usage-stats` | Per-session token totals + breakdowns. In-memory |
-| `ping` | Lists locally available Ollama models via /api/tags |
+Call the unified `ask-llm` tool with `provider: "ollama"`:
 
-`ask-ollama` returns both human-readable text and a structured `AskResponse` (provider, response, model, sessionId, usage) via MCP `outputSchema`; programmatic clients can extract the sessionId and usage fields directly without parsing the response footer. Pass `sessionId: ""` (empty string) to start a fresh session and have the executor return a new UUID.
+```json
+{ "provider": "ollama", "prompt": "Review this function for edge cases." }
+```
+
+Optional parameters for Ollama: `model` (any model you have pulled) and `sessionId` (server-side conversation replay; pass `sessionId: ""` to start a fresh session and receive a new UUID). Calls return both human-readable text and a structured `AskResponse` (provider, response, model, sessionId, usage) via MCP `outputSchema`. Use `get-usage-stats` and `ping` on the unified server; see [Migration](/reference/migration#retired-standalone-tool-tables) for the retired `@ask-llm/ollama-mcp` tool names.
 
 ## Models
 
@@ -62,7 +62,7 @@ Each turn replays the full prior conversation (input tokens grow linearly with d
 ## Key Features
 
 - **No API keys** required
-- **Fully local** and private, nothing leaves your machine
+- **Local and private** — stays on your machine with a local `OLLAMA_HOST` (a remote `OLLAMA_HOST` sends code to that server)
 - **Zero cost** per query
 - **Server-side session continuity** with hardened storage
 - **Model auto-detection** via `/api/tags` endpoint

@@ -499,5 +499,8 @@ describe("host parity matrix", () => {
     const doc = readFileSync(new URL("../../../../docs/HOST-PARITY.md", import.meta.url), "utf8");
     const published = doc.split(/<!-- HOST-PARITY:(?:START[^>]*|END) -->/)[1]?.trim();
     expect(published).toBe(renderParityTable());
+    expect(HOST_PARITY.pairing.claude).toContain("private allowlist");
+    expect(HOST_PARITY.pairing.claude).not.toContain("`/codex-pair` consent");
+    expect(published?.split("\n")[0]).toBe("| Host | Tools & diagnostics | Skills | Pairing & Stop gate |");
   });
 });

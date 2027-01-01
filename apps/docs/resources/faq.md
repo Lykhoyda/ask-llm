@@ -18,7 +18,7 @@ There is one install line on [Install](/start/install). Earlier installations ha
 
 ## What does a review cost?
 
-Calls consume the selected account's quota or billing. Subscription-backed routes need no separate model API key. Grok's xAI API is an explicit metered option requiring a key; Grok Build and Cursor follow their plans. Ollama uses local compute. See [Costs and fallbacks](/operation/costs).
+Calls consume the selected account's quota or billing. Subscription-backed routes need no separate model API key. Grok uses xAI's metered API by default and needs your key (`XAI_API_KEY`); to use a Grok Build plan instead, ask for the `grok-cli` harness. Grok Build and Cursor follow their plans. Ollama uses local compute. See [Costs and fallbacks](/operation/costs).
 
 ## Can Codex ask Claude?
 
@@ -34,7 +34,7 @@ See [Hosts](/compatibility/hosts). Claude Desktop is tools only. Pi uses native 
 
 ## Why is Gemini restricted?
 
-The provider requires an eligible Code Assist Standard/Enterprise seat. See [Enterprise environments / Gemini](/advanced/enterprise-gemini) and the [provider reference](/providers/gemini). Ask LLM cannot grant provider eligibility.
+The Gemini CLI provider is deprecated and will be removed in the next major release; use [Antigravity](/providers/antigravity) for Google models. Until then, Gemini requires an eligible Code Assist Standard/Enterprise seat. See [Enterprise environments / Gemini](/advanced/enterprise-gemini) and the [provider reference](/providers/gemini). Ask LLM cannot grant provider eligibility.
 
 ## Where does my code go?
 

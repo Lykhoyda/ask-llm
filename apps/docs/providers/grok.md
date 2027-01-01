@@ -9,7 +9,7 @@ description: Consult Grok 4.7 through the supported xAI Responses API with exact
 Consult Grok through one of two explicit harnesses: xAI's supported **Responses API** (`xai-api`, the default) or Grok Build's supported headless CLI (`grok-cli`). The unified package also exposes the model-neutral `ask-cursor-agent` harness, where provider and Cursor catalog model ID are separate inputs. Ask LLM never silently moves between harnesses.
 
 > **Best for:** an independent Grok 4.7 critique, long-context reasoning, and a metered API path that works from any MCP client.
-> **Not for:** free or subscription-included review. xAI API usage is billed separately; use Ollama when data must remain local or no per-token charge is acceptable.
+> **Not for:** free review on the default API route. xAI API usage is billed separately; Grok Build and Cursor use their own plans, and Ollama runs locally with no per-token charge.
 
 ## Setup
 
@@ -54,7 +54,7 @@ For a JSON MCP client, replace the placeholder with the path `command -v ask-llm
 }
 ```
 
-Keep the key in user-owned environment/secret configuration, not project files. It is never returned in `AskResponse`, usage metadata, logs, or errors.
+`${XAI_API_KEY}` works only in MCP clients that expand environment variables in JSON settings; in other clients, export `XAI_API_KEY` in your shell/profile or use your client's secret configuration. Keep the key in user-owned environment/secret configuration, not project files. It is never returned in `AskResponse`, usage metadata, logs, or errors.
 
 For the Grok CLI harness, install the official Grok Build CLI, authenticate once, verify the required headless flags, then select the harness explicitly:
 
@@ -75,15 +75,19 @@ agent --list-models
 
 ## Tools
 
-The tools below belong to the retired standalone `@ask-llm/grok-mcp` server, which is no longer published; the setup registration reaches Grok through `ask-llm` with `provider: "grok"`. See [Migration](/reference/migration).
+Call the unified `ask-llm` tool with `provider: "grok"`:
 
-| Tool | Purpose |
-|---|---|
-| `ask-grok` | Send a one-shot prompt through `xai-api` or `grok-cli`. Optional exact `model`, `harness`, and `reasoningEffort` (`low`, `medium`, `high`, `xhigh`) |
-| `get-usage-stats` | In-memory input/output/cached/reasoning token totals by model |
-| `ping` | Validate the key through `GET /v1/models` and list exact IDs without a billed inference call |
+```json
+{
+  "provider": "grok",
+  "harness": "xai-api",
+  "model": "grok-4.7",
+  "reasoningEffort": "high",
+  "prompt": "Review this design for correctness."
+}
+```
 
-`ask-grok` returns the standard human-readable result plus structured `AskResponse` fields: `provider: "grok"`, the actual model, normalized usage, the selected `harness`, and `fellBack: false`. Machine-mode role schemas use strict xAI JSON Schema on `xai-api` and a prompt constraint carrying the same schema on `grok-cli`; the shared machine boundary validates the returned JSON payload locally exactly once for both transports, so a non-conforming reply is reported as `schema_invalid` with the actual model.
+Optional parameters for Grok: exact `model`, `harness` (`xai-api` default or `grok-cli`), and `reasoningEffort` (`low`, `medium`, `high`, `xhigh`). Responses return human-readable text plus structured `AskResponse` fields: `provider: "grok"`, the actual model, normalized usage, the selected `harness`, and `fellBack: false`. Machine-mode role schemas use strict xAI JSON Schema on `xai-api` and a prompt constraint carrying the same schema on `grok-cli`; the shared machine boundary validates the returned JSON payload locally exactly once for both transports, so a non-conforming reply is reported as `schema_invalid` with the actual model. Use `get-usage-stats` and `ping` on the unified server; see [Migration](/reference/migration#retired-standalone-tool-tables) for the retired `@ask-llm/grok-mcp` tool names.
 
 ## Harnesses stay separate from models
 
@@ -150,28 +154,7 @@ A read-only sandbox startup failure is reported as a local harness environment f
 
 ## Live tests
 
-All normal tests use mocked HTTP transport and fake keys. A real, billed smoke test is **off by default** and runs only when both opt-ins are explicit:
-
-```bash
-GROK_LIVE_TEST=1 XAI_API_KEY="$XAI_API_KEY" \
-  yarn workspace @ask-llm/grok-mcp test src/__tests__/integration.test.ts
-```
-
-The API command sends one small low-effort inference after model discovery. Grok CLI and Cursor Agent live runs are also off by default and require an exact model opt-in:
-
-```bash
-GROK_CLI_LIVE_MODEL="$(grok models | awk '/^Available models:/ { list = 1; next }
-  list && NF { if ($1 == "*" || $1 == "-") print $2; exit }')"
-GROK_CLI_LIVE_TEST=1 GROK_CLI_LIVE_MODEL="${GROK_CLI_LIVE_MODEL:?no ID under Available models:}" \
-  yarn test --project @ask-llm/grok-mcp
-
-CURSOR_LIVE_TEST=1 CURSOR_LIVE_MODEL=grok-4.7-high \
-  yarn test --project @ask-llm/mcp
-```
-
-`grok models` prints a sign-in line and `Default model: <id>` before the catalog, so the Grok CLI command reads the ID from the first `*` or `-` bullet under `Available models:` and stops before running the tests when no bullet follows that heading. To test another listed model, set `GROK_CLI_LIVE_MODEL` to its exact ID instead of the first assignment.
-
-All three may consume metered or plan usage. Their mandatory unit/contract suites mock the HTTP or command boundary. Do not enable it in shared CI unless the owner explicitly accepts the cost.
+Contributor live-test commands for the xAI API, Grok CLI, and Cursor Agent suites live in [`docs/HARNESS-SMOKE.md`](https://github.com/Lykhoyda/ask-llm/blob/main/docs/HARNESS-SMOKE.md#provider-package-live-tests-grok-and-cursor).
 
 ## References
 

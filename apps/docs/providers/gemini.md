@@ -31,7 +31,7 @@ Google ended new purchases of Gemini Code Assist Standard and Enterprise subscri
 
 <InstallSnippet provider="gemini" />
 
-Setup registers the unified Ask LLM server, which consults Gemini through the `ask-llm` tool with `provider: "gemini"`. The tools listed below belong to the retired standalone `@ask-llm/gemini-mcp` server, which is no longer published; `ask-llm` with `provider: "gemini"` reaches the same provider. See [Migration](/reference/migration) to move an earlier installation to the setup registration.
+Setup registers the unified Ask LLM server, which consults Gemini through the `ask-llm` tool with `provider: "gemini"`. The standalone `@ask-llm/gemini-mcp` server is retired; see [Migration](/reference/migration#retired-standalone-tool-tables) for its legacy tool table.
 
 ## Prerequisites
 
@@ -44,15 +44,13 @@ npm install -g @google/gemini-cli
 
 ## Tools
 
-| Tool | Purpose |
-|------|---------|
-| `ask-gemini` | Send prompts to Gemini CLI with `@` file syntax. Optional `sessionId` for multi-turn; live progressive output via `--output-format stream-json` |
-| `ask-gemini-edit` | Structured code edits via Gemini changeMode. Returns OLD/NEW edit blocks. Supports `includeDirs` for monorepo context |
-| `fetch-chunk` | Retrieve subsequent chunks from cached large responses |
-| `get-usage-stats` | Per-session token totals + breakdowns by provider/model. In-memory |
-| `ping` | Fast connection test to verify MCP setup |
+Call the unified `ask-llm` tool with `provider: "gemini"`:
 
-`ask-gemini` returns both human-readable text and a structured `AskResponse` (provider, response, model, sessionId, usage) via MCP `outputSchema`; programmatic clients can extract the sessionId and usage fields directly without parsing the response footer.
+```json
+{ "provider": "gemini", "prompt": "Review this change for regressions." }
+```
+
+Optional parameters for Gemini: `model` and `sessionId` (native `--resume`). Calls return both human-readable text and a structured `AskResponse` (provider, response, model, sessionId, usage) via MCP `outputSchema`. Use `get-usage-stats` and `ping` on the unified server; see [Migration](/reference/migration#retired-standalone-tool-tables) for the retired `@ask-llm/gemini-mcp` tool names.
 
 ## Models
 

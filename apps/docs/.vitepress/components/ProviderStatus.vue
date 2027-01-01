@@ -3,8 +3,14 @@
     <span class="pkg">{{ doc.pkg }}</span>
     <span v-if="doc.status" class="badge">{{ doc.status }}</span>
     <span class="models">
-      default <code>{{ doc.defaultModel }}</code><template v-if="doc.fallbackModel">
-        → fallback <code>{{ doc.fallbackModel }}</code></template><template v-if="doc.defaultEffort">
+      <template v-if="doc.reviewModel">
+        reviews <code>{{ doc.reviewModel }}</code> · other questions <code>{{ doc.defaultModel }}</code><template v-if="doc.fallbackModel">
+          → <code>{{ doc.fallbackModel }}</code></template>
+      </template>
+      <template v-else>
+        default <code>{{ doc.defaultModel }}</code><template v-if="doc.fallbackModel">
+          → fallback <code>{{ doc.fallbackModel }}</code></template>
+      </template><template v-if="doc.defaultEffort">
         · effort <code>{{ doc.defaultEffort }}</code></template>
     </span>
   </p>

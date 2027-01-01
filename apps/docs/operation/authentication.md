@@ -6,17 +6,17 @@ description: Install and sign in to the provider you want to consult; setup conn
 
 Ask LLM connects your host to the provider accounts you already use. Installing and signing in to a provider is your responsibility; setup never performs provider login.
 
-| Provider or route | What must be ready |
-|---|---|
-| [Codex](/providers/codex) | Installed Codex CLI, authenticated account |
-| [Claude](/providers/claude) | Installed Claude Code CLI, authenticated account; a host other than Claude Code |
-| [Grok](/providers/grok) | Authenticated official Grok Build with headless JSON support, or an explicitly configured metered xAI API key |
-| Cursor Agent | Authenticated Cursor CLI and exact model ID from `agent --list-models` |
-| [Antigravity](/providers/antigravity) | Authenticated [supported agy version](/providers/antigravity#prerequisites) with the OS sandbox (`bwrap` + `xdg-dbus-proxy` on Linux, `sandbox-exec` on macOS), or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start (unisolated opt-in has no read-only guarantee) |
-| [Ollama](/providers/ollama) | Running local server and the requested model pulled |
-| [Gemini](/providers/gemini) | Authenticated CLI and an eligible Standard/Enterprise seat |
+| Provider or route | What must be ready | Sign in |
+|---|---|---|
+| [Codex](/providers/codex) | Installed Codex CLI, authenticated account | `codex login` |
+| [Claude](/providers/claude) | Installed Claude Code CLI, authenticated account; a host other than Claude Code | `claude auth login` |
+| [Grok](/providers/grok) | Metered xAI API key (default `xai-api`), or authenticated official Grok Build (`grok-cli`) with headless JSON support | Set `XAI_API_KEY` (default API) or run `grok login` (Grok Build) |
+| Cursor Agent | Authenticated Cursor CLI and exact model ID from `agent --list-models` | `agent login` (or set `CURSOR_API_KEY`) |
+| [Antigravity](/providers/antigravity) | Authenticated [supported agy version](/providers/antigravity#prerequisites) with the OS sandbox (`bwrap` + `xdg-dbus-proxy` on Linux, `sandbox-exec` on macOS), or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start (unisolated opt-in has no read-only guarantee) | Run `agy` once and sign in |
+| [Ollama](/providers/ollama) | Running local server and the requested model pulled | None (`ollama pull qwen3.8:27b`) |
+| [Gemini](/providers/gemini) (deprecated, removed in the next major release) | Authenticated CLI and an eligible Standard/Enterprise seat | Run `gemini` once and sign in with Google |
 
-For subscription-backed routes, no separate model API key is needed. Grok's `xai-api` route requires `XAI_API_KEY` in the host's server environment and incurs metered charges. Pin `grok-cli` to use Grok Build rather than the default API route; routes never fail over to one another.
+For subscription-backed routes, no separate model API key is needed. Grok uses xAI's metered API (`xai-api`) by default and needs `XAI_API_KEY` in the host's server environment. To use a Grok Build plan instead, ask for the `grok-cli` harness; routes never fail over to one another.
 
 Provider credentials stay in the provider's login/configuration flow. The xAI API route reads the key from the process environment to authenticate requests; Ask LLM does not log or return it. Keep keys out of committed configuration.
 

@@ -26,7 +26,7 @@ On Linux hosts with `bubblewrap` (`bwrap`), `xdg-dbus-proxy`, unprivileged user 
 
 <InstallSnippet provider="antigravity" />
 
-Setup registers the unified Ask LLM server. The tools listed below belong to the retired standalone `@ask-llm/antigravity-mcp` server. See [Migration](/reference/migration) to move an earlier installation to the setup registration.
+Setup registers the unified Ask LLM server, which consults Antigravity through `ask-llm` with `provider: "antigravity"`. The standalone `@ask-llm/antigravity-mcp` server is retired; see [Migration](/reference/migration#retired-standalone-tool-tables) for its legacy tool table.
 
 ## Prerequisites
 
@@ -54,13 +54,7 @@ Gemini Helium is available by request only, using one of its four tiered IDs: `g
 
 Helium does not replace the default or the rate-limit fallback described in [Models](#models).
 
-| Tool | Purpose |
-|------|---------|
-| `ask-antigravity` | Send a prompt to `agy` for a second opinion / code review. Optional `sessionId` resumes a conversation; `includeDirs` maps to `agy --add-dir` for monorepo context |
-| `get-usage-stats` | Per-session token totals (in-memory) |
-| `ping` | Connection test; reports whether `agy` is supported, unsupported, unusable, or missing |
-
-`ask-antigravity` returns both human-readable text and a structured `AskResponse` (provider, response, model, sessionId, usage) via MCP `outputSchema`. Token usage comes from the JSON envelope's `usage` object, including cached and thinking tokens when agy reports them. The model label describes the selection submitted for the successful attempt. Backend model identity is unverified. See [Models](#models).
+`ask-llm` with `provider: "antigravity"` also supports `sessionId` (resumes a conversation) and `includeDirs` (maps to `agy --add-dir` for monorepo context). Calls return both human-readable text and a structured `AskResponse` (provider, response, model, sessionId, usage) via MCP `outputSchema`. Token usage comes from the JSON envelope's `usage` object, including cached and thinking tokens when agy reports them. The model label describes the selection submitted for the successful attempt. Backend model identity is unverified. See [Models](#models), and see [Migration](/reference/migration#retired-standalone-tool-tables) for the retired `@ask-llm/antigravity-mcp` tool names.
 
 ## Sessions
 

@@ -28,7 +28,7 @@ Preview first if you like; `--dry-run` writes nothing:
 ask-llm setup --dry-run
 ```
 
-Setup lists every coding agent it finds, then, for each one, shows the exact command or file change and asks before making it. For each earlier Ask LLM entry it finds, it does one of four things:
+Setup opens one picker with every found host ticked; `Enter` applies the ticked ones. Use `--verbose` or `--dry-run` to see each command or file change. For each earlier Ask LLM entry it finds, it does one of four things:
 
 | What setup finds | What it does |
 |---|---|
@@ -43,7 +43,7 @@ Unverified executable paths and all Pi npm registrations receive guidance. This 
 
 Unrelated entries are not migration findings and are never changed; an unrelated command occupying the `ask-llm` name is reported as a conflict. See [Command compatibility](https://github.com/Lykhoyda/ask-llm/blob/main/packages/llm-mcp/README.md#command-compatibility) for backup timing, collision-safe filenames and security precautions. If a replacement fails in Claude Code, which removes the old entry before adding the new one, setup attempts to restore the earlier entry through `claude mcp add` only while that name is still absent. A new entry or edits elsewhere in the file are preserved, and a failed restoration reports the backup path. Re-running `ask-llm setup` preserves migrated registrations and repeats outstanding guidance; it may still refresh changed skills.
 
-`-y` answers yes to every question and `--host claude,codex` limits setup to the named hosts:
+`-y` applies the picker's defaults without asking, and `--host claude,codex` limits setup to the named hosts:
 
 ```bash
 ask-llm setup -y --host claude,codex
@@ -117,7 +117,19 @@ claude mcp add --scope user gemini -- npx -y @ask-llm/gemini-mcp
 codex mcp add claude -- npx -y @ask-llm/claude-mcp
 ```
 
-These commands no longer work: npm no longer serves any of the six split packages, so a host cannot fetch them to start such an entry. `ask-llm setup` finds unmodified entries like these and, after you confirm, removes them once this install's `ask-llm` registration is in place (see the table above). Codex CLI entries are the exception: setup prints guidance and leaves them for you to remove by hand. The six provider pages lead with setup and keep the retired servers' tool tables as reference. Current configuration uses [the installed executable](/advanced/manual-configuration).
+These commands no longer work: npm no longer serves any of the six split packages, so a host cannot fetch them to start such an entry. `ask-llm setup` finds unmodified entries like these and, after you confirm, removes them once this install's `ask-llm` registration is in place (see the table above). Codex CLI entries are the exception: setup prints guidance and leaves them for you to remove by hand. The provider pages lead with setup and `ask-llm`; the retired standalone servers' tool tables are kept below for reference. Current configuration uses [the installed executable](/advanced/manual-configuration).
+
+### Retired standalone tool tables
+
+New installations use the unified `ask-llm` tool with `provider` instead of these retired standalone servers (only the Claude Code plugin still bundles `ask-codex`).
+
+| Retired server | Tools it exposed | Unified replacement |
+|---|---|---|
+| `@ask-llm/claude-mcp` | `ask-claude` (`model`, `sessionId`, `includeDirs`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "claude"` |
+| `@ask-llm/grok-mcp` | `ask-grok` (`model`, `harness`, `reasoningEffort`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "grok"` |
+| `@ask-llm/antigravity-mcp` | `ask-antigravity` (`sessionId`, `includeDirs`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "antigravity"` |
+| `@ask-llm/ollama-mcp` | `ask-ollama` (`sessionId`), `get-usage-stats`, `ping` | `ask-llm` with `provider: "ollama"` |
+| `@ask-llm/gemini-mcp` | `ask-gemini` (`prompt`, `model`, `sessionId`), `ask-gemini-edit`, `fetch-chunk`, `get-usage-stats`, `ping` | `ask-llm` with `provider: "gemini"` (deprecated; use `provider: "antigravity"`) |
 
 ### Earlier Pi npm installation
 

@@ -6,7 +6,7 @@ description: Opt-in pair review, with per-edit feedback on Claude Code, Pi and G
 
 In the portable `/codex-pair` skill, a positively identified Codex writer with a Codex reviewer ends before setup or consent in one message: the same family reviewing itself is not an independent review; use `/grok-pair`; `completed (not applicable)`. It asks no question and makes no review call. This depends on the writer's model family, never the host name: Cursor and Pi can run other families. An unknown writer or a different provider keeps the existing adapter behavior. Pi's native `/codex-pair` command also supports explicit Claude review of Codex-family edits after reviewer consent.
 
-Codex-pair supports each host with a different lifecycle adapter. The detailed detached-worker and Stop-gate material on this page describes **Claude Code**. On **Cursor Agent** there is no background reviewer: `/codex-pair` runs an on-demand, consent-gated persisted Codex session (through a user-installed `ask-codex` leaf when exposed, otherwise the fully pinned unified `ask-llm`) and the `-ack`/`-pause`/`-resume` toggles are not exposed; see [Cursor Agent Host](/compatibility/cursor). On **Pi**, successful `tool_result` edit/write events feed an in-process debounce; findings are delivered with non-triggering `steer`; the marker, project trust and consent for the selected reviewer and canonical project are required; shutdown aborts active review work; blocking Stop-gate and one-shot print parity are unsupported. See [Pi Host Support](/compatibility/pi#pi-codex-pair-consent).
+Codex-pair supports each host with a different lifecycle adapter. The detailed detached-worker and Stop-gate material on this page describes **Claude Code**. On **Cursor Agent** there is no background reviewer: `/codex-pair` runs an on-demand, consent-gated persisted Codex session (through the fully pinned unified `ask-llm`, or an `ask-codex` tool left from an earlier install when exposed) and the `-ack`/`-pause`/`-resume` skills are installed but do not control a Cursor session; end or restart it instead; see [Cursor Agent Host](/compatibility/cursor). On **Pi**, successful `tool_result` edit/write events feed an in-process debounce; findings are delivered with non-triggering `steer`; the marker, project trust and consent for the selected reviewer and canonical project are required; shutdown aborts active review work; blocking Stop-gate and one-shot print parity are unsupported. See [Pi Host Support](/compatibility/pi#pi-codex-pair-consent).
 
 **codex-pair** is the plugin's flagship feature: continuous, opt-in code review where Codex reviews eligible files Claude edits. It is the recall-first complement to the on-demand `/codex-review` skill. Setup never enables pairing. The hook is always loaded but **requires a project marker and a separate user-owned Codex grant** and stays completely silent (zero cost, zero Codex calls) until a project opts in. Once enabled, a burst of edits to one file coalesces into a single debounced review of the **settled** file state, run by a detached worker; verdicts surface to Claude on both hook channels (transcript `systemMessage` plus model-visible `additionalContext`) and drain on the next edit, the next user prompt, or at turn end via the Stop hook.
 
@@ -114,7 +114,7 @@ In an existing version 2 file, preserve other projects and keep only one entry p
 
 `/codex-pair` setup on Claude Code appends that line to git's local exclude file, the path `git rev-parse --git-path info/exclude` prints. A linked worktree has a `.git` file rather than a folder, so the path comes from git; all worktrees of a repository share that file. Setup never edits `.gitignore` and skips the exclude entry when git already ignores the entire `.codex-pair/` directory. It verifies directory-wide exclusion after appending and exits non-zero if higher-priority rules still prevent it. Add the line to `.gitignore` or your global ignore file yourself if you prefer.
 
-For a new contributor or a fresh worktree, commit a template at `.codex-pair.example/context.md` in the repository root: `/codex-pair` copies it with no questions, and each developer can then edit their own copy. You can run the same step directly from the project with `node packages/llm-mcp/scripts/codex-pair-log.mjs setup`. Its first word reports the outcome: `created`, `exists`, `no-template`, `not-git`, `invalid-template`, `invalid-marker` or `ignore-failed`. Templates and markers must be regular files inside the repository with no symlinked path components; invalid paths are refused before copying or changing ignore rules. Setup verifies directory-wide exclusion before copying a template; exclusion failure leaves no new marker. Status warns when an existing marker's directory is unignored and names the setup command to fix it without overwriting the marker.
+For a new contributor or a fresh worktree, commit a template at `.codex-pair.example/context.md` in the repository root: `/codex-pair` copies it with no questions, and each developer can then edit their own copy. You can run the same step directly from the project with `node "$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs" setup`. Its first word reports the outcome: `created`, `exists`, `no-template`, `not-git`, `invalid-template`, `invalid-marker` or `ignore-failed`. Templates and markers must be regular files inside the repository with no symlinked path components; invalid paths are refused before copying or changing ignore rules. Setup verifies directory-wide exclusion before copying a template; exclusion failure leaves no new marker. Status warns when an existing marker's directory is unignored and names the setup command to fix it without overwriting the marker.
 
 Once present, every `Edit` / `Write` / `MultiEdit` triggers a Codex review of the changed file. HIGH and MED concerns appear to Claude as a system reminder on the next turn, prefixed with `[codex-pair]` and the file path:
 
@@ -234,7 +234,8 @@ For typical opted-in projects (small surface where review depth matters), the co
 |---|---|
 | Temporarily for this project | `/codex-pair-pause` (resume with `/codex-pair-resume`) |
 | Permanently for this project | `rm -rf .codex-pair/` |
-| Just this Claude Code session | `/plugin disable ask-llm` |
+| Until you enable it again | `/plugin disable ask-llm` |
+| Just this Claude Code session | Start Claude Code with `CODEX_PAIR_DISABLED=1` |
 | Just this command | `CODEX_PAIR_DISABLED=1 <command>` |
 
 ## Stop gate (opt-in)
@@ -288,27 +289,29 @@ Any error in the stop-gate hook (missing log, parse error, git unavailable) warn
 
 ### Inspecting log activity: the `codex-pair-log` CLI
 
-Shipped alongside the hook at `packages/llm-mcp/scripts/codex-pair-log.mjs`. Log and status commands walk up from cwd to find the marker (same gate as the hook), then read the sibling `.codex-pair/log.jsonl`. Useful for "is the hook actually running" diagnostics and for forensic analysis of what's been reviewed. The `setup` subcommand can run before a marker exists; see [Setup](#setup).
+Shipped inside the global `@ask-llm/mcp` install at `$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs`. Log and status commands walk up from cwd to find the marker (same gate as the hook), then read the sibling `.codex-pair/log.jsonl`. Useful for "is the hook actually running" diagnostics and for forensic analysis of what's been reviewed. The `setup` subcommand can run before a marker exists; see [Setup](#setup).
 
 ```bash
+PAIR_LOG="$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs"
+
 # Read-only status: resolved configuration, disable/pause state, last five reviews
-node packages/llm-mcp/scripts/codex-pair-log.mjs --status
+node "$PAIR_LOG" --status
 
 # Default: last 10 entries
-node packages/llm-mcp/scripts/codex-pair-log.mjs
+node "$PAIR_LOG"
 
 # Aggregate stats: verdict breakdown, top 5 files, cache hit rate, fallback frequency
-node packages/llm-mcp/scripts/codex-pair-log.mjs --summary
+node "$PAIR_LOG" --summary
 
 # Filter to one file's history (including reviews logged through another path to the same file)
-node packages/llm-mcp/scripts/codex-pair-log.mjs --file src/billing/charge.ts
+node "$PAIR_LOG" --file src/billing/charge.ts
 
 # Only the last 24 hours
-node packages/llm-mcp/scripts/codex-pair-log.mjs --since 24h --latest 50
+node "$PAIR_LOG" --since 24h --latest 50
 
 # Pairing evidence for the last 24 hours
-node packages/llm-mcp/scripts/codex-pair-log.mjs --report --since 24h
-node packages/llm-mcp/scripts/codex-pair-log.mjs --report --since 24h --json
+node "$PAIR_LOG" --report --since 24h
+node "$PAIR_LOG" --report --since 24h --json
 ```
 
 `--report` uses the repository marker found from the current directory. By default it covers all retained log entries, including Pi reviews. With `--since`, review counts, findings and attributions use the selected window, and the report includes pause windows that overlap it. **HIGH blocking now** uses the full retained log and the current Stop gate's rules, including marker opt-in, the file's dirty state and current content, and acknowledgements. Other unacknowledged HIGHs are listed separately.
@@ -319,7 +322,7 @@ The current coverage section lists eligible dirty files as pending, failed, or n
 
 If coverage cannot be determined because Git scanning, marker reading, or reviewer configuration fails in the project or a registered sibling, `--report` exits with an error instead of returning empty coverage. A disappeared sibling marker is skipped. In a non-Git project, historical metrics remain available, with no files in Git coverage.
 
-From the project directory, the same CLI accepts `pause` and `resume` to change the sentinel and record transitions. Use `ack <hash>` with a non-empty reason on stdin to acknowledge a finding. For example, pipe `printf '%s\n' 'Accepted pending follow-up'` to `node packages/llm-mcp/scripts/codex-pair-log.mjs ack fc69d46835dfd2ab`.
+From the project directory, the same CLI accepts `pause` and `resume` to change the sentinel and record transitions. Use `ack <hash>` with a non-empty reason on stdin to acknowledge a finding. For example, pipe `printf '%s\n' 'Accepted pending follow-up'` to `node "$PAIR_LOG" ack fc69d46835dfd2ab`.
 
 `--status` reads the same resolver as the hook and works before any review is logged; a missing marker produces an error. It reports `disabled (CODEX_PAIR_DISABLED=1)`, `paused (manual|quota|failures)`, `disabled (missing user-owned Codex grant)` or `active`. An invalid or same-family reviewer also reports `disabled` with the refusal reason, unless the disable switch or a pause takes precedence. For valid configuration it shows the reviewer, model, fallback, effort, threshold, timeout, file-size limit, debounce settings and `Guards turn end on: HIGH` or `nothing`. Claude review labels fallback and effort as unused.
 
@@ -341,35 +344,7 @@ Some Claude Code installations don't auto-invoke plugin-declared PostToolUse hoo
 
 **Quick diagnostic**: edit any file under your marker-anchored project. If `.codex-pair/log.jsonl` mtime doesn't advance within ~60s, you're hitting the dispatch bug.
 
-**Workaround**: add a `hooks.PostToolUse` block to your **project-local** `.claude/settings.local.json` (per-developer; gitignored by convention) that invokes the hook script directly, bypassing the plugin-dispatch path. Pick the command form that matches your use case:
-
-#### Form A: Plugin maintainer (you're working on the ask-llm repo itself)
-
-Point at the local repo source via `$PWD` so the path resolves to whatever directory Claude Code was launched in (the workspace root). Always reflects your current branch's working tree: no manual update on version bumps, no hardcoded absolute paths to maintain, and the same config works for every contributor regardless of where they cloned the repo:
-
-```json
-{
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'node \"$PWD/packages/llm-mcp/scripts/codex-pair-watch.mjs\"'"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Caveats:
-- Requires launching Claude Code from the repo root (so `$PWD` resolves there). If you launch from a parent directory the hook silently fails; easy to spot via `node packages/llm-mcp/scripts/codex-pair-log.mjs --latest`.
-- Requires a POSIX shell (`sh`) in `PATH`, which macOS and Linux have natively.
-
-#### Form B: Plugin user (you installed via marketplace)
+**Workaround**: add a `hooks.PostToolUse` block to your **project-local** `.claude/settings.local.json` (per-developer; gitignored by convention) that invokes the hook script directly, bypassing the plugin-dispatch path. (Contributors working on the `ask-llm` repository itself can use the local source-tree form in [`docs/CONTRIBUTING.md`](https://github.com/Lykhoyda/ask-llm/blob/main/docs/CONTRIBUTING.md#local-codex-pair-hook-workaround).)
 
 Resolve the highest semver-sorted version from the cache at invocation time with Node's cross-platform numeric sort, so the workaround keeps working across plugin updates without relying on GNU-only `sort -V`:
 
@@ -393,8 +368,8 @@ Resolve the highest semver-sorted version from the cache at invocation time with
 
 The Node command picks the highest numeric semver directory under the cache and passes the hook payload through inherited stdin. It is a silent no-op if no install is present.
 
-#### After either form
+#### After adding the workaround
 
-Fully quit and restart Claude Code to pick up the new hook config; `/reload-plugins` refreshes plugin files but does not re-register hooks in the current session. After restarting, the next Edit/Write/MultiEdit should fire the hook automatically. Verify with `node <plugin-path>/scripts/codex-pair-log.mjs --latest` or a new `.codex-pair/log.jsonl` entry (typical wall clock 5-30s per call).
+Fully quit and restart Claude Code to pick up the new hook config; `/reload-plugins` refreshes plugin files but does not re-register hooks in the current session. After restarting, the next Edit/Write/MultiEdit should fire the hook automatically. Verify with `node "$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs" --latest` or a new `.codex-pair/log.jsonl` entry (typical wall clock 5-30s per call).
 
 Note: this workaround is per-developer (project-local) and gitignored. Once Claude Code's plugin-hook dispatch is fixed upstream, you can remove the `hooks` block and rely on the plugin's own registration again.

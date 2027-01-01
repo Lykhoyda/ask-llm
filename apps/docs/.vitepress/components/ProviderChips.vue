@@ -29,7 +29,7 @@ const supporting = SUPPORTING_IDS.map((id) => PROVIDER_DOCS[id]);
 const ANNOTATIONS: Record<string, string> = {
   antigravity: "agy",
   ollama: "local",
-  gemini: "enterprise",
+  gemini: "deprecated",
 };
 
 function annotation(doc: ProviderDoc): string {

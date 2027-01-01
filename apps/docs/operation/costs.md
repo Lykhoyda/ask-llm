@@ -12,7 +12,7 @@ Hosted CLI providers (Gemini, Codex, Claude, Antigravity) auto-select a sensible
 
 | Provider | Default | Fallback | Trigger |
 |---|---|---|---|
-| Gemini | `gemini-4-neon` | `gemini-3.8-flash` | `RESOURCE_EXHAUSTED` quota error or "exhausted your capacity" pattern |
+| Gemini (deprecated, removed in the next major release) | `gemini-4-neon` | `gemini-3.8-flash` | `RESOURCE_EXHAUSTED` quota error or "exhausted your capacity" pattern |
 | Codex | `gpt-6.2-sol` | `gpt-6.1-terra` | Quota errors (`rate_limit_exceeded`, `429`, `insufficient_quota`) |
 | Claude | `opus` (Opus 5.6, `claude-opus-5-6`, on most plans) | `sonnet` | Claude Code native fallback when Opus is overloaded or unavailable |
 | Grok | `grok-4.7` (`reasoning.effort=high`) | none | Every error is terminal; requested ID is sent unchanged |
@@ -23,11 +23,11 @@ Structured output includes a model label and `usage.fellBack`. For Antigravity, 
 
 `codex-pair` defaults to `gpt-6.2-sol` at `high` reasoning effort and quota-falls back to `gpt-6.1-terra`. Other unpinned Codex consultations also use `gpt-6.2-sol`. [Reviews you ask for](/providers/codex#reviews-you-ask-for) use `gpt-6.3-astra`, which takes longer and writes more.
 
-Codex uses `medium` reasoning effort for ordinary calls to preserve the previous default behavior. The quality-first `/ask-llm-review` and `/ask-llm-brainstorm` skills use `high`. Direct `ask-llm` with `provider: "codex"` calls can override this with `reasoningEffort` (`low`, `medium`, `high`, `xhigh`, `max`, or `ultra`). `ultra` is opt-in only: Codex's catalog describes it as maximum reasoning with automatic task delegation, so review and brainstorm defaults stay at `high`.
+Codex uses `medium` reasoning effort for ordinary calls to preserve the previous default behavior. The quality-first `ask-llm-review` and `ask-llm-brainstorm` workflows use `high` (see [Workflow names by host](/reference/skills#workflow-names-by-host)). Direct `ask-llm` with `provider: "codex"` calls can override this with `reasoningEffort` (`low`, `medium`, `high`, `xhigh`, `max`, or `ultra`). `ultra` is opt-in only: Codex's catalog describes it as maximum reasoning with automatic task delegation, so review and brainstorm defaults stay at `high`.
 
 ## Account costs
 
-Review calls consume the quota or billing of the provider account you authenticate. Ask LLM does not enable billing, buy credits, or alter spending limits. Grok's metered xAI API is an explicit option requiring `XAI_API_KEY`; Grok Build and Cursor routes follow their own plans. Ollama uses local compute. Model agreement does not prove correctness.
+Review calls consume the quota or billing of the provider account you authenticate. Ask LLM does not enable billing, buy credits, or alter spending limits. Grok uses xAI's metered API by default and needs your key (`XAI_API_KEY`). To use a Grok Build plan instead, ask for the `grok-cli` harness; Grok Build and Cursor routes follow their own plans. Ollama uses local compute. Model agreement does not prove correctness.
 
 ## Choosing a Provider
 
@@ -38,27 +38,27 @@ Different providers excel at different things. Pick by what you're doing, not by
 | Targeted code reasoning, refactor critique | **Codex** | GPT-6.3 Astra reviews by default, other questions use GPT-6.2 Sol; see [Codex Pair](/advanced/codex-pair#configuration-knobs) for pair-review defaults |
 | Claude second opinion while working in Codex | **Claude** | Opus 5.6 (`opus`) review through Claude Code CLI, with native session continuation and read-only file access |
 | Grok 4.7 independent critique | **Grok** | Exact model selection, configurable reasoning depth, structured JSON Schema output |
-| Private / air-gapped analysis | **Ollama** | Runs locally, nothing leaves your machine |
+| Private / air-gapped analysis | **Ollama** | Stays on your machine with a local `OLLAMA_HOST` |
 | Antigravity second opinion | **Antigravity** | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically on Linux and macOS, or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start). See [Google's Antigravity terms and account checks](/providers/antigravity). |
-| Gemini CLI review | **Gemini** | An [existing, eligible Gemini Code Assist Standard or Enterprise seat](/providers/gemini). Access to the pinned models is unverified. |
-| "What do they all think?" comparison | **Multi-LLM** (`multi-llm` tool or `/ask-llm-compare` skill) | Parallel dispatch, see all responses side-by-side |
-| Code review with verified findings | **`/ask-llm-multi-review` skill** | Antigravity + Codex in parallel, then verifies each finding against source |
+| Gemini CLI review (deprecated, removed in the next major release) | **Gemini** | Use Antigravity for Google models; Gemini requires an [existing, eligible Gemini Code Assist Standard or Enterprise seat](/providers/gemini) and access to the pinned models is unverified. |
+| "What do they all think?" comparison | **Multi-LLM** (`multi-llm` tool or `ask-llm-compare`) | Parallel dispatch, see all responses side-by-side |
+| Code review with verified findings | **`ask-llm-multi-review`** | Antigravity + Codex in parallel, then verifies each finding against source |
 
 ## Overriding the Model
-
-For a Gemini CLI model override, see [Flash-Lite configuration and seat eligibility](/providers/gemini#flash-lite).
 
 Pass `model` explicitly when you have a reason to:
 
 ```text
-Use ask-llm with provider gemini and model gemini-3.8-flash to quickly check this CSS file
+Use ask-llm with provider codex and model gpt-6.1-terra to quickly check this CSS file
 ```
 
 Or programmatically:
 
 ```json
-{ "name": "ask-llm", "arguments": { "provider": "gemini", "model": "gemini-3.8-flash", "prompt": "..." } }
+{ "name": "ask-llm", "arguments": { "provider": "codex", "model": "gpt-6.1-terra", "prompt": "..." } }
 ```
+
+For the deprecated Gemini CLI provider (removed in the next major release), see [Flash-Lite configuration and seat eligibility](/providers/gemini#flash-lite).
 
 For Grok, choose the harness first. Discover API IDs with authenticated `GET https://api.x.ai/v1/models`, or CLI IDs with `grok models`, then pass the desired ID unchanged. Reasoning depth is a separate `reasoningEffort` parameter (`low`, `medium`, `high`, `xhigh`), not a model suffix. There is no harness or model fallback. Cursor Agent is separate and model-neutral: `ask-cursor-agent` requires a canonical provider family (`claude`, `codex`, `gemini`, `grok`) plus an exact account ID from `agent --list-models` (for example a Cursor Grok ID may differ from xAI's API ID); the ID must belong to that family, and Cursor Auto or other noncanonical IDs are refused.
 
@@ -84,7 +84,7 @@ Use the unified `ask-llm` tool with `provider: "antigravity"`. For model and eff
 
 | Provider | Context window | Cost model |
 |---|---|---|
-| Gemini CLI | Depends on available model | Existing, eligible Gemini Code Assist Standard or Enterprise seat |
+| Gemini CLI (deprecated, removed in the next major release) | Depends on available model | Existing, eligible Gemini Code Assist Standard or Enterprise seat |
 | Codex GPT-6.3 Astra / GPT-6.2 Sol | Per OpenAI's published context window | Your authenticated account’s quota/billing |
 | Grok 4.7 | 500k tokens on xAI API | API is metered; Grok CLI follows its authenticated plan |
 | Cursor Agent harness | Per selected catalog model | Included usage/on-demand spend follows the user's Cursor plan; Ask LLM never changes spend settings |
@@ -104,8 +104,8 @@ This is in-memory only; no persistence to disk, resets when the MCP server resta
 ## Recommendations by Use Case
 
 - **General code review** → defaults are correct; let the fallback chain handle quota
-- **Whole-codebase analysis with Google** → use the [Gemini CLI route](/providers/gemini) if you have an eligible seat, or review the [Antigravity route prerequisites](/providers/antigravity#prerequisites).
-- **Quick fixes, fast iteration** → request Flash or `gpt-6.1-terra` explicitly to skip the flagship→fallback round-trip
-- **Grok consultation** → `ask-grok`; confirm xAI pricing and data transfer first, then use exact model IDs with no fallback
-- **Privacy-sensitive code** → `ask-ollama`, never leaves your machine
-- **Multi-perspective debate** → `multi-llm` or `/ask-llm-brainstorm` skill; Claude weighs verified vs inferred
+- **Whole-codebase analysis with Google** → use [Antigravity](/providers/antigravity#prerequisites) (the [Gemini CLI route](/providers/gemini) is deprecated and removed in the next major release)
+- **Quick fixes, fast iteration** → request `gpt-6.1-terra` or `gemini-4-hydrogen` explicitly to skip the flagship→fallback round-trip
+- **Grok consultation** → `ask-llm` with `provider: "grok"`; confirm xAI pricing and data transfer first (or pass `harness: "grok-cli"` for a Grok Build plan), then use exact model IDs with no fallback
+- **Privacy-sensitive code** → `ask-llm` with `provider: "ollama"`, stays on your machine with a local `OLLAMA_HOST`
+- **Multi-perspective debate** → `multi-llm` or `ask-llm-brainstorm`; Claude weighs verified vs inferred

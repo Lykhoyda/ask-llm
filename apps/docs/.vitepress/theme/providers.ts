@@ -13,6 +13,7 @@ export interface ProviderDoc {
   pkg: string;
   serverName: string;
   cliInstall: string;
+  reviewModel?: string;
   defaultModel: string;
   fallbackModel?: string;
   // Reasoning effort applied to both the default and fallback models.
@@ -31,6 +32,7 @@ export const PROVIDER_DOCS: Record<ProviderId, ProviderDoc> = {
     pkg: "@ask-llm/mcp",
     serverName: "codex",
     cliInstall: "npm install -g @openai/codex",
+    reviewModel: "gpt-6.3-astra",
     defaultModel: "gpt-6.2-sol",
     fallbackModel: "gpt-6.1-terra",
     tier: "hero",
@@ -90,7 +92,7 @@ export const PROVIDER_DOCS: Record<ProviderId, ProviderDoc> = {
     defaultModel: "qwen3.8:27b",
     status: "local",
     tier: "supporting",
-    tagline: "Local models. No API keys, fully private, zero cost.",
+    tagline: "Local models. No API keys, private with a local OLLAMA_HOST, zero cost.",
     tools: ["ask-ollama", "get-usage-stats", "ping"],
     docPath: "/providers/ollama",
   },

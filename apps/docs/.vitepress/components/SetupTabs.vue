@@ -1,15 +1,28 @@
 <template>
   <div class="setup-tabs-container">
     <div class="setup-tabs">
-      <div v-for="option in options" :key="option.command" class="tab-panel panel-inner">
-        <p class="config-hint"><strong>{{ option.label }}</strong></p>
+      <div class="tab-panel panel-inner">
+        <p class="config-lead">New here? Use Full setup.</p>
+        <p class="config-hint"><strong>{{ fullSetup.label }}</strong></p>
         <div class="language-bash">
-          <button type="button" :title="`Copy ${option.label} command`" class="copy"></button>
+          <button type="button" :title="`Copy ${fullSetup.label} command`" class="copy"></button>
           <span class="lang">bash</span>
-          <pre class="shiki"><code><span class="line">{{ option.command }}</span></code></pre>
+          <pre class="shiki"><code><span class="line">{{ fullSetup.command }}</span></code></pre>
         </div>
-        <p class="config-hint after-install">{{ option.hint }}</p>
+        <p class="config-hint after-install">{{ fullSetup.hint }}</p>
       </div>
+      <details class="skills-only-fold">
+        <summary>Skills only (already connected)</summary>
+        <div class="tab-panel fold-body">
+          <div class="language-bash">
+            <button type="button" :title="`Copy ${skillsOnly.label} command`" class="copy"></button>
+            <span class="lang">bash</span>
+            <pre class="shiki"><code><span class="line">{{ skillsOnly.command }}</span></code></pre>
+          </div>
+          <p class="config-hint after-install">{{ skillsOnly.warning }}</p>
+          <p class="config-hint after-install">{{ skillsOnly.hint }}</p>
+        </div>
+      </details>
     </div>
   </div>
 </template>
@@ -17,18 +30,18 @@
 <script setup lang="ts">
 // Old provider pages still pass this prop; every provider now uses the same setup.
 defineProps<{ provider?: string }>();
-const options = [
-  {
-    label: "Full setup",
-    command: "npm i -g @ask-llm/mcp && ask-llm setup",
-    hint: "Choose your assistant, follow any manual steps, then start a new session.",
-  },
-  {
-    label: "Skills only",
-    command: "npx skills add Lykhoyda/ask-llm",
-    hint: "Already connected? Select the full set of workflows for your assistant. This skips CLI installation, MCP registration, plugins, hooks and provider sign-in.",
-  },
-];
+const fullSetup = {
+  label: "Full setup",
+  command: "npm i -g @ask-llm/mcp && ask-llm setup",
+  hint: "Choose your assistant, follow any manual steps, then start a new session.",
+};
+const skillsOnly = {
+  label: "Skills only",
+  command: "npx skills add Lykhoyda/ask-llm",
+  warning:
+    "Skills only follows the main branch and can be ahead of npm. If a review says Ask LLM is too old, run ask-llm setup, which installs matching skills.",
+  hint: "Already connected? Select the full set of workflows for your assistant. This skips CLI installation, MCP registration, plugins, hooks and provider sign-in.",
+};
 </script>
 
 <style scoped>
@@ -45,13 +58,35 @@ const options = [
   overflow: hidden;
 }
 .panel-inner { padding: var(--space-6); }
-.panel-inner + .panel-inner { border-top: 1px solid var(--noir-border); }
+.config-lead {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+  margin: 0 0 var(--space-2);
+}
 .config-hint {
   font-size: 14px;
   color: var(--noir-text-2);
   margin: 0 0 var(--space-4);
 }
 .after-install { margin: var(--space-4) 0 0; }
+.skills-only-fold {
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  border: none;
+  border-top: 1px solid var(--noir-border);
+  border-radius: 0;
+  background: transparent;
+}
+.skills-only-fold summary {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--noir-text-2);
+  cursor: pointer;
+}
+.fold-body {
+  padding-top: var(--space-4);
+}
 .tab-panel :deep(div[class*="language-"]) {
   margin: 0;
   border-radius: var(--radius);

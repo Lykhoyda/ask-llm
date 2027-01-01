@@ -137,6 +137,32 @@ The split workspaces stay in the repository as private build inputs bundled into
 
 The bridge was not unpublished. Its frozen release remains available for existing Pi installations; `@ask-llm/mcp` stays maintained and is not deprecated. See [ADR-212](DECISIONS.md#adr-212-freeze-the-plugin-bridge) for the bridge freeze.
 
+## Local codex-pair hook workaround
+
+When working on the `ask-llm` repository itself on a Claude Code installation affected by the plugin-hook dispatch bug ([issue #74](https://github.com/Lykhoyda/ask-llm/issues/74)), point a project-local `.claude/settings.local.json` `hooks.PostToolUse` block at the local repo source via `$PWD`. That reflects your current branch's working tree with no manual updates on version bumps and no hardcoded absolute paths:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'node \"$PWD/packages/llm-mcp/scripts/codex-pair-watch.mjs\"'"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Caveats:
+- Requires launching Claude Code from the repo root (so `$PWD` resolves there). If you launch from a parent directory the hook silently fails; check via `node packages/llm-mcp/scripts/codex-pair-log.mjs --latest`.
+- Requires a POSIX shell (`sh`) in `PATH`, which macOS and Linux have natively.
+
 ## Questions
 
 Open a [GitHub discussion](https://github.com/Lykhoyda/ask-llm/discussions) or comment on an existing issue.

@@ -4,6 +4,10 @@ description: Gemini eligibility, workspace trust and its provider-specific sandb
 
 # Enterprise environments / Gemini
 
+::: danger Deprecated
+The Gemini CLI provider is deprecated and will be removed in the next major release of Ask LLM. Use [Antigravity](/providers/antigravity) for Google models.
+:::
+
 Gemini CLI requires an existing, eligible Code Assist Standard or Enterprise seat. Check your organisation's data-transfer policy before sending project material. See the [Gemini provider reference](/providers/gemini) for account eligibility and failure behavior.
 
 Ask LLM normally supplies Gemini workspace-trust settings for the current directory. Set `ASK_GEMINI_REQUIRE_WORKSPACE_TRUST=1` to require explicit workspace trust instead; untrusted directories then block. User-scope Gemini registrations load only in trusted folders. See [environment variables](/reference/environment-variables).
@@ -14,11 +18,11 @@ Gemini CLI ships a sandboxed code-execution environment that lets the model writ
 Gemini CLI sandbox mode requires the same [account eligibility](/providers/gemini) as other Gemini CLI calls.
 :::
 
-## Why isn't there a `sandbox` parameter on `ask-gemini` anymore?
+## Why isn't there a `sandbox` parameter on Gemini MCP calls?
 
-The `ask-gemini` MCP tool schema was simplified from 8 parameters to 2 (`prompt` + `model`) for token efficiency and to reduce LLM-induced parameter hallucinations. The `sandbox` parameter was one of the casualties; it's a niche feature that most users don't need, and exposing it added noise to every Claude/Codex/Cursor instance loading the tool definition.
+`ask-llm` with `provider: "gemini"` has no `sandbox` parameter; use `ask-llm` with `provider: "gemini"` for read-only consultations and analysis. Keeping `sandbox` out of the MCP tool schema reduces noise and LLM-induced parameter hallucinations for a niche feature most users do not need.
 
-The underlying executor still supports sandbox mode programmatically; only the MCP-facing schema dropped it.
+The underlying executor still supports sandbox mode programmatically; only the MCP-facing schema omits it.
 
 ## How to use sandbox mode today
 
@@ -42,7 +46,7 @@ The plugin's `ask-gemini-run` binary (a small node wrapper) also passes through 
 - Quick proof-of-concepts where you want runtime evidence, not just code
 - Learning: see code execute with real output
 
-For most workflows (review, analysis, refactor suggestions), sandbox is unnecessary and the simpler `ask-gemini` / `ask-llm` MCP tools are the right call.
+For most workflows (review, analysis, refactor suggestions), sandbox is unnecessary; use `ask-llm` with `provider: "gemini"`.
 
 ## Limitations
 

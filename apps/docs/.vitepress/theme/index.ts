@@ -13,6 +13,8 @@ import ProviderStatus from "../components/ProviderStatus.vue";
 import ReviewLoop from "../components/ReviewLoop.vue";
 import SetupTabs from "../components/SetupTabs.vue";
 import TroubleshootingModal from "../components/TroubleshootingModal.vue";
+import UnreleasedList from "../components/UnreleasedList.vue";
+import UnreleasedNotice from "../components/UnreleasedNotice.vue";
 import Layout from "./Layout.vue";
 import "./custom.css";
 
@@ -28,6 +30,8 @@ export default {
     app.component("ReviewLoop", ReviewLoop);
     app.component("ProviderChips", ProviderChips);
     app.component("TroubleshootingModal", TroubleshootingModal);
+    app.component("UnreleasedList", UnreleasedList);
+    app.component("UnreleasedNotice", UnreleasedNotice);
     app.component("RequestFlow", RequestFlow);
     app.component("PairLoop", PairLoop);
     app.component("FanOut", FanOut);

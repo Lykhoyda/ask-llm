@@ -31,7 +31,7 @@
         <span class="rl-tagline">{{ codex.tagline }}</span>
         <span class="rl-cmd">Ask Codex to review my changes</span>
         <span class="rl-model">
-          default {{ codex.defaultModel }} → fallback {{ codex.fallbackModel }}
+          reviews {{ codex.reviewModel }} · other questions {{ codex.defaultModel }} → {{ codex.fallbackModel }}
         </span>
       </a>
     </div>
