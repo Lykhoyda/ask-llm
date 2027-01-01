@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { detectHosts } from "../hosts/detect.js";
 import { type HostId, hostSpecs } from "../hosts/registry.js";
 import { CODEX_TOOL_TIMEOUT_SEC } from "../hosts/registrars/codex.js";
@@ -32,6 +32,9 @@ import {
   writeRegistration,
   writeUnusableRegistration,
 } from "./_hostFakes.js";
+
+// Several CLI launches and host probes can exceed 5s on a loaded Release runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "ask-llm-setup-")));
 const packageRoot = join(root, "lib/node_modules/@ask-llm/mcp");

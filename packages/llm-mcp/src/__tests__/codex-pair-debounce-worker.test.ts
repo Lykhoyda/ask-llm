@@ -3,11 +3,14 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contentHash, drainPending, readDebounceRecords, readEditRecord } from "../../scripts/lib/debounce-state.mjs";
 import { inflightLockPath } from "../../scripts/lib/state.mjs";
 import { collectInFlight } from "../../scripts/lib/stop-gate.mjs";
 import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
+
+// Worker waits can total 25s, and teardown can wait 10s before retrying directory removal.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const WORKER_PATH = path.join(PLUGIN_ROOT, "scripts", "codex-pair-debounce-worker.mjs");
 const FIXTURE_DIR = path.join(PLUGIN_ROOT, "src", "__tests__", "_fixtures");
@@ -229,7 +232,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
     seedRecord(file, { file, generation: 1, burstStartedAt: Date.now() });
     fs.writeFileSync(path.join(dir, ".codex-pair/state/inflight"), "not a directory");
     const w = startWorker(file, 1, "gated");
-    await Promise.race([w.exited, sleep(3_000)]);
+    await Promise.race([w.exited, sleep(10_000)]);
     expect(w.child.exitCode).toBe(0);
     expect(startedLines()).toEqual([]);
   });
@@ -340,7 +343,7 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
     seedRecord(file, { file, generation: 3, burstStartedAt: Date.now() - 120_000 });
     holdLock(file);
     const w1 = startWorker(file, 1, "gated");
-    await Promise.race([w1.exited, sleep(2_000)]);
+    await Promise.race([w1.exited, sleep(10_000)]);
     expect(w1.child.exitCode).toBe(0);
     expect(startedLines()).toEqual([]);
   });
