@@ -2,8 +2,18 @@
 // STUB_DIR/plan.json sets the points each call takes and who is signed out; every call is logged to STUB_DIR/calls.jsonl.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  appendFileSync,
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 
 interface StubPlan {
@@ -14,7 +24,7 @@ interface StubPlan {
   /** A requested Claude model that another model answers for. */
   replaced?: string;
   /** Codex stops reporting its allowance after its first review. */
-  unreadable?: boolean;
+  unreadable?: boolean | "closed";
   codexUsed?: number;
   claudeUsed?: number;
   /** Codex swaps its sign-in file for a new one instead of writing into it. */
@@ -36,22 +46,35 @@ interface StubCall {
   setup?: string[];
 }
 
-const dir = process.env.STUB_DIR ?? "";
+if (!process.env.STUB_DIR) throw new Error("Missing stand-in folder");
+const dir = realpathSync(process.env.STUB_DIR);
 const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8")) as StubPlan;
 const callsPath = join(dir, "calls.jsonl");
 const [cli, ...args] = process.argv.slice(2);
 
+// The sign-in trial links to a file that does not exist until the first write.
+function checked(file: string): string {
+  const parent = realpathSync.native(dirname(file));
+  if (parent !== dir && !parent.startsWith(`${dir}/`)) throw new Error("Write outside the stand-in folder");
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    const link = readlinkSync(file);
+    checked(isAbsolute(link) ? link : `${parent}/${link}`);
+  }
+  return file;
+}
+
 const print = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
+// The other CLI may still be appending its last record. Only a newline completes it.
 const calls = () =>
   existsSync(callsPath)
     ? readFileSync(callsPath, "utf8")
         .split("\n")
-        .filter(Boolean)
+        .slice(0, -1)
         .map((line) => JSON.parse(line) as StubCall)
     : [];
 const callsOf = (name: string) => calls().filter((call) => call.cli === name).length;
 const save = (call: Omit<StubCall, "cli" | "args">) =>
-  appendFileSync(callsPath, `${JSON.stringify({ cli, args, ...call })}\n`);
+  appendFileSync(checked(callsPath), `${JSON.stringify({ cli, args, ...call })}\n`);
 const model = args[args.indexOf(cli === "codex" ? "-m" : "--model") + 1] ?? "";
 
 // What each model says about bug-shell-path and about the healthy ok-literal-review-inputs.
@@ -100,8 +123,8 @@ function promptInput(): void {
 function saveSignIn(key: string): void {
   const file = join(process.env.CODEX_HOME ?? "", "auth.json");
   const target = plan.replacesSignIn ? `${file}.new` : file;
-  writeFileSync(target, JSON.stringify({ OPENAI_API_KEY: key }));
-  if (plan.replacesSignIn) renameSync(target, file);
+  writeFileSync(checked(target), JSON.stringify({ OPENAI_API_KEY: key }));
+  if (plan.replacesSignIn) renameSync(target, checked(file));
 }
 
 function saveReview(prompt: string): void {
@@ -180,7 +203,10 @@ function appServer(): void {
     const { id, method } = JSON.parse(line) as { id?: number; method: string };
     if (method === "initialize") print({ id, result: {} });
     if (method !== "account/rateLimits/read") return;
-    if (plan.unreadable && callsOf("codex") > 0) return print({ id, error: { message: "rate limits unavailable" } });
+    if (plan.unreadable && callsOf("codex") > 0) {
+      if (plan.unreadable === "closed") process.exit(1);
+      return print({ id, error: { message: "rate limits unavailable" } });
+    }
     const primary = { usedPercent: 5, windowDurationMins: 300 };
     const secondary = {
       usedPercent: (plan.codexUsed ?? 10) + callsOf("codex") * plan.codexPoints,

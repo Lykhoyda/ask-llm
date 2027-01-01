@@ -1,5 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -40,7 +49,7 @@ interface StubPlan {
   signedOut?: string;
   failing?: string;
   replaced?: string;
-  unreadable?: boolean;
+  unreadable?: boolean | "closed";
   codexUsed?: number;
   claudeUsed?: number;
   replacesSignIn?: boolean;
@@ -72,7 +81,13 @@ function standIns(plan: StubPlan) {
     writeFileSync(file, text);
   }
   const out = join(root, "out");
-  const env: NodeJS.ProcessEnv = { ...process.env, STUB_DIR: root, HOME: home, PATH: `${bin}:${process.env.PATH}` };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    STUB_DIR: root,
+    TMPDIR: root,
+    HOME: home,
+    PATH: `${bin}:${process.env.PATH}`,
+  };
   for (const name of ["CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "ASK_LLM_PATH", "CODEX_HOME"]) delete env[name];
   const lines = <T>(path: string) =>
     existsSync(path)
@@ -234,6 +249,14 @@ describe("a whole run against stand-in CLIs", () => {
     expect(stand.calls("review").filter((call) => call.cli === "codex")).toHaveLength(1);
   }, 60_000);
 
+  it("stops and reports a lost allowance reply when the Codex app server exits after a review", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0, unreadable: "closed" });
+    const result = stand.run(["--yes", "--repeats", "1"]);
+    expect(result.status, result.stderr).toBe(3);
+    expect(result.stdout).toContain("Codex app-server closed before replying to account/rateLimits/read");
+    expect(stand.calls("review").filter((call) => call.cli === "codex")).toHaveLength(1);
+  }, 60_000);
+
   it("finishes the calls in progress and starts no other when the stop file exists, then goes on without it", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0 });
     mkdirSync(stand.out);
@@ -341,6 +364,30 @@ describe("going on from an earlier run with --keep-fable-from", () => {
 });
 
 describe("the checks before a run", () => {
+  it("counts completed calls while another reviewer is still appending to the log", () => {
+    const stand = standIns({ codexPoints: 1, claudePoints: 1 });
+    writeFileSync(join(stand.root, "calls.jsonl"), '{"cli":"codex"}\n{"cli":"claude","prompt":"');
+    const result = stand.run(["--check"]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("codex: signed in, 89% of the weekly allowance left.");
+    expect(result.stdout).toContain("claude: signed in, 80% of the weekly allowance left.");
+  });
+
+  it("refuses a stand-in write through a link outside its temporary folder", () => {
+    const stand = standIns({ codexPoints: 0, claudePoints: 0 });
+    const other = mkdtempSync(join(tmpdir(), "review-shipped-other-"));
+    temps.push(other);
+    const target = join(other, "auth.json");
+    symlinkSync(target, join(stand.root, "auth.json"));
+    const result = spawnSync(join(stand.root, "bin", "codex"), ["login", "--with-api-key"], {
+      env: { STUB_DIR: stand.root, CODEX_HOME: stand.root },
+      input: "test",
+      encoding: "utf8",
+    });
+    expect(result.stderr).toContain("outside the stand-in folder");
+    expect(existsSync(target)).toBe(false);
+  });
+
   it("reads both sign-ins and the weekly allowance left, and starts no review with --check", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0 });
     const result = stand.run(["--check"]);

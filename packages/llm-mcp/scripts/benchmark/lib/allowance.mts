@@ -3,6 +3,7 @@
 // Reads how much of each subscription allowance is used, from each CLI's own readout.
 
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 
 import { probeAntigravityQuota } from "@ask-llm/antigravity-mcp/executor";
 
@@ -48,27 +49,32 @@ function run(command: string, args: string[], options: { cwd: string; env: NodeJ
 // Codex's app server answers account/rateLimits/read without starting a turn.
 export async function readCodex(cwd: string, env: NodeJS.ProcessEnv): Promise<AllowanceReading> {
   const child = spawn("codex", ["app-server", "--listen", "stdio://"], { cwd, env, stdio: ["pipe", "pipe", "ignore"] });
-  const timer = setTimeout(() => child.kill("SIGKILL"), 30_000);
-  const answers = new Map<number, (value: unknown) => void>();
-  let buffer = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    buffer += chunk.toString();
-    for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
-      const line = buffer.slice(0, end);
-      buffer = buffer.slice(end + 1);
+  const lines = createInterface({ input: child.stdout });
+  const replies = lines[Symbol.asyncIterator]();
+  let failure: Error | undefined;
+  const fail = (error: Error) => {
+    failure = error;
+    lines.close();
+  };
+  child.on("error", fail);
+  child.stdin.on("error", fail);
+  const timer = setTimeout(() => {
+    fail(new Error("Codex app-server timed out reading the allowance"));
+    child.kill("SIGKILL");
+  }, 30_000);
+  const request = async (id: number, method: string, params: unknown) => {
+    child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+    for (;;) {
+      const { value, done } = await replies.next();
+      if (done) throw failure ?? new Error(`Codex app-server closed before replying to ${method}`);
       try {
-        const message = JSON.parse(line) as { id?: number; result?: unknown; error?: unknown };
-        if (typeof message.id === "number") answers.get(message.id)?.(message.error ? null : message.result);
+        const message = JSON.parse(value) as { id?: number; result?: unknown; error?: unknown };
+        if (message.id === id) return message.error ? null : message.result;
       } catch {
         // App-server notifications that are not JSON-RPC answers carry nothing to read here.
       }
     }
-  });
-  const request = (id: number, method: string, params: unknown) =>
-    new Promise<unknown>((resolve) => {
-      answers.set(id, resolve);
-      child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
-    });
+  };
   try {
     await request(1, "initialize", { clientInfo: { name: "ask-llm-review-benchmark", version: "1" } });
     child.stdin.write(`${JSON.stringify({ method: "initialized" })}\n`);
@@ -86,6 +92,9 @@ export async function readCodex(cwd: string, env: NodeJS.ProcessEnv): Promise<Al
     return { pool: "codex", windows, source: "codex app-server account/rateLimits/read (no model call)" };
   } finally {
     clearTimeout(timer);
+    lines.close();
+    child.stdin.destroy();
+    child.stdout.destroy();
     child.kill();
   }
 }
