@@ -1,14 +1,16 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contentHash, drainPending, readDebounceRecords, readEditRecord } from "../../scripts/lib/debounce-state.mjs";
 import { inflightLockPath } from "../../scripts/lib/state.mjs";
 import { collectInFlight } from "../../scripts/lib/stop-gate.mjs";
 import { PLUGIN_ROOT, writePairGrantFixture } from "./_helpers.js";
+
+// Worker waits can total 25s, and teardown can wait 10s before retrying directory removal.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const WORKER_PATH = path.join(PLUGIN_ROOT, "scripts", "codex-pair-debounce-worker.mjs");
 const FIXTURE_DIR = path.join(PLUGIN_ROOT, "src", "__tests__", "_fixtures");
@@ -33,21 +35,15 @@ describe("scripts/codex-pair-debounce-worker.mjs — runtime behavior", () => {
   afterEach(async () => {
     // Release any gated fake codex before the directory disappears, or it polls forever.
     fs.writeFileSync(release, "");
-    await Promise.all(
-      children.splice(0).map(async (child) => {
-        if (child.exitCode !== null || child.signalCode !== null) return;
-        const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
-        try {
-          await once(child, "exit");
-        } finally {
-          clearTimeout(timer);
-        }
-      }),
-    );
+    await Promise.race([
+      Promise.all(children.map((c) => (c.exitCode === null ? new Promise((r) => c.on("exit", r)) : null))),
+      sleep(10_000),
+    ]);
+    for (const c of children.splice(0)) if (c.exitCode === null) c.kill("SIGKILL");
     fs.rmSync(`${dir}-pi`, { recursive: true, force: true });
     // A worker detached by the hook can still be writing here; retry through that race.
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  }, 20_000); // Allow the 10s worker shutdown and up to 5.5s of directory retries.
+  });
 
   function seedRecord(file: string, rec: object) {
     const h = createHash("sha256").update(file).digest("hex").slice(0, 16);

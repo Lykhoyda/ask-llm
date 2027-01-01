@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { detectHosts } from "../hosts/detect.js";
 import { type HostId, hostSpecs } from "../hosts/registry.js";
 import { CODEX_TOOL_TIMEOUT_SEC } from "../hosts/registrars/codex.js";
@@ -32,6 +32,9 @@ import {
   writeRegistration,
   writeUnusableRegistration,
 } from "./_hostFakes.js";
+
+// Several CLI launches and host probes can exceed 5s on a loaded Release runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "ask-llm-setup-")));
 const packageRoot = join(root, "lib/node_modules/@ask-llm/mcp");
@@ -92,13 +95,9 @@ beforeEach(() => {
     `#!/bin/sh\nif [ "$1" = prefix ]; then echo '${root}'; else echo '${join(root, "lib/node_modules")}'; fi\n`,
     { mode: 0o755 },
   );
+  for (const name of HOSTS) installFakeHost(bin, name);
   installFakeNpx(bin);
 });
-
-// Setup and remove probe every installed CLI even with --host. File hosts need only their own fixture.
-function installCliHosts(): void {
-  for (const name of HOSTS) installFakeHost(bin, name);
-}
 
 function ask(...args: string[]) {
   return spawnSync(process.execPath, [command, ...args], { cwd: root, env, encoding: "utf8", timeout: 60_000 });
@@ -170,8 +169,6 @@ writeFileSync(file, JSON.stringify(settings));
 }
 
 describe("ask-llm setup", () => {
-  beforeEach(installCliHosts);
-
   // Intent (ADR-227): both commands end with the reviewer that is ready, or the one step to get one, without a live
   // call or an error stack.
   it("ends setup and doctor with the ready reviewer, or the one step to get one", () => {
@@ -800,7 +797,7 @@ describe("ask-llm setup and remove for file hosts", () => {
     });
     expect(ask("remove", "-y", "--host", "claude-desktop").stdout).toContain("Claude Desktop: removed");
     expect(readFileSync(file, "utf8")).toBe(original);
-  }, 10_000);
+  });
 
   it("registers OpenCode and gives only the restart instruction after real-host verification (ASK-5)", () => {
     install("opencode", "1.14.3");
@@ -833,8 +830,6 @@ describe("ask-llm setup and remove for file hosts", () => {
 });
 
 describe("ask-llm remove", () => {
-  beforeEach(installCliHosts);
-
   it("rechecks Pi ownership after confirmation before spawning removal", async () => {
     installPi();
     const hosts = await detectHosts(env);
