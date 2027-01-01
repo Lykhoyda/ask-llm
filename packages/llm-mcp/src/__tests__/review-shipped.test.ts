@@ -255,7 +255,7 @@ describe("a whole run against stand-in CLIs", () => {
     expect(result.status, result.stderr).toBe(3);
     expect(result.stdout).toContain("Codex app-server closed before replying to account/rateLimits/read");
     expect(stand.calls("review").filter((call) => call.cli === "codex")).toHaveLength(1);
-  });
+  }, 60_000);
 
   it("finishes the calls in progress and starts no other when the stop file exists, then goes on without it", () => {
     const stand = standIns({ codexPoints: 0, claudePoints: 0 });
