@@ -1,5 +1,37 @@
 # @ask-llm/mcp
 
+## 1.14.0
+
+### Minor Changes
+
+- [#565](https://github.com/Lykhoyda/ask-llm/pull/565) [`2d45863`](https://github.com/Lykhoyda/ask-llm/commit/2d458636565a66ba052bdd2d72427c86f1858ef3) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Reviews you ask for, such as `/codex-review` and `/multi-review`, now use GPT-6.3 Astra at high effort instead of GPT-6.2 Sol. Expect slower and longer reviews. The maintainer chose this for the extra real problems Astra found in a small benchmark; the benchmark does not show Astra to be the better reviewer. If the Astra attempt fails, for example on a Codex account without Astra, the review runs on Sol and says it fell back. A model you set with `ASK_CODEX_MODEL` or name in the request is still used, and `/sol-review` still reviews with Sol. Plain `ask-codex` questions and codex-pair stay on Sol.
+
+- [#560](https://github.com/Lykhoyda/ask-llm/pull/560) [`845f381`](https://github.com/Lykhoyda/ask-llm/commit/845f381979f2f11ec2951b6623b32ff3d4f2246c) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Review skills now cover your whole branch: every commit since it left the default branch, plus staged, unstaged and untracked files. Before, they saw only uncommitted changes. Name another base, or ask for uncommitted or staged changes only. The answer says which range was reviewed and lists files left out because their names suggest secrets, such as `.env`. The same step is available as `ask-llm review-diff`. On Claude Code, codex-pair now also skips files whose names end in `.env`, such as `prod.env`.
+
+### Patch Changes
+
+- [#576](https://github.com/Lykhoyda/ask-llm/pull/576) [`02c7c96`](https://github.com/Lykhoyda/ask-llm/commit/02c7c96d9f0bb714a2f7893fd74a29e3de8257f0) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - `ask-llm doctor` now describes Claude Code `codex-pair` consent accurately: off until the project has a marker and you add it to your private allowlist (rather than `/codex-pair` consent).
+
+- [#569](https://github.com/Lykhoyda/ask-llm/pull/569) [`d0ff9af`](https://github.com/Lykhoyda/ask-llm/commit/d0ff9afddd992524df2e8560ec6cbc51f6e5a8c3) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - When a command times out at `429ms`, Codex no longer switches models and Grok CLI and Cursor Agent report the timeout instead of an exhausted quota. HTTP 429 still triggers the usual quota handling.
+
+- [#571](https://github.com/Lykhoyda/ask-llm/pull/571) [`5d2c0b9`](https://github.com/Lykhoyda/ask-llm/commit/5d2c0b9cbd90de1b9689bf440aab2fe2d3f0bdae) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Grok CLI and Cursor Agent report a command timeout as a timeout. Before, a limit that held the digits 401 or 403, such as `401000ms`, was reported as a failed sign-in, and a timeout on a large Cursor prompt as a prompt that the CLI rejected. HTTP 401 and 403 still report a failed sign-in.
+
+- [#570](https://github.com/Lykhoyda/ask-llm/pull/570) [`78ba267`](https://github.com/Lykhoyda/ask-llm/commit/78ba267e258ce8ca87283509b930fc4106114ba9) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - codex-pair now reports findings even when the reviewer says `clean`. If it cannot read a finding, for example because the severity is `critical`, it rejects the whole review instead of reporting “no concerns” or caching a partial result.
+
+- [#559](https://github.com/Lykhoyda/ask-llm/pull/559) [`cd2c0f4`](https://github.com/Lykhoyda/ask-llm/commit/cd2c0f44f11e622ea82c00b03a10ec8ce24ae1ea) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - The Antigravity, Codex, Gemini, Grok and Ollama reviewer agents, `codex-verifier` and `brainstorm-coordinator` now always run at high effort in Claude Code, like the Astra, Carbon and Sol reviewers. They followed the session's effort or Opus's medium default before, so they can use more of your Claude allowance. `CLAUDE_CODE_EFFORT_LEVEL` still overrides this, for the agents and the main session alike. The docs now name Opus 5.6 as the model behind the `opus` alias.
+  
+  The opt-in Claude pair reviewer for Grok CLI and Pi (`reviewer: claude`) moves from `claude-opus-5-5` to `claude-opus-5-6`. It needs Claude Code 2.1.354 or later and an account that can use Opus 5.6, and it has no fallback. The Grok CLI hook now reports a failed review when Claude Code answers with another model, as Pi already did. On Enterprise plans an admin must allow the model first.
+
+- [#561](https://github.com/Lykhoyda/ask-llm/pull/561) [`308a85f`](https://github.com/Lykhoyda/ask-llm/commit/308a85f8689281636c120f51ad8925e74c6659e1) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - `ask-llm setup` and `ask-llm doctor` now end by naming the reviewer that is ready and one command to use it, or the one step needed to get one. A sign-in they cannot check without a live call reads as likely ready. Doctor no longer advises installing the deprecated Gemini CLI, and a missing tool gives one plain line instead of an error stack.
+
+- [#572](https://github.com/Lykhoyda/ask-llm/pull/572) [`f61d3d8`](https://github.com/Lykhoyda/ask-llm/commit/f61d3d8207679df9f9c4efb66c34d60a62e3d385) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Grok CLI and Cursor Agent report a refused network connection, such as `connect ECONNREFUSED 127.0.0.1:8080`, as a connection that could not be made, and advise checking the network and proxy settings. Before, they called it a safety refusal and asked you to revise the prompt. For Grok CLI this covers its own `error sending request for url` text, and a working folder with a name such as `policy-service` no longer turns an error into a safety refusal. The machine command reports these failures as `unavailable`. Real safety refusals are still reported as such.
+
+- [#567](https://github.com/Lykhoyda/ask-llm/pull/567) [`bb10b7e`](https://github.com/Lykhoyda/ask-llm/commit/bb10b7eac79dd8b71ed1b870a443b326234fcfb8) Thanks [@Lykhoyda](https://github.com/Lykhoyda)! - Stopping a codex-pair hook, as Claude Code, Grok CLI or a closing terminal does, now also stops its reviewer. Before, Codex or Claude kept running, used your allowance for a review nobody received, and later edits of the same file were skipped for a while. This also ends a Codex that ignores its time limit, and a stopped review no longer frees a file that another review has taken over.
+  
+  codex-pair fixes: a decimal `timeoutMs` no longer skips debounced reviews without a word. A reply with the verdict `error` and no findings is no longer shown as "no concerns", or as a finding because of a word in it, and `NONE` with a Windows line end is read as a clean review. A broker connection that times out after 429 ms no longer counts as an exhausted quota, and a slow log write no longer makes a review run past its time limit.
+  
+  Grok CLI: a rate limit, a refusal or a rejected `--sandbox` flag is no longer reported as a sandbox that could not start.
+
 ## 1.13.0
 
 ### Minor Changes
