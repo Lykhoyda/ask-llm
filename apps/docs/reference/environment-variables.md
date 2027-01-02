@@ -32,15 +32,21 @@ description: Provider defaults, route selection, timeouts and execution gates.
 | ASK_ANTIGRAVITY_TIMEOUT_MS | 300000 (300s); 900000 (900s) for gemini-4-carbon-high | Antigravity process timeout; when set, it applies to every Antigravity model |
 | GMCPT_TIMEOUT_MS | (per-provider default) | Cross-provider timeout fallback (lower precedence than ASK_*_TIMEOUT_MS) |
 | GMCPT_LOG_LEVEL | warn | Log level: debug, info, warn, error, or silent (suppresses all logs) |
+| ASK_LLM_PATH | resolved from login shell | Explicit `PATH` for GUI MCP clients that do not inherit your shell `PATH`; write full paths (no `$HOME` or `~`) |
 | OLLAMA_HOST | `http://localhost:11434` | Ollama server address |
+| PI_CODING_AGENT_DIR | `~/.pi/agent` | Pi agent directory used by setup and the shared `codex-pair` project allowlist |
 
 ### Safety / behavior switches
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | ASK_CODEX_LOAD_USER_CONFIG | unset (isolated) | By default the Codex provider passes `--ignore-user-config` + `--ignore-rules` so your `~/.codex` config, MCP servers, and hooks are NOT loaded. Set to `1` to load them. |
+| ASK_CLAUDE_ALLOW_NESTED | unset | Set to `1`/`true` to override the nested-session guard in IDE terminals that set `CLAUDECODE` outside an actual Claude Code session |
 | ASK_GEMINI_REQUIRE_WORKSPACE_TRUST | unset (auto-trust) | By default the Gemini provider co-emits the workspace-trust env vars so the CWD is trusted. Set to `1` to require explicit workspace trust instead (Gemini blocks untrusted dirs). |
 | ASK_ANTIGRAVITY_ALLOW_UNISOLATED | unset (isolated on Linux and macOS; refused elsewhere) | Only needed when the OS sandbox cannot start (or on platforms without a sandbox profile). Set to `1` to allow an unisolated run; see the [provider guide](https://lykhoyda.github.io/ask-llm/providers/antigravity). |
 | ASK_ANTIGRAVITY_SANDBOX | 1 (sandboxed) | Antigravity runs `agy` with `--sandbox` by default. Set to `0` to drop the sandbox flag. |
+| CODEX_PAIR_DISABLED | unset | Set to `1` to disable `codex-pair` for one session or command |
+| CODEX_PAIR_MAX_FILE_BYTES | 20000 | UTF-8 byte cap above which `codex-pair` switches to an adaptive partial-view review |
+| ASK_CODEX_BROKER | disabled | Set to `1` to opt in to the persistent `codex app-server` broker for `codex-pair` |
 
-Environment values must reach the server process, not just an unrelated terminal. Restart your host after changing its server environment. Never commit literal credentials. Model defaults are also listed under [Costs and fallbacks](/operation/costs).
+Environment values must reach the server process, not just an unrelated terminal. Restart your host after changing its server environment. Never commit literal credentials. Model defaults are also listed under [Costs and fallbacks](/operation/costs). For all pairing hook variables see [Codex Pair configuration](/advanced/codex-pair#configuration-knobs); for contributor live-test variables see [HARNESS-SMOKE.md](https://github.com/Lykhoyda/ask-llm/blob/main/docs/HARNESS-SMOKE.md).

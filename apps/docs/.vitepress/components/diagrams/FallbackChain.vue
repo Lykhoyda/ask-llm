@@ -3,7 +3,7 @@
     <svg
       viewBox="0 0 640 120"
       role="img"
-      :aria-label="`Diagram: ${defaultLabel} falls back to ${fallbackLabel} when quota is exhausted.`"
+      :aria-label="ariaLabel"
       :class="{ run: inView }"
     >
       <g class="node default">
@@ -11,7 +11,7 @@
         <text x="108" y="64">{{ defaultLabel }}</text>
       </g>
 
-      <text class="error-flash" x="320" y="46">quota / rate limit</text>
+      <text class="error-flash" x="320" y="46">{{ triggerLabel }}</text>
 
       <line class="wire" x1="208" y1="60" x2="432" y2="60" />
 
@@ -20,10 +20,7 @@
         <text x="532" y="64">{{ fallbackLabel }}</text>
       </g>
     </svg>
-    <figcaption>
-      When the default model hits quota, the executor retries once on the
-      fallback and reports the actual model used in the response.
-    </figcaption>
+    <figcaption>{{ caption }}</figcaption>
   </figure>
 </template>
 
@@ -41,6 +38,19 @@ const doc = computed(() => PROVIDER_DOCS[props.provider]);
 const effortSuffix = computed(() => (doc.value.defaultEffort ? ` (${doc.value.defaultEffort})` : ""));
 const defaultLabel = computed(() => `${doc.value.defaultModel}${effortSuffix.value}`);
 const fallbackLabel = computed(() => `${doc.value.fallbackModel}${effortSuffix.value}`);
+const triggerLabel = computed(() =>
+  props.provider === "claude" ? "overloaded / unavailable" : "quota / rate limit",
+);
+const ariaLabel = computed(() =>
+  props.provider === "claude"
+    ? `Diagram: ${defaultLabel.value} falls back to ${fallbackLabel.value} when Opus is overloaded or unavailable.`
+    : `Diagram: ${defaultLabel.value} falls back to ${fallbackLabel.value} when quota is exhausted.`,
+);
+const caption = computed(() =>
+  props.provider === "claude"
+    ? "When Opus is overloaded or unavailable, Claude Code uses Sonnet and reports the actual model used in the response."
+    : "When the default model hits quota, the executor retries once on the fallback and reports the actual model used in the response.",
+);
 const root = ref<Element | null>(null);
 const inView = useInView(root);
 </script>

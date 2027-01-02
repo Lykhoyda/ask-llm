@@ -61,4 +61,4 @@ To start a fresh Ollama session explicitly, pass `sessionId: ""` (empty string);
 
 ## Legacy tool reference
 
-Earlier provider-specific tools and Pi aliases remain documented in the provider pages and [Migration](/reference/migration). For workflow command names, see [Skills](/reference/skills).
+Earlier standalone provider tools are documented in [Migration](/reference/migration#retired-standalone-tool-tables), and Pi's deprecated aliases are documented in [Pi host notes](/compatibility/pi#skills-and-tools). For workflow command names, see [Skills](/reference/skills).

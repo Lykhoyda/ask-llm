@@ -116,6 +116,31 @@ node scripts/antigravity-smoke.ts --model gemini-4-neon --effort medium --confir
 
 The command reports a redacted result with the selected tuple and agy version when available. `PASS` (exit 0) verifies the wrapper path, a successful agy JSON result with a reported turn and the exact `OK` answer, and no scratch or repository changes. Funding remains user-attested, and headless billing enforcement and served model identity remain unverified. `FAIL` (exit 1) ends the attempt without retry. `SKIP_NOT_AUTHORIZED` and `SKIP_UNAVAILABLE` (exit 2) stop before any model dispatch.
 
+## Provider package live tests (Grok and Cursor)
+
+All normal provider tests use mocked HTTP transport and fake keys. Real, billed smoke tests are **off by default** and run only when both opt-ins are explicit:
+
+```bash
+GROK_LIVE_TEST=1 XAI_API_KEY="$XAI_API_KEY" \
+  yarn workspace @ask-llm/grok-mcp test src/__tests__/integration.test.ts
+```
+
+The API command sends one small low-effort inference after model discovery. Grok CLI and Cursor Agent live runs are also off by default and require an exact model opt-in:
+
+```bash
+GROK_CLI_LIVE_MODEL="$(grok models | awk '/^Available models:/ { list = 1; next }
+  list && NF { if ($1 == "*" || $1 == "-") print $2; exit }')"
+GROK_CLI_LIVE_TEST=1 GROK_CLI_LIVE_MODEL="${GROK_CLI_LIVE_MODEL:?no ID under Available models:}" \
+  yarn test --project @ask-llm/grok-mcp
+
+CURSOR_LIVE_TEST=1 CURSOR_LIVE_MODEL=grok-4.7-high \
+  yarn test --project @ask-llm/mcp
+```
+
+`grok models` prints a sign-in line and `Default model: <id>` before the catalog, so the Grok CLI command reads the ID from the first `*` or `-` bullet under `Available models:` and stops before running the tests when no bullet follows that heading. To test another listed model, set `GROK_CLI_LIVE_MODEL` to its exact ID instead of the first assignment.
+
+All three may consume metered or plan usage. Their mandatory unit/contract suites mock the HTTP or command boundary. Do not enable them in shared CI unless the owner explicitly accepts the cost.
+
 ## Mutation and fallback policy
 
 Each scenario runs from a disposable isolated workspace and hashes every existing file's path, mode, and content before/after, so overwriting an already-untracked fixture is detected. It also snapshots repository status, the binary tracked diff, and every non-ignored untracked file's contents. Any delta fails the suite; ignored host artifacts remain confined to and cleaned with the disposable workspace rather than being created in the repository. Every live command uses the strongest documented read-only surface: Claude read tools only, Cursor `--mode ask`, Pi read-only tools with an ephemeral session, Codex `--sandbox read-only`, and Grok Build's read-only one-turn/no-subagent/no-memory/no-web flags.

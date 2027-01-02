@@ -54,7 +54,8 @@ export const HOST_PARITY: Record<ParityRow, Record<HostId, string>> = {
   ),
   diagnostics: row("`diagnose` tool and `ask-llm doctor`", { pi: "`ask-llm doctor` (no `diagnose` tool)" }),
   pairing: row(SKILL_PAIRING, {
-    claude: "per-edit codex-pair hooks from the plugin, off until `/codex-pair` consent",
+    claude:
+      "per-edit codex-pair hooks from the plugin, off until the project has a marker and you add it to your private allowlist",
     grok: "per-edit pair hook by manual registration; Codex default or opt-in Claude; off without the marker",
     pi: "per-edit Codex or Claude advisory review with project trust, a marker and reviewer-specific `/codex-pair` consent",
     "claude-desktop": "none",
@@ -70,11 +71,13 @@ export function parityRowsFor(id: HostId): Record<ParityRow, string> {
   return Object.fromEntries(PARITY_ROWS.map((name) => [name, HOST_PARITY[name][id]])) as Record<ParityRow, string>;
 }
 
+const TABLE_COLUMNS = ["skills", "pairing", "Stop gate"] as const;
+
 export function renderParityTable(): string {
-  const header = `| | ${PARITY_HOSTS.map((host) => host.name).join(" | ")} |`;
-  const divider = `|---|${PARITY_HOSTS.map(() => "---").join("|")}|`;
-  const rows = PARITY_ROWS.map(
-    (name) => `| ${name} | ${PARITY_HOSTS.map((host) => HOST_PARITY[name][host.id]).join(" | ")} |`,
+  const header = "| Host | Skills | Pairing | Stop gate |";
+  const divider = "|---|---|---|---|";
+  const rows = PARITY_HOSTS.map(
+    ({ id, name }) => `| ${name} | ${TABLE_COLUMNS.map((column) => HOST_PARITY[column][id]).join(" | ")} |`,
   );
   return [header, divider, ...rows].join("\n");
 }

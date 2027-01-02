@@ -9,7 +9,7 @@ description: Bridge Claude with OpenAI Codex CLI for code review with GPT-6.3 As
 OpenAI's Codex CLI is the workhorse reviewer of the pair: code reasoning for targeted reviews, architecture critique, and diff analysis. Claude asks Codex; Codex asks [Claude](/providers/claude) back through the same Ask LLM installation.
 
 > **Best for:** targeted code reasoning, architecture critique, and security review of specific files, the default workhorse reviewer.
-> **Not for:** whole-repository reads beyond its context window (use Gemini or Antigravity), or fully offline/air-gapped use (it's a hosted model; use Ollama).
+> **Not for:** whole-repository reads beyond its context window (use Antigravity; Gemini CLI is deprecated and removed in the next major release), or fully offline/air-gapped use (it's a hosted model; use Ollama).
 
 ## Installation
 
@@ -20,9 +20,17 @@ Setup registers the unified Ask LLM server, which consults Codex through the `as
 ## Prerequisites
 
 1. **Node.js** v24.0.0 or higher
-2. **[Codex CLI](https://github.com/openai/codex)** installed and authenticated. Both GPT-6.2 models were verified on 0.167.0 with a ChatGPT subscription.
+2. **[Codex CLI](https://github.com/openai/codex)** installed and authenticated (`codex login`). GPT-6.2 Sol was verified on Codex CLI 0.167.0 with a ChatGPT subscription. GPT-6.3 Astra needs a version whose model list shows it; 0.177.3 does.
 
 ## Tools
+
+Through the unified server registered by setup, consult Codex with `ask-llm`:
+
+```json
+{ "provider": "codex", "prompt": "Review this diff for bugs and missing error handling." }
+```
+
+In Claude Code, the plugin that setup installs also bundles the Codex server below:
 
 | Tool | Purpose |
 |------|---------|
@@ -71,7 +79,7 @@ Schema calls bypass the response cache. Pass the schema on each turn that needs 
 
 ### Reviews you ask for
 
-`/codex-review` and `/multi-review`, on every host, send `preferred: true` at `high` effort. Ask LLM then picks the first of these: the model you name in the request, `ASK_CODEX_PREFERRED_MODEL`, `ASK_CODEX_MODEL`, `gpt-6.3-astra`. Plain `ask-codex` calls and codex-pair stay on Sol.
+`ask-llm-review` and `ask-llm-multi-review` (see [Workflow names by host](/reference/skills#workflow-names-by-host)), on every host, send `preferred: true` at `high` effort. Ask LLM then picks the first of these: the model you name in the request, `ASK_CODEX_PREFERRED_MODEL`, `ASK_CODEX_MODEL`, `gpt-6.3-astra`. Plain `ask-llm` / `ask-codex` calls and codex-pair stay on Sol.
 
 On a Codex account that does not offer Astra, the Astra attempt fails and the review runs again on `gpt-6.2-sol`. The answer's attribution line ends in **fallback** and names the model that answered. Any failed Astra attempt is retried this way, including a timeout or a quota error, so a failing review can take longer. To skip Astra, set `ASK_CODEX_MODEL=gpt-6.2-sol`, or use `/sol-review` for one review.
 

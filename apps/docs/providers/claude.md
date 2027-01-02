@@ -15,22 +15,22 @@ Bridge Codex CLI, Cursor, OpenCode, or another MCP client with Anthropic's Claud
 
 <InstallSnippet provider="claude" />
 
-Setup registers the unified Ask LLM server, which consults Claude through the `ask-llm` tool with `provider: "claude"`. In Codex, setup installs the workflows and prints the `codex mcp add` command for you to run; see [Install](/start/install). The tools listed below belong to the retired standalone `@ask-llm/claude-mcp` server, which is no longer published; `ask-llm` with `provider: "claude"` reaches the same provider. See [Migration](/reference/migration) to move an earlier installation to the setup registration.
+Setup registers the unified Ask LLM server, which consults Claude through the `ask-llm` tool with `provider: "claude"`. In Codex, setup installs the workflows and prints the `codex mcp add` command for you to run; see [Install](/start/install). The standalone `@ask-llm/claude-mcp` server is retired; see [Migration](/reference/migration#retired-standalone-tool-tables) for its legacy tool table.
 
 ## Prerequisites
 
 1. **Node.js** v24.0.0 or higher
-2. **[Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code/getting-started)** installed, on `PATH`, and authenticated
+2. **[Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code/getting-started)** installed, on `PATH`, and authenticated (`claude auth login`)
 
 ## Tools
 
-| Tool | Purpose |
-|------|---------|
-| `ask-claude` | Send a review or analysis prompt to Claude. Supports `model`, native `sessionId`, and validated relative `includeDirs` |
-| `get-usage-stats` | Per-session token totals, durations, and model breakdowns. In-memory |
-| `ping` | Verify the MCP server and Claude Code CLI installation |
+Call the unified `ask-llm` tool with `provider: "claude"`:
 
-`ask-claude` returns human-readable text plus a structured `AskResponse` containing the response, actual model, native Claude session ID, and token usage when reported by the CLI.
+```json
+{ "provider": "claude", "prompt": "Challenge this design for hidden assumptions." }
+```
+
+Supported options on `ask-llm` for Claude: `model`, native `sessionId`, and validated relative `includeDirs`. Calls return human-readable text plus a structured `AskResponse` containing the response, actual model, native Claude session ID, and token usage when reported by the CLI. Use `get-usage-stats` and `ping` on the same unified server. See [Migration](/reference/migration#retired-standalone-tool-tables) for the retired `@ask-llm/claude-mcp` tool names.
 
 ## Models
 

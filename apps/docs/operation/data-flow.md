@@ -4,7 +4,7 @@ description: Understand what a review sends, who can edit, and where session sta
 
 # Data flow
 
-The coding assistant gathers the diff, selected files and relevant project context, then sends that material to the provider you choose. The review workflows leave out files whose [names suggest secrets](/workflows/review-changes#what-gets-reviewed) and list them; they do not scan file contents. That provider returns an opinion; your assistant remains the editor. Hosting Ask LLM in Claude Code does not mean Claude is the reviewer, and Claude Code cannot consult a nested Claude session.
+The coding assistant gathers the diff, selected files and relevant project context, then sends that material to the provider you choose. The review workflows leave out files whose [names suggest secrets](/workflows/review-changes#what-gets-reviewed) and list them; they do not scan file contents. This needs the release after 1.13.0. With 1.13.0, check your staged files yourself before a review. That provider returns an opinion; your assistant remains the editor. Hosting Ask LLM in Claude Code does not mean Claude is the reviewer, and Claude Code cannot consult a nested Claude session.
 
 ## Review boundaries
 
@@ -16,13 +16,13 @@ Ask LLM sends no telemetry. Selected hosted providers receive your prompts and c
 
 <RequestFlow />
 
-For a single-provider call (`ask-llm` with `provider: "gemini"`), only one of the provider lanes fires. For `multi-llm`, both fire in parallel via `Promise.all` inside the Ask LLM process; per-provider failures are isolated, so one provider hitting quota doesn't fail the whole call.
+For a single-provider call (`ask-llm` with a chosen `provider`), only that provider lane fires. For `multi-llm`, every chosen provider runs in parallel via `Promise.all` inside the Ask LLM process; per-provider failures are isolated, so one provider hitting quota doesn't fail the whole call.
 
 ## Connection details
 
 Provider executors apply their own controls:
 
-- **Quota fallback**: Gemini Pro → Flash on `RESOURCE_EXHAUSTED`; Codex `gpt-6.2-sol` → `gpt-6.1-terra` on quota errors; a review you ask for tries `gpt-6.3-astra` first and moves to `gpt-6.2-sol` if that fails
+- **Model fallback**: Codex (`gpt-6.2-sol` → `gpt-6.1-terra`; a review you ask for tries `gpt-6.3-astra` first and moves to `gpt-6.2-sol` if that fails), Claude, Antigravity, and deprecated Gemini fall back automatically; Grok and Ollama never fall back. See the [fallback table](/operation/costs#defaults-fallbacks).
 - **Stdin handling**: Codex needs an EOF-terminated pipe rather than `/dev/null`, otherwise it errors out
 - **PATH resolution**: macOS GUI clients (Claude Desktop) don't inherit your shell's PATH; the server resolves it from your login shell at startup
 - **Live progressive output**: Gemini's `--output-format stream-json` deltas are parsed and forwarded to MCP progress notifications, so users see Gemini's prose unfolding rather than a frozen wait

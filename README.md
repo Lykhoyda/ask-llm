@@ -15,13 +15,15 @@ Claude: Good catches — applying both fixes to src/auth.ts.
 
 ## Install
 
-You need Node.js 24+ on Linux or macOS. Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures the connection; it does not install providers or sign you in. If a provider CLI such as Codex has never been signed in on this machine, sign in first and rerun setup.
+You need Node.js 24+ on Linux or macOS. Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures the connection; it does not install providers or sign you in. If a provider CLI has never been signed in on this machine, sign in first (for example `codex login` or `claude auth login`) and rerun setup.
+
+New here? Use Full setup:
 
 ```bash
 npm i -g @ask-llm/mcp && ask-llm setup
 ```
 
-Setup opens one grouped host picker with every found host ticked (deprecated Gemini CLI is omitted unless you pass `--host gemini`). Press `Enter` to install all ticked hosts and their workflows, or use arrows and `Space` to adjust the selection, then follow any numbered manual steps. Restart your assistant or start a new session in your project.
+Setup opens one grouped host picker with every found host ticked (deprecated Gemini CLI is omitted unless you pass `--host gemini`). Press `Enter` to connect all ticked hosts and install their workflows, or use arrows and `Space` to adjust the selection, then follow any numbered manual steps. Restart your assistant or start a new session in your project.
 
 In Codex, setup installs the workflows and prints the registration command for you to run. [Inspect existing user and project configuration](https://lykhoyda.github.io/ask-llm/advanced/manual-configuration#command-hosts) before running it. For a default global install it is:
 
@@ -36,6 +38,8 @@ If your assistant already has the tools it needs, run this in your project inste
 ```bash
 npx skills add Lykhoyda/ask-llm
 ```
+
+Skills only follows the `main` branch and can be ahead of npm. If a review says Ask LLM is too old, run `ask-llm setup`, which installs matching skills.
 
 Choose the full `ask-llm-*` set for your assistant. Some skills read files from their neighbors, such as the review instructions used by brainstorm. The skills CLI installs workflow files only. It does not install the Ask LLM CLI, register an MCP server, add plugins or hooks, or sign you in. For those integrations, use the npm setup above and sign in to your provider separately. See [skills-only requirements](https://lykhoyda.github.io/ask-llm/start/install#skills-only-requirements).
 
@@ -76,9 +80,9 @@ See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts)
 |---|---|
 | [Codex](https://lykhoyda.github.io/ask-llm/providers/codex) | Your authenticated Codex CLI/account |
 | [Claude](https://lykhoyda.github.io/ask-llm/providers/claude) | Your authenticated Claude Code account; consult it from a host other than Claude Code |
-| [Grok](https://lykhoyda.github.io/ask-llm/providers/grok) | Authenticated Grok Build, an exact Cursor model, or the explicit metered xAI API option |
+| [Grok](https://lykhoyda.github.io/ask-llm/providers/grok) | xAI's metered API by default (`XAI_API_KEY`), or Grok Build (`grok-cli`) / an exact Cursor model |
 | [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically with `bubblewrap` + `xdg-dbus-proxy` on Linux or `sandbox-exec` on macOS, or refused where the OS sandbox cannot start unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1`). Google permits calling the unmodified CLI as a tool; see the guide for its limits. |
-| [Ollama](https://lykhoyda.github.io/ask-llm/providers/ollama) | Local models on your machine |
+| [Ollama](https://lykhoyda.github.io/ask-llm/providers/ollama) | Local models (stays on your machine with a local `OLLAMA_HOST`) |
 | [Gemini](https://lykhoyda.github.io/ask-llm/providers/gemini) | Deprecated and removed in the next major release; use Antigravity for Google models. Until then, an existing, eligible Gemini Code Assist Standard or Enterprise seat |
 
 Cursor Agent can also consult exact models from your Cursor catalog. It is a connection route, with usage governed by your Cursor plan.
@@ -87,7 +91,7 @@ Cursor Agent can also consult exact models from your Cursor catalog. It is a con
 
 Review runs use read-only provider controls; the assistant you work in remains the editor. Antigravity runs inside an OS sandbox automatically (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the OS sandbox cannot start, it refuses execution unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set (opt-in has no read-only guarantee). Review only material you are allowed to share with the selected provider.
 
-Calls consume your existing provider plan's quota or follow that account's billing. Grok's xAI API is a separate, metered option requiring an API key; Ask LLM never enables billing or overage for you. Ollama supports local inference. Ask LLM sends no telemetry; provider and host data policies still apply.
+Calls consume your existing provider plan's quota or follow that account's billing. Grok uses xAI's metered API by default and needs your key (`XAI_API_KEY`); to use a Grok Build plan instead, ask for the `grok-cli` harness. Ask LLM never enables billing or overage for you. Ollama supports local inference. Ask LLM sends no telemetry; provider and host data policies still apply.
 
 Agreement between models is not proof of correctness. Validate findings against the code, tests, and your requirements. See [data flow](https://lykhoyda.github.io/ask-llm/operation/data-flow) and [costs and fallbacks](https://lykhoyda.github.io/ask-llm/operation/costs).
 

@@ -171,6 +171,23 @@ export default withMermaid(
               link: "/compatibility/hosts",
             },
             {
+              text: "Host notes",
+              items: [
+                {
+                  text: "Claude Code",
+                  link: "/compatibility/claude-code",
+                },
+                {
+                  text: "Cursor",
+                  link: "/compatibility/cursor",
+                },
+                {
+                  text: "Pi",
+                  link: "/compatibility/pi",
+                },
+              ],
+            },
+            {
               text: "Providers",
               items: [
                 {

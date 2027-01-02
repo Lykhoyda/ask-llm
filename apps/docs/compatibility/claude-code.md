@@ -43,9 +43,9 @@ Because the scripts have zero workspace imports, they run identically from a sou
 The plugin previously shipped two other hooks that have been removed:
 
 - A `Stop` hook, removed because the `Stop` event fires per-turn rather than per-session, making it noisy and high-latency, and `git diff HEAD` excluded untracked files which silently dropped coverage on new-file sessions. See [Codex Pair](/advanced/codex-pair#the-hook-pipeline) for the current Stop hook.
-- A `PreToolUse` pre-commit Gemini-review hook, removed because per-file codex-pair review delivers higher-recall feedback continuously *during* editing rather than only at commit time, and the on-demand `/gemini-review` skill covers the explicit-review need.
+- A `PreToolUse` pre-commit Gemini-review hook, removed because per-file codex-pair review delivers higher-recall feedback continuously *during* editing rather than only at commit time. (The on-demand `/gemini-review` skill is now deprecated and will be removed in the next major release.)
 
-Use the `/gemini-review` slash command for explicit on-demand pre-commit reviews instead, or the `/codex-review` skill for a precision-first PR-style review.
+Use `/antigravity-review` or `/codex-review` for explicit on-demand pre-commit reviews instead.
 
 ## Agents
 
@@ -108,33 +108,21 @@ Sends code changes to Grok through the selected xAI API or official Grok CLI har
 
 #### `ollama-reviewer`
 
-Sends code changes to a local Ollama model. All processing stays on your machine; no data leaves your network.
+Sends code changes to a local Ollama model. Processing stays on your machine when `OLLAMA_HOST` is local.
 
 #### `gemini-reviewer`
 
-Sends code changes to Gemini CLI for review with an [existing, eligible Gemini Code Assist Standard or Enterprise seat](/providers/gemini).
+Deprecated, removed in the next major release; use `antigravity-reviewer` or `carbon-reviewer` instead. Until then, sends code changes to Gemini CLI for review with an [existing, eligible Gemini Code Assist Standard or Enterprise seat](/providers/gemini).
 
 ### Brainstorm Agent
 
 #### `brainstorm-coordinator`
 
-The solo command `/brainstorm --external-only codex@codex-cli:gpt-6.2-astra <topic>` runs in the current conversation before the coordinator. The marketplace plugin's bundled `ask-codex` leaf supports the request when its schema advertises `noFallback`. A compatible unified `ask-llm` can also serve it, including when a separately installed split leaf is stale. After an upgrade, restart Claude Code and check the connected tools in `/mcp`.
+The solo command `/brainstorm --external-only codex@codex-cli:gpt-6.3-astra <topic>` runs in the current conversation before the coordinator. The marketplace plugin's bundled `ask-codex` leaf supports the request when its schema advertises `noFallback`. A compatible unified `ask-llm` can also serve it, including when an `ask-codex` tool left from an earlier install is stale. After an upgrade, restart Claude Code and check the connected tools in `/mcp`.
 
-Orchestrates multi-LLM brainstorming sessions with **Claude Opus as a first-class research participant** in standard mode. In the exact Grok + GPT-6 Sol mode (see [`/brainstorm`](/reference/skills#brainstorm)) Claude's research is a non-voting evidence memo, the panel is exactly the two requested participants, and one participant failure makes the run partial rather than two-model consensus. The agent runs four phases sequentially within a single sub-agent turn:
+Orchestrates multi-LLM brainstorming sessions in an isolated subagent, following the three-step panel flow in [Brainstorm](/workflows/brainstorm#run-a-panel) (independent Claude Opus research, parallel external consultation, and synthesis). In standard mode Claude Opus is a voting participant; in the exact Grok + GPT-6.2 Sol mode Claude's research is a non-voting evidence memo, the panel is exactly the two requested participants, and one participant failure makes the run partial rather than two-model consensus.
 
-**Phase 1: Context Gathering.** Identify the topic, gather diffs/files/conversation context referenced by it.
-
-**Phase 2: Prompt Construction.** Build a structured prompt for the external providers (numbered points, pros/cons, deliverables).
-
-**Phase 3B: Claude Opus Research (runs first).** Claude reads the actual artifacts referenced by the topic with `Read`/`Glob`/`Grep`, traces real code paths, uses `WebFetch`/`WebSearch` for any referenced external docs, and forms its own independent findings. Each finding is tagged **Verified** (backed by an actual file Read or fetched doc) or **Inferred** (reasoned from the topic description). This phase MUST complete before Phase 3A so Claude cannot anchor on external responses.
-
-**Phase 3A: External Provider Dispatch (runs after 3B).** A SINGLE foreground blocking Bash call handles selected external providers via direct backgrounding (`cmd > out 2>&1 &`) plus per-PID `wait`, with `timeout: 600000` (10 min, the Bash tool maximum). The raw Antigravity participant follows the [execution gate](/providers/antigravity). The exact Grok + Sol panel instead runs one foreground `ask-brainstorm-run` process that owns both concurrent routed participants. Background jobs are explicitly forbidden because sub-agents cannot own processes that outlive their turn; Codex at high reasoning effort gets SIGKILLed silently otherwise. Per-provider stdout AND stderr are captured so failures are loud.
-
-**Phase 4: Synthesis.** Combines Claude's Phase 3B findings with the external responses:
-   - **Consensus**: Where multiple participants agree (verified Claude + external = highest confidence)
-   - **Unique insights**: Findings from only one participant
-   - **Contradictions**: Verified findings outrank inferred ones in tie-breaking
-   - **Recommendations**: Prioritized by impact and confidence
+Because Claude Code subagents cannot own background processes that outlive their turn, the coordinator dispatches external providers in a single foreground blocking Bash call (up to 10 minutes, capturing both stdout and stderr). The raw Antigravity participant follows the [execution gate](/providers/antigravity); the exact Grok + GPT-6.2 Sol panel runs one foreground `ask-brainstorm-run` process for both routed participants.
 
 The `Participants Consulted` section lists each participant by provider, harness, and requested model or discloses why it was skipped (Claude Opus has a `(verified against real files: ...)` annotation; in exact mode it is marked non-voting and Gemini is listed as explicitly excluded). This agent is invoked by the `/brainstorm` and `/brainstorm-all` skills.
 

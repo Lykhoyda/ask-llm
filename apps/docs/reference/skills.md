@@ -4,11 +4,35 @@ description: Slash commands for AI code review, brainstorming, and side-by-side 
 
 # Skills
 
-Skills use the portable `ask-llm-*` names: `codex-review` becomes `ask-llm-review`, and every other earlier name gains the `ask-llm-` prefix. The examples below use Claude Code's retained compatibility aliases; on other hosts use the portable names, including `/skill:ask-llm-review` in Pi. See the [setup reference](https://github.com/Lykhoyda/ask-llm/blob/main/packages/llm-mcp/README.md#command-compatibility) for installation and the [Cursor](/compatibility/cursor) and [Pi](/compatibility/pi) guides for host-specific command surfaces.
+Skills use the portable `ask-llm-*` names: `codex-review` becomes `ask-llm-review`, and every other earlier name gains the `ask-llm-` prefix. See the [setup reference](https://github.com/Lykhoyda/ask-llm/blob/main/packages/llm-mcp/README.md#command-compatibility) for installation and the [Cursor](/compatibility/cursor) and [Pi](/compatibility/pi) guides for host-specific command surfaces.
+
+## Workflow names by host
+
+| Portable workflow | Claude Code | Codex | Cursor | Pi |
+|---|---|---|---|---|
+| `ask-llm-review` | `/codex-review` (or `/ask-llm-review`) | `$ask-llm-review` | `/ask-llm-review` | `/skill:ask-llm-review` |
+| `ask-llm-multi-review` | `/multi-review` | `$ask-llm-multi-review` | `/ask-llm-multi-review` | `/skill:ask-llm-multi-review` |
+| `ask-llm-brainstorm` | `/brainstorm` | `$ask-llm-brainstorm` | `/ask-llm-brainstorm` | `/skill:ask-llm-brainstorm` |
+| `ask-llm-brainstorm-all` | `/brainstorm-all` | `$ask-llm-brainstorm-all` | `/ask-llm-brainstorm-all` | `/skill:ask-llm-brainstorm-all` |
+| `ask-llm-compare` | `/compare` | `$ask-llm-compare` | `/ask-llm-compare` | `/skill:ask-llm-compare` |
+| `ask-llm-astra-review` | `/astra-review` | `$ask-llm-astra-review` | `/ask-llm-astra-review` | `/skill:ask-llm-astra-review` |
+| `ask-llm-sol-review` | `/sol-review` | `$ask-llm-sol-review` | `/ask-llm-sol-review` | `/skill:ask-llm-sol-review` |
+| `ask-llm-carbon-review` | `/carbon-review` | `$ask-llm-carbon-review` | `/ask-llm-carbon-review` | `/skill:ask-llm-carbon-review` |
+| `ask-llm-antigravity-review` | `/antigravity-review` | `$ask-llm-antigravity-review` | `/ask-llm-antigravity-review` | `/skill:ask-llm-antigravity-review` |
+| `ask-llm-grok-review` | `/grok-review` | `$ask-llm-grok-review` | `/ask-llm-grok-review` | `/skill:ask-llm-grok-review` |
+| `ask-llm-ollama-review` | `/ollama-review` | `$ask-llm-ollama-review` | `/ask-llm-ollama-review` | `/skill:ask-llm-ollama-review` |
+| `ask-llm-gemini-review` (deprecated) | `/gemini-review` | `$ask-llm-gemini-review` | `/ask-llm-gemini-review` | `/skill:ask-llm-gemini-review` |
+| `ask-llm-codex-pair` | `/codex-pair` | `$ask-llm-codex-pair` | `/codex-pair` | `/codex-pair` / `/skill:ask-llm-codex-pair` |
+| `ask-llm-grok-pair` | `/grok-pair` | `$ask-llm-grok-pair` | `/grok-pair` | unsupported (refuses) |
+| `ask-llm-codex-verify` | `/codex-verify` | `$ask-llm-codex-verify` | `/ask-llm-codex-verify` | `/skill:ask-llm-codex-verify` |
+| `ask-llm-codex-image` | `/codex-image` | `$ask-llm-codex-image` | `/ask-llm-codex-image` | `/skill:ask-llm-codex-image` |
+| `fable-review` (Claude Code only) | `/fable-review` | — | — | — |
+
+The examples below use Claude Code's retained compatibility aliases; on other hosts use the command form in the table above.
 
 Each skill contains its portable contract and host adapters. The detailed agent-based workflows below describe Claude Code; other hosts follow their own adapters. Claude can use isolated reviewer agents; Pi runs workflows inline with native tools and does not claim isolated context. Other hosts use the [shared transport contract](https://github.com/Lykhoyda/ask-llm/blob/main/packages/llm-mcp/skills/ask-llm-review/transport.md).
 
-> `/fable-review` requires native isolated Claude Code execution and is excluded from setup's portable installation. On Pi, provider skills use native tools rather than MCP configuration. Claude Code's plugin bundles Codex; other provider reviewers can use the unified server registered by setup or optional split provider servers. See [Claude Code host notes](/compatibility/claude-code).
+> `/fable-review` requires native isolated Claude Code execution and is excluded from setup's portable installation. On Pi, provider skills use native tools rather than MCP configuration. Claude Code's plugin bundles Codex; other provider reviewers use the unified server registered by setup. See [Claude Code host notes](/compatibility/claude-code).
 
 ## Native Model Review Skills
 
@@ -57,7 +81,7 @@ Provider review skills follow the same pattern:
 3. Send the diff + context to the provider
 4. Return findings filtered by confidence (80%+ threshold)
 5. Group results: **Critical** (90%+) vs **Important** (80-89%)
-6. State the reviewed range and any files skipped because their names suggest secrets
+6. State the reviewed range and any files skipped because their names suggest secrets (needs the release after 1.13.0; with 1.13.0 check staged files yourself)
 
 ### `/gemini-review`
 
@@ -91,7 +115,7 @@ The API path requires `XAI_API_KEY` and can incur xAI charges; the CLI path requ
 
 ### `/ollama-review`
 
-Get a second opinion from a local Ollama model. No API keys needed; all processing stays on your machine.
+Get a second opinion from a local Ollama model. No API keys needed; processing stays on your machine with a local `OLLAMA_HOST`.
 
 ```text
 /ollama-review
@@ -113,18 +137,7 @@ Before using this experimental route, review Google's Antigravity terms and conf
 
 ### `/brainstorm`
 
-Use `/brainstorm --external-only codex@codex-cli:gpt-6.2-astra <topic>` to consult one exact Codex model at high reasoning effort. The host relays the answer with the selected model and configured effort, without a coordinator view or consensus. This option implies `--no-fallback`, so a failure on the selected model ends the consultation. In a Claude Code panel, `/brainstorm --no-fallback codex <topic>` preserves the Claude view and limits Codex to one attempt. `/brainstorm --frontier <topic>` consults Fable, GPT-6.2 Astra and Gemini 4 Carbon (High) concurrently after the host's independent view, each pinned with one attempt. See the [Brainstorm workflow](/workflows/brainstorm) for supported routes.
-
-Send a topic to an explicit multi-model panel, ground it with independent Claude Opus research, then synthesize the findings. Provider, harness, requested catalog ID, independently observed served model (direct xAI API / Grok CLI only; a disclosed same-product alias/snapshot stays eligible), and Cursor's optional reported display label remain separate. Cursor Agent and Codex CLI echo the requested ID, so those attributions are selected-only and unverifiable rather than an actual model. The coordinator agent runs:
-
-1. **Phase 3B: Claude Opus research.** Claude reads actual files, traces real code paths, fetches referenced docs, and forms findings tagged Verified or Inferred. In standard mode Claude is a participant. In the exact Grok + Sol mode it is a non-voting evidence verifier, so the requested panel remains exactly two models.
-2. **Phase 3A: External dispatch.** A single foreground blocking Bash call sends the topic to each requested external provider in parallel and waits for all of them. Up to 10 minutes total (Bash tool max). It's a foreground blocking call, not a background-job dispatch, because sub-agents can't own processes that outlive their turn.
-3. **Phase 4: Synthesis.** Combines Claude's findings with the external responses:
-
-- Consensus points (where multiple participants agree; Claude verified + external = highest confidence)
-- Unique insights (findings from only one participant)
-- Contradictions (verified findings outrank inferred ones)
-- Actionable recommendations (prioritized by impact and confidence)
+Use `/brainstorm --external-only codex@codex-cli:gpt-6.3-astra <topic>` to consult one exact Codex model at high reasoning effort. The host relays the answer with the selected model and configured effort, without a coordinator view or consensus. This option implies `--no-fallback`, so a failure on the selected model ends the consultation. In a Claude Code panel, `/brainstorm --no-fallback codex <topic>` preserves the Claude view and limits Codex to one attempt. `/brainstorm --frontier <topic>` consults Fable, GPT-6.3 Astra and Gemini 4 Carbon (High) concurrently after the host's independent view, each pinned with one attempt.
 
 ```text
 # Default external providers (Antigravity + Codex), plus Claude Opus always
@@ -134,9 +147,7 @@ Send a topic to an explicit multi-model panel, ground it with independent Claude
 /brainstorm antigravity,codex,ollama Review this authentication approach
 ```
 
-**Default external providers:** `antigravity,codex` (avoids unnecessary Ollama calls). Antigravity follows the [execution gate](/providers/antigravity). Compatible bare provider lists remain supported. For predictable routing use `provider@harness:exact-model-id`; the preferred Grok path is Cursor Agent. A list is either all bare names or all routed specs—mixing them (for example `grok@cursor-agent:grok-4.7-high,antigravity`) is refused before any provider is called, with no rerouting or substitution; generalized mixed panels are deferred to a future ADR. Exact IDs come from the selected harness catalog (`agent --list-models`, `grok models`, or xAI `/v1/models`) and are never translated between catalogs.
-
-See [Brainstorm](/workflows/brainstorm) for the exact Grok + Sol panel, catalog verification requirements, direct-Grok alternative, and partial-result rules.
+See [Brainstorm](/workflows/brainstorm#run-a-panel) for how a panel runs (independent host research, parallel external consultation, synthesis), bare vs routed provider lists, the exact Grok + GPT-6.2 Sol panel, catalog verification requirements, and partial-result rules.
 
 ### `/brainstorm-all`
 
@@ -160,7 +171,7 @@ Run independent code reviews from Antigravity and Codex in parallel, **verify** 
 
 Pipeline:
 
-1. **Gather and prepare the diff**: the [shared step](/workflows/review-changes#what-gets-reviewed) collects the whole branch and leaves out files whose names suggest secrets; pathspec exclusion of docs/binaries (`:!docs/` `:!*.md` `:!yarn.lock` `:!*.png`); 3-tier size policy (`<50KB` send as-is, `50–150KB` warn about expected wall time, `>150KB` ask before sending).
+1. **Gather and prepare the diff**: the [shared step](/workflows/review-changes#what-gets-reviewed) collects the whole branch and leaves out files whose names suggest secrets (needs the release after 1.13.0; with 1.13.0 check staged files yourself); pathspec exclusion of docs/binaries (`:!docs/` `:!*.md` `:!yarn.lock` `:!*.png`); 3-tier size policy (`<50KB` send as-is, `50–150KB` warn about expected wall time, `>150KB` ask before sending).
 2. **Dispatch with fallback**: preferred path is the `antigravity-reviewer` and `codex-reviewer` agents in parallel; falls back to direct Bash dispatch of the `antigravity-run` and `codex-run` runners through the plugin launcher (`scripts/plugin-mcp-server.mjs run <runner>`, which runs them from the plugin's pinned `@ask-llm/mcp` release, so marketplace installs without `dist/` work) using the [ADR-050](https://github.com/Lykhoyda/ask-llm/blob/main/docs/DECISIONS.md) dispatch pattern when agents are unavailable.
 3. **Verify each finding**: for every finding above 80/100 confidence, Read the file at the cited line and check whether the claim is actually true. Classifies as **VERIFIED** (claim holds), **REJECTED** (false positive), or **UNVERIFIABLE** (cannot confirm without runtime). This step exists specifically because confidence scores aren't an oracle.
 4. **Resilient failure handling**: when a provider fails (timeout, exit ≠ 0, 0-byte output), surface the failure inline with stderr instead of silently dropping. Partial results are explicit.
@@ -196,7 +207,7 @@ Claude Code's `/grok-pair` selects one immutable Grok route: `cursor-agent` (pre
 /grok-pair route=xai-api model=grok-4.7 effort=xhigh review this change
 ```
 
-On Claude Code the Cursor and direct Grok tools come from the user-scoped `ask-llm` registration that `ask-llm setup --host claude` adds (or an optional, separately installed split `grok` server); the plugin itself bundles only Codex. The unified `ask-llm` tool is used only with provider, harness, exact model, and effort pinned. When Cursor itself hosts `/grok-pair`, it avoids recursive Cursor invocation and offers only explicit API/CLI routes through `ask-grok` or that fully pinned unified form; missing tools produce `.cursor/mcp.json` plus Cursor Tools & MCP reload guidance, never Claude-only setup commands.
+On Claude Code the Cursor and direct Grok tools come from the user-scoped `ask-llm` registration that `ask-llm setup --host claude` adds; the plugin itself bundles only Codex. The unified `ask-llm` tool is used only with provider, harness, exact model, and effort pinned. When Cursor itself hosts `/grok-pair`, it avoids recursive Cursor invocation and offers only explicit API/CLI routes through that fully pinned unified form (or an `ask-grok` tool left from an earlier install); missing tools produce `.cursor/mcp.json` plus Cursor Tools & MCP reload guidance, never Claude-only setup commands.
 
 ### `codex-pair`: host lifecycle + dashboard
 
@@ -205,21 +216,21 @@ On Claude Code the Cursor and direct Grok tools come from the user-scoped `ask-l
 - **Claude Code:** the PostToolUse hook requires a marker and a user-owned Codex grant, and skips secret-looking filenames.
 - **Grok CLI:** see [Grok per-edit pairing](/advanced/codex-pair#grok-cli) for manual hook registration, reviewer selection and coverage limits.
 - **Pi:** the extension observes successful built-in `tool_result` edit/write events and additionally requires project trust plus user-owned allowlist consent through `/codex-pair`. A committed marker alone is never consent. Findings use non-triggering `steer` delivery and are non-blocking; print-mode asynchronous pairing is unsupported.
-- **Cursor Agent:** the supported Agent Skills surface runs an on-demand consent-gated pair session through a user-installed `ask-codex` leaf when exposed, otherwise the fully pinned unified `ask-llm`; the first call creates a persisted Thread ID with model, effort, and include directories, and follow-ups resume it without claiming Claude hooks are active. See [Cursor Agent Host](/compatibility/cursor).
+- **Cursor Agent:** the supported Agent Skills surface runs an on-demand consent-gated pair session through the fully pinned unified `ask-llm` (or an `ask-codex` tool left from an earlier install); the first call creates a persisted Thread ID with model, effort, and include directories, and follow-ups resume it without claiming Claude hooks are active. See [Cursor Agent Host](/compatibility/cursor).
 - **`/codex-pair`**: see [Codex Pair setup](/advanced/codex-pair#setup) and the [status output contract](/advanced/codex-pair#inspecting-log-activity-the-codex-pair-log-cli).
 
 > This is the "hidden" surface of the plugin: the hook ships in every install but is disabled by default until a project opts in. The full mechanism, env vars, and cost characteristics live in [Codex Pair](/advanced/codex-pair).
 
 For enablement, marker configuration and pause/resume, follow the host-specific instructions in [Codex Pair](/advanced/codex-pair). A marker alone does not install Grok's hook or satisfy Claude Code or Pi consent requirements.
 
-**How it differs from `/codex-review`**: in a four-task benchmark recorded in the project's [decision log](https://github.com/Lykhoyda/ask-llm/blob/main/docs/DECISIONS.md) (four structurally different task types: CRUD, URL parsing, RFC-spec implementation, stateful business logic, picked so the result would generalize across domains): Claude alone caught **2 of 10** probes; Claude + `/codex-review` caught **7 of 10**; Claude + `codex-pair` caught **10 of 10**. The three probes `/codex-review` missed exemplified the "looks fine, runs wrong" class its ≥80-confidence filter structurally suppresses; code that compiles and type-checks but produces wrong results at runtime. **The recall improvement is task-agnostic**; the two surfaces are complementary, not competing.
+**How it differs from `/codex-review`**: in a four-task benchmark recorded in the project's [decision log](https://github.com/Lykhoyda/ask-llm/blob/main/docs/DECISIONS.md) (four structurally different task types: CRUD, URL shortener, RFC-spec implementation, stateful business logic, picked so the result would generalize across domains): Claude alone caught **2 of 10** probes; Claude + `/codex-review` caught **7 of 10**; Claude + `codex-pair` caught **10 of 10**. The three probes `/codex-review` missed exemplified the "looks fine, runs wrong" class its ≥80-confidence filter structurally suppresses; code that compiles and type-checks but produces wrong results at runtime. **The recall improvement is task-agnostic**; the two surfaces are complementary, not competing.
 
 The decision about when to use the hook is about **code characteristics**, not project domain:
 
 | Use `/codex-review` (precision-first) | Use `codex-pair` (recall-first) |
 |---|---|
 | Routine PR review | Code with hidden invariants the model can't infer from one file |
-| Glue code, simple CRUD, refactors | Code where latent bugs cost more than per-edit review (~$0.04–0.07) |
+| Glue code, simple CRUD, refactors | Code where latent bugs cost more than per-edit review (see [Costs](/operation/costs)) |
 | You want one comprehensive report | Code evolving fast under written constraints (spec, protocol, ADR) |
-| You're cost-sensitive (~$0.04 per review) | State coordination, concurrency, anything order-sensitive |
+| You're cost-sensitive (see [Costs](/operation/costs)) | State coordination, concurrency, anything order-sensitive |
 | Default for everything | The "looks fine, runs wrong" failure mode would be expensive to catch later |

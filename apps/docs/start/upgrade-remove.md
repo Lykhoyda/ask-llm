@@ -20,4 +20,10 @@ Pi removal runs `pi remove` for this installed package's local entry after confi
 
 If Pi removal reports a failed or manual step with a `pi remove` command, inspect the reported reason before running it manually. Earlier Pi npm installations remain unchanged and need the [migration guidance](/reference/migration).
 
-After removing registrations and any workflows you no longer want, uninstall the global installation with npm. The exact package name is in the [install line](/start/install). Backups remain beside the host's config; they may contain credentials and retain the original file permissions (or owner-only permissions if those could not be read).
+After removing registrations and any workflows you no longer want, uninstall the global package:
+
+```bash
+npm uninstall -g @ask-llm/mcp
+```
+
+If you also want to remove the Claude Code plugin, run `/plugin uninstall ask-llm` inside Claude Code. Backups remain beside the host's config; they may contain credentials and retain the original file permissions (or owner-only permissions if those could not be read).

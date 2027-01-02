@@ -2,15 +2,17 @@
 
 > Second opinions for coding agents. Get a second opinion on your code or plan, inside your coding assistant, using the model subscriptions you already have.
 
+These docs follow the `main` branch and may describe changes not yet published on npm; see [What is not released yet](https://lykhoyda.github.io/ask-llm/unreleased.html).
+
 For individual developers and small teams who already use a coding assistant and another model subscription. Review changes or challenge a plan without API keys, copy-paste, or leaving the session.
 
-Install on Linux or macOS with Node.js 24+, then select your host and confirm the preview:
+Install on Linux or macOS with Node.js 24+. Setup opens one grouped host picker with every found host ticked; press Enter to apply the ticked ones (use `--dry-run` or `--verbose` to see each command):
 
 ```bash
 npm i -g @ask-llm/mcp && ask-llm setup
 ```
 
-Install and sign in to the provider separately. Then ask: “Ask Codex to review my staged changes for bugs and missing error handling.” Choose a reviewer from a different vendor. Calls consume account quota or billing; Grok's metered API is explicit. Local Ollama models are supported. Antigravity runs inside an OS sandbox automatically (bubblewrap on Linux, sandbox-exec on macOS); where the OS sandbox cannot start, it refuses unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is set (opt-in has no read-only guarantee). Ask LLM sends no telemetry. Agreement between models is not proof of correctness.
+Install and sign in to the provider separately (for example `codex login` or `claude auth login`). Then ask: “Ask Codex to review my staged changes for bugs and missing error handling.” Choose a reviewer from a different vendor. Calls consume account quota or billing; Grok uses xAI's metered API by default and needs your key (`XAI_API_KEY`), or ask for the `grok-cli` harness to use a Grok Build plan instead. Local Ollama models are supported (stays on your machine with a local `OLLAMA_HOST`). Antigravity runs inside an OS sandbox automatically (bubblewrap on Linux, sandbox-exec on macOS); where the OS sandbox cannot start, it refuses unless ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1 is set (opt-in has no read-only guarantee). Ask LLM sends no telemetry. Agreement between models is not proof of correctness.
 
 ## Start
 
@@ -22,21 +24,23 @@ Get a second opinion on your code or plan, inside your coding assistant, using t
 
 ## Before you start
 
-Use Node.js 24+ on Linux or macOS. Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures their connection; it does not install providers or sign you in. If a provider CLI such as Codex has never been signed in on this machine, sign in first and rerun setup. See [authentication](https://lykhoyda.github.io/ask-llm/operation/authentication) if either account is not ready.
+Use Node.js 24+ on Linux or macOS. Before your first review, both your coding assistant (for example Claude Code) and the provider you will consult (for example Codex) must be installed and signed in. Ask LLM configures their connection; it does not install providers or sign you in. If a provider CLI has never been signed in on this machine, sign in first (for example `codex login` or `claude auth login`) and rerun setup. See [authentication](https://lykhoyda.github.io/ask-llm/operation/authentication) for sign-in commands across every provider.
 
 ## Install and connect
 
-See the install command above; select your host, inspect the preview, and confirm.
+New here? Use Full setup above (`npm i -g @ask-llm/mcp && ask-llm setup`); press Enter in the grouped host picker to apply ticked hosts, or run `ask-llm setup --dry-run` to preview first.
 
 ### Full setup
 
-Setup discovers hosts separately from providers and opens one grouped host picker with every found host ticked (deprecated Gemini CLI is omitted unless you pass `--host gemini`). Press `Enter` to install every ticked host and its workflows, or use arrows and `Space` to adjust the selection. Setup works at user scope, preserves unrelated entries, backs up each modified config file before writing, and prints a concise summary with numbered manual steps and restart instructions. Pass `--verbose` for full commands and individual backup paths. Pairing remains off.
+Setup discovers hosts separately from providers and opens one grouped host picker with every found host ticked (deprecated Gemini CLI is omitted unless you pass `--host gemini`). Press `Enter` to connect every ticked host and install its workflows, or use arrows and `Space` to adjust the selection. Setup works at user scope, preserves unrelated entries, backs up each modified config file before writing, and prints a concise summary with numbered manual steps and restart instructions. Pass `--verbose` for full commands and individual backup paths. Pairing remains off.
 
 Follow any manual steps in the summary before continuing. Codex registration is always a manual step: setup installs the Codex workflows and prints the exact `codex mcp add ask-llm -- <path>` command and `tool_timeout_sec = 2460` setting, but does not write `~/.codex/config.toml`, because Codex's server list omits persisted settings and can include project overrides. Check `~/.codex/config.toml` and project configuration for an existing `ask-llm` entry, then run the printed command. Antigravity skills are copied directly by setup and verified by content. For OpenCode, setup registers the server in plain JSON and prints a manual entry for JSONC. See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts#setup-limits) and [migration](https://lykhoyda.github.io/ask-llm/reference/migration).
 
 Start a new session in your project or restart your assistant, then [ask for your first review](https://lykhoyda.github.io/ask-llm/start/first-review).
 
 ### Skills-only requirements
+
+Skills only follows the `main` branch and can be ahead of npm. If a review says Ask LLM is too old, run `ask-llm setup`, which installs matching skills.
 
 Preview the list with `npx skills add Lykhoyda/ask-llm --list`. When installing, select all the `ask-llm-*` workflows for your assistant. Keep them together: the reviews read `ask-llm-review/scope.md`, brainstorm reads `ask-llm-review/transport.md`, and Grok pairing reads the Codex pairing contract. The default list omits short-name aliases and the Claude Code plugin’s Fable reviewer.
 
@@ -92,7 +96,13 @@ Pi removal runs `pi remove` for this installed package's local entry after confi
 
 If Pi removal reports a failed or manual step with a `pi remove` command, inspect the reported reason before running it manually. Earlier Pi npm installations remain unchanged and need the [migration guidance](https://lykhoyda.github.io/ask-llm/reference/migration).
 
-After removing registrations and any workflows you no longer want, uninstall the global installation with npm. The exact package name is in the [install line](https://lykhoyda.github.io/ask-llm/start/install). Backups remain beside the host's config; they may contain credentials and retain the original file permissions (or owner-only permissions if those could not be read).
+After removing registrations and any workflows you no longer want, uninstall the global package:
+
+```bash
+npm uninstall -g @ask-llm/mcp
+```
+
+If you also want to remove the Claude Code plugin, run `/plugin uninstall ask-llm` inside Claude Code. Backups remain beside the host's config; they may contain credentials and retain the original file permissions (or owner-only permissions if those could not be read).
 
 
 ## Workflows
@@ -111,7 +121,7 @@ Give the reviewer the change's purpose and constraints. Ask your assistant to in
 
 ## Review workflow
 
-The portable `ask-llm-review` workflow collects your branch's changes, reads project conventions, consults Codex and filters findings by confidence. Claude Code retains `/codex-review`; Pi uses `/skill:ask-llm-review`. Other hosts expose portable names through their skills menu. See [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts).
+The `ask-llm-review` workflow collects your branch's changes, reads project conventions, consults Codex and filters findings by confidence. See [Workflow names by host](https://lykhoyda.github.io/ask-llm/reference/skills#workflow-names-by-host) for each assistant's command syntax (for example `/codex-review` in Claude Code or `/skill:ask-llm-review` in Pi) and [host compatibility](https://lykhoyda.github.io/ask-llm/compatibility/hosts).
 
 For independent parallel review, use `ask-llm-multi-review`. The assistant validates candidate findings against source and separates supported findings, false positives and claims requiring runtime evidence. Antigravity runs inside the OS sandbox (`bubblewrap` on Linux, `sandbox-exec` on macOS); where the sandbox cannot start it is skipped unless `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` is set, and that opt-in has no read-only guarantee. Partial results disclose failed providers.
 
@@ -128,7 +138,7 @@ Every review workflow collects the same changes: each commit since your branch l
 
 The default branch is the one `origin` points to, otherwise `main` or `master`. The workflow does not fetch, so run `git fetch` first when your copy of the default branch is old. If a branch you name is behind its `origin` copy, the `origin` copy is used. If no default branch is found, only uncommitted changes are reviewed and the answer says so.
 
-Files whose names suggest secrets, such as `.env`, `prod.env`, `*.pem` or `credentials.json`, are left out and listed in the answer. This check reads names, not contents: a secret inside an ordinary file is still sent, and an ordinary file named `credentials.ts` is skipped.
+Files whose names suggest secrets, such as `.env`, `prod.env`, `*.pem` or `credentials.json`, are left out and listed in the answer. This check reads names, not contents: a secret inside an ordinary file is still sent, and an ordinary file named `credentials.ts` is skipped. This needs the release after 1.13.0. With 1.13.0, check your staged files yourself before a review.
 
 Outside Claude Code the workflow runs [`ask-llm review-diff`](https://lykhoyda.github.io/ask-llm/reference/cli), which you can also run yourself to see what a review would send.
 
@@ -215,16 +225,13 @@ The host view is non-voting evidence. A participant the host cannot run, or whos
 
 ## Run a panel
 
-Send a topic to an explicit multi-model panel, ground it with independent Claude Opus research, then synthesize the findings. Provider, harness, requested catalog ID, independently observed served model (direct xAI API / Grok CLI only; a disclosed same-product alias/snapshot stays eligible), and Cursor's optional reported display label remain separate. Cursor Agent and Codex CLI echo the requested ID, so those attributions are selected-only and unverifiable rather than an actual model. The coordinator agent runs:
+Send a topic to an explicit multi-model panel, ground it with independent host research, then synthesize the findings. Provider, harness, requested catalog ID, independently observed served model (direct xAI API / Grok CLI only; a disclosed same-product alias/snapshot stays eligible), and Cursor's optional reported display label remain separate. Cursor Agent and Codex CLI echo the requested ID, so those attributions are selected-only and unverifiable rather than an actual model.
 
-1. **Phase 3B: Claude Opus research.** Claude reads actual files, traces real code paths, fetches referenced docs, and forms findings tagged Verified or Inferred. In standard mode Claude is a participant. In the exact Grok + Sol mode it is a non-voting evidence verifier, so the requested panel remains exactly two models.
-2. **Phase 3A: External dispatch.** A single foreground blocking Bash call sends the topic to each requested external provider in parallel and waits for all of them. Up to 10 minutes total (Bash tool max). It's a foreground blocking call, not a background-job dispatch, because sub-agents can't own processes that outlive their turn.
-3. **Phase 4: Synthesis.** Combines Claude's findings with the external responses:
+Each panel runs three steps in order:
 
-- Consensus points (where multiple participants agree; Claude verified + external = highest confidence)
-- Unique insights (findings from only one participant)
-- Contradictions (verified findings outrank inferred ones)
-- Actionable recommendations (prioritized by impact and confidence)
+1. **Independent host research.** The host reads the referenced files and docs first, tagging each finding **Verified** or **Inferred** before seeing any external reply. In standard mode the host is a participant; in the exact Grok + GPT-6.2 Sol mode it acts as a non-voting evidence verifier so the panel stays two models.
+2. **Parallel external consultation.** The host dispatches the topic to every requested external provider in parallel and waits for all replies (up to 10 minutes total in Claude Code).
+3. **Synthesis.** Combines the host's findings with the external replies into consensus points (verified host + external = highest confidence), unique insights, contradictions (verified findings outrank inferred ones), and prioritized recommendations.
 
 ```text
 # Default Claude Code panel (Antigravity + Codex + Claude Opus)
@@ -236,14 +243,14 @@ Send a topic to an explicit multi-model panel, ground it with independent Claude
 # Standard Claude Code panel with one Codex attempt; Claude still contributes
 /ask-llm-brainstorm --no-fallback codex Compare these two cache policies
 
-# Architect panel: exactly Grok + GPT-6 Sol via Cursor Agent; Gemini excluded
+# Architect panel: exactly Grok + GPT-6.2 Sol via Cursor Agent; Gemini excluded
 /ask-llm-brainstorm grok@cursor-agent:grok-4.7-high,codex@cursor-agent:gpt-6.2-sol-high "review this architecture"
 
 # Explicit direct-Grok alternative; never pivots away from Grok Build
 /ask-llm-brainstorm grok@grok-cli:grok-4.7,codex@cursor-agent:gpt-6.2-sol-high "review this architecture"
 ```
 
-**Default external providers:** `antigravity,codex` (avoids unnecessary Ollama calls). Antigravity follows the [execution gate](https://lykhoyda.github.io/ask-llm/providers/antigravity). Compatible bare provider lists remain supported. For predictable routing use `provider@harness:exact-model-id`; the preferred Grok path is Cursor Agent. A list is either all bare names or all routed specs—mixing them (for example `grok@cursor-agent:grok-4.7-high,antigravity`) is refused before any provider is called, with no rerouting or substitution; generalized mixed panels are deferred to a future ADR. Exact IDs come from the selected harness catalog (`agent --list-models`, `grok models`, or xAI `/v1/models`) and are never translated between catalogs.
+**Default external providers:** `antigravity,codex` (avoids unnecessary Ollama calls). Antigravity follows the [execution gate](https://lykhoyda.github.io/ask-llm/providers/antigravity). Compatible bare provider lists remain supported. For predictable routing use `provider@harness:exact-model-id`; the preferred Grok path is Cursor Agent. A list must be either all bare names or all routed specs—mixing them (for example `grok@cursor-agent:grok-4.7-high,antigravity`) is refused before any provider is called, with no rerouting or substitution. Exact IDs come from the selected harness catalog (`agent --list-models`, `grok models`, or xAI `/v1/models`) and are never translated between catalogs.
 
 The Gemini CLI provider is deprecated and will be removed in the next major release; `/brainstorm-all` no longer includes it. If you name `gemini`, the brainstorm workflow requests `gemini-4-carbon` rather than the general Gemini default.
 
@@ -266,17 +273,21 @@ Source: https://lykhoyda.github.io/ask-llm/compatibility/hosts.html
 
 A host is the coding assistant you work in. A provider is the model you consult. The matrix below is kept equal to the canonical [HOST-PARITY matrix](https://github.com/Lykhoyda/ask-llm/blob/main/docs/HOST-PARITY.md); `ask-llm doctor` prints the rows for installed hosts.
 
+Every host forwards all `ask-llm` options unchanged (provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected). Every MCP host exposes `ask-llm`, `multi-llm`, `ask-cursor-agent`, `ping`, `get-usage-stats`, and `diagnose` plus `ask-llm doctor`. Pi registers native `ask-llm`, `multi-llm`, and `ask-cursor-agent` with the MCP input schemas, `ask-codex-write` for file writing, and deprecated `ask-codex`, `ask-gemini`, `ask-grok`, `ask-ollama`, `ask-antigravity`, and `ask-multi` aliases, with `ask-llm doctor` only (no `diagnose` tool). Reviews run inline everywhere except Claude Code, which ships isolated reviewer agents in its plugin (Claude Desktop has none).
 
 
-| | Claude Code | Codex | Cursor | Antigravity | Grok Build | Gemini | Pi | Claude Desktop | OpenCode |
-|---|---|---|---|---|---|---|---|---|---|
-| tools | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose | native ask-llm, multi-llm, ask-cursor-agent with the MCP input schemas; ask-codex-write for file writing; ask-codex, ask-gemini, ask-grok, ask-ollama, ask-antigravity, ask-multi as deprecated aliases | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose | MCP: ask-llm, multi-llm, ask-cursor-agent, ping, get-usage-stats, diagnose |
-| skills | the Claude plugin, installed by `ask-llm setup` | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | `~/.gemini/config/skills`, copied by `ask-llm setup` | `~/.grok/skills`, filled by `ask-llm setup` | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | none (tools only) | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` |
-| options | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected | every `ask-llm` option reaches the executor unchanged; provider enums list providers detected at start, falling back to all eligible providers after exclusions when none are detected |
-| diagnostics | `diagnose` tool and `ask-llm doctor` | `diagnose` tool and `ask-llm doctor` | `diagnose` tool and `ask-llm doctor` | `diagnose` tool and `ask-llm doctor` | `diagnose` tool and `ask-llm doctor` | `diagnose` tool and `ask-llm doctor` | `ask-llm doctor` (no `diagnose` tool) | `diagnose` tool and `ask-llm doctor` | `diagnose` tool and `ask-llm doctor` |
-| pairing | per-edit codex-pair hooks from the plugin, off until `/codex-pair` consent | on demand through the `ask-llm-codex-pair` skill; no per-edit review | on demand through the `ask-llm-codex-pair` skill; no per-edit review | on demand through the `ask-llm-codex-pair` skill; no per-edit review | per-edit pair hook by manual registration; Codex default or opt-in Claude; off without the marker | on demand through the `ask-llm-codex-pair` skill; no per-edit review | per-edit Codex or Claude advisory review with project trust, a marker and reviewer-specific `/codex-pair` consent | none | on demand through the `ask-llm-codex-pair` skill; no per-edit review |
-| subagents | isolated reviewer agents from the plugin | none; reviews run inline | none; reviews run inline | none; reviews run inline | none; reviews run inline | none; reviews run inline | none; reviews run inline | none | none; reviews run inline |
-| Stop gate | blocks the turn on a HIGH codex-pair finding only with `blockOn: HIGH` | none | none | none | none | none | none; codex-pair findings are non-blocking | none | none |
+
+| Host | Skills | Pairing | Stop gate |
+|---|---|---|---|
+| Claude Code | the Claude plugin, installed by `ask-llm setup` | per-edit codex-pair hooks from the plugin, off until the project has a marker and you add it to your private allowlist | blocks the turn on a HIGH codex-pair finding only with `blockOn: HIGH` |
+| Codex | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Cursor | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Antigravity | `~/.gemini/config/skills`, copied by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Grok Build | `~/.grok/skills`, filled by `ask-llm setup` | per-edit pair hook by manual registration; Codex default or opt-in Claude; off without the marker | none |
+| Gemini | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
+| Pi | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | per-edit Codex or Claude advisory review with project trust, a marker and reviewer-specific `/codex-pair` consent | none; codex-pair findings are non-blocking |
+| Claude Desktop | none (tools only) | none | none |
+| OpenCode | shared skills folder `~/.agents/skills`, filled by `ask-llm setup` | on demand through the `ask-llm-codex-pair` skill; no per-edit review | none |
 
 
 ## MCP protocol compatibility
@@ -352,9 +363,9 @@ Because the scripts have zero workspace imports, they run identically from a sou
 The plugin previously shipped two other hooks that have been removed:
 
 - A `Stop` hook, removed because the `Stop` event fires per-turn rather than per-session, making it noisy and high-latency, and `git diff HEAD` excluded untracked files which silently dropped coverage on new-file sessions. See [Codex Pair](https://lykhoyda.github.io/ask-llm/advanced/codex-pair#the-hook-pipeline) for the current Stop hook.
-- A `PreToolUse` pre-commit Gemini-review hook, removed because per-file codex-pair review delivers higher-recall feedback continuously *during* editing rather than only at commit time, and the on-demand `/gemini-review` skill covers the explicit-review need.
+- A `PreToolUse` pre-commit Gemini-review hook, removed because per-file codex-pair review delivers higher-recall feedback continuously *during* editing rather than only at commit time. (The on-demand `/gemini-review` skill is now deprecated and will be removed in the next major release.)
 
-Use the `/gemini-review` slash command for explicit on-demand pre-commit reviews instead, or the `/codex-review` skill for a precision-first PR-style review.
+Use `/antigravity-review` or `/codex-review` for explicit on-demand pre-commit reviews instead.
 
 ## Agents
 
@@ -417,33 +428,21 @@ Sends code changes to Grok through the selected xAI API or official Grok CLI har
 
 #### `ollama-reviewer`
 
-Sends code changes to a local Ollama model. All processing stays on your machine; no data leaves your network.
+Sends code changes to a local Ollama model. Processing stays on your machine when `OLLAMA_HOST` is local.
 
 #### `gemini-reviewer`
 
-Sends code changes to Gemini CLI for review with an [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini).
+Deprecated, removed in the next major release; use `antigravity-reviewer` or `carbon-reviewer` instead. Until then, sends code changes to Gemini CLI for review with an [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini).
 
 ### Brainstorm Agent
 
 #### `brainstorm-coordinator`
 
-The solo command `/brainstorm --external-only codex@codex-cli:gpt-6.2-astra <topic>` runs in the current conversation before the coordinator. The marketplace plugin's bundled `ask-codex` leaf supports the request when its schema advertises `noFallback`. A compatible unified `ask-llm` can also serve it, including when a separately installed split leaf is stale. After an upgrade, restart Claude Code and check the connected tools in `/mcp`.
+The solo command `/brainstorm --external-only codex@codex-cli:gpt-6.3-astra <topic>` runs in the current conversation before the coordinator. The marketplace plugin's bundled `ask-codex` leaf supports the request when its schema advertises `noFallback`. A compatible unified `ask-llm` can also serve it, including when an `ask-codex` tool left from an earlier install is stale. After an upgrade, restart Claude Code and check the connected tools in `/mcp`.
 
-Orchestrates multi-LLM brainstorming sessions with **Claude Opus as a first-class research participant** in standard mode. In the exact Grok + GPT-6 Sol mode (see [`/brainstorm`](https://lykhoyda.github.io/ask-llm/reference/skills#brainstorm)) Claude's research is a non-voting evidence memo, the panel is exactly the two requested participants, and one participant failure makes the run partial rather than two-model consensus. The agent runs four phases sequentially within a single sub-agent turn:
+Orchestrates multi-LLM brainstorming sessions in an isolated subagent, following the three-step panel flow in [Brainstorm](https://lykhoyda.github.io/ask-llm/workflows/brainstorm#run-a-panel) (independent Claude Opus research, parallel external consultation, and synthesis). In standard mode Claude Opus is a voting participant; in the exact Grok + GPT-6.2 Sol mode Claude's research is a non-voting evidence memo, the panel is exactly the two requested participants, and one participant failure makes the run partial rather than two-model consensus.
 
-**Phase 1: Context Gathering.** Identify the topic, gather diffs/files/conversation context referenced by it.
-
-**Phase 2: Prompt Construction.** Build a structured prompt for the external providers (numbered points, pros/cons, deliverables).
-
-**Phase 3B: Claude Opus Research (runs first).** Claude reads the actual artifacts referenced by the topic with `Read`/`Glob`/`Grep`, traces real code paths, uses `WebFetch`/`WebSearch` for any referenced external docs, and forms its own independent findings. Each finding is tagged **Verified** (backed by an actual file Read or fetched doc) or **Inferred** (reasoned from the topic description). This phase MUST complete before Phase 3A so Claude cannot anchor on external responses.
-
-**Phase 3A: External Provider Dispatch (runs after 3B).** A SINGLE foreground blocking Bash call handles selected external providers via direct backgrounding (`cmd > out 2>&1 &`) plus per-PID `wait`, with `timeout: 600000` (10 min, the Bash tool maximum). The raw Antigravity participant follows the [execution gate](https://lykhoyda.github.io/ask-llm/providers/antigravity). The exact Grok + Sol panel instead runs one foreground `ask-brainstorm-run` process that owns both concurrent routed participants. Background jobs are explicitly forbidden because sub-agents cannot own processes that outlive their turn; Codex at high reasoning effort gets SIGKILLed silently otherwise. Per-provider stdout AND stderr are captured so failures are loud.
-
-**Phase 4: Synthesis.** Combines Claude's Phase 3B findings with the external responses:
-   - **Consensus**: Where multiple participants agree (verified Claude + external = highest confidence)
-   - **Unique insights**: Findings from only one participant
-   - **Contradictions**: Verified findings outrank inferred ones in tie-breaking
-   - **Recommendations**: Prioritized by impact and confidence
+Because Claude Code subagents cannot own background processes that outlive their turn, the coordinator dispatches external providers in a single foreground blocking Bash call (up to 10 minutes, capturing both stdout and stderr). The raw Antigravity participant follows the [execution gate](https://lykhoyda.github.io/ask-llm/providers/antigravity); the exact Grok + GPT-6.2 Sol panel runs one foreground `ask-brainstorm-run` process for both routed participants.
 
 The `Participants Consulted` section lists each participant by provider, harness, and requested model or discloses why it was skipped (Claude Opus has a `(verified against real files: ...)` annotation; in exact mode it is marked non-voting and Gemini is listed as explicitly excluded). This agent is invoked by the `/brainstorm` and `/brainstorm-all` skills.
 
@@ -467,7 +466,7 @@ Setup registers the user-scope connection and installs portable workflows into t
 
 Apply the [portable writer applicability rule](https://lykhoyda.github.io/ask-llm/advanced/codex-pair) before this adapter. When pairing is applicable, Cursor's `/codex-pair` is an on-demand iterative pair session. Cursor remains the editor; an authenticated Codex CLI is the explicit read-only reviewer. Both `model=<exact ID>` and `effort=low|medium|high|xhigh|max|ultra` are required: the adapter cannot safely infer environment defaults inside a separately spawned MCP server. If either is omitted, pairing stops before extra context is read or consent is requested. Before calling the provider it reports those exact choices, bounded files, relative include directories, quota/data boundary, and asks for consent.
 
-The first Codex call (`ask-codex` when user-installed, otherwise the fully pinned unified `ask-llm` with `provider: "codex"`) passes `sessionId: ""` to create a persisted thread, `sandbox: "read-only"`, and may pass up to 32 safe relative `includeDirs`. Follow-ups reuse the returned structured Thread ID and omit `includeDirs`, because `codex exec resume` does not support `--add-dir`; a resumed call that still passes `includeDirs` is rejected by every Codex transport (split `ask-codex`, unified `ask-llm`) rather than silently dropping the directories. Feedback is relayed and source-verified before Cursor edits. Interrupts cancel the MCP call; unavailable tools/models, incomplete unified schemas, partial failures, and any Codex quota fallback are reported rather than hidden.
+The first Codex call (the fully pinned unified `ask-llm` with `provider: "codex"`, or an `ask-codex` tool left from an earlier install when exposed) passes `sessionId: ""` to create a persisted thread, `sandbox: "read-only"`, and may pass up to 32 safe relative `includeDirs`. Follow-ups reuse the returned structured Thread ID and omit `includeDirs`, because `codex exec resume` does not support `--add-dir`; a resumed call that still passes `includeDirs` is rejected by every Codex transport rather than silently dropping the directories. Feedback is relayed and source-verified before Cursor edits. Interrupts cancel the MCP call; unavailable tools/models, incomplete unified schemas, partial failures, and any Codex quota fallback are reported rather than hidden.
 
 Example:
 
@@ -475,11 +474,11 @@ Example:
 /codex-pair model=gpt-6.2-sol effort=high include=packages/api,packages/shared review this migration
 ```
 
-With the plugin loaded, the unified `ask-llm` tool is the bundled transport: `/codex-pair` uses it with `provider: "codex"` and every option pinned; unsupported combinations (including `includeDirs` on a resumed thread) are rejected instead of stripped. A separately user-installed `ask-codex` leaf is preferred when exposed. If neither transport is present, run `ask-llm setup --host cursor`, follow any printed guidance, authenticate Codex, and reload from **Cursor Settings → Tools & MCP** or restart Cursor Agent. Earlier registrations are covered by [Migration](https://lykhoyda.github.io/ask-llm/reference/migration).
+With the plugin loaded, the unified `ask-llm` tool is the bundled transport: `/codex-pair` uses it with `provider: "codex"` and every option pinned; unsupported combinations (including `includeDirs` on a resumed thread) are rejected instead of stripped. An `ask-codex` tool left from an earlier install is preferred when exposed. If neither transport is present, run `ask-llm setup --host cursor`, follow any printed guidance, authenticate Codex, and reload from **Cursor Settings → Tools & MCP** or restart Cursor Agent. Earlier registrations are covered by [Migration](https://lykhoyda.github.io/ask-llm/reference/migration).
 
 ## `/grok-pair` route safety
 
-When Cursor itself is the host, `/grok-pair` does not recursively invoke Cursor Agent. Select `xai-api` or `grok-cli` through the bundled unified `ask-llm` with provider, harness, exact model, and effort all pinned, or through a separately user-installed `ask-grok` leaf when exposed; there is no fallback. Claude Code may instead select Grok through the model-neutral `ask-cursor-agent` tool; that route keeps host, provider, Cursor harness, exact catalog ID, and optional display label separate and refuses Auto or cross-provider substitution.
+When Cursor itself is the host, `/grok-pair` does not recursively invoke Cursor Agent. Select `xai-api` or `grok-cli` through the bundled unified `ask-llm` with provider, harness, exact model, and effort all pinned (or through an `ask-grok` tool left from an earlier install when exposed); there is no fallback. Claude Code may instead select Grok through the model-neutral `ask-cursor-agent` tool; that route keeps host, provider, Cursor harness, exact catalog ID, and optional display label separate and refuses Auto or cross-provider substitution.
 
 If neither direct transport is exposed, run `ask-llm setup --host cursor` and reload Cursor. The `xai-api` route needs `XAI_API_KEY` in the MCP process environment; keep literal secrets in user-level configuration and never commit them. The `grok-cli` route needs authenticated Grok Build with headless JSON flags visible in `grok --help`. Reload from **Cursor Settings → Tools & MCP** or restart Cursor Agent, then invoke `/grok-pair` again. Unified startup probes both direct harnesses, so a CLI-only login works without setting `ASK_GROK_HARNESS=grok-cli`; the request still pins `harness: "grok-cli"`, and no API fallback occurs. A CLI-only call that omits `harness` fails with a diagnostic naming that pin (or `ASK_GROK_HARNESS=grok-cli`), and an explicit `ASK_GROK_HARNESS` makes startup readiness track that harness alone.
 
@@ -488,7 +487,7 @@ If neither direct transport is exposed, run `ask-llm setup --host cursor` and re
 | Capability | Claude Code | Cursor Agent |
 |---|---|---|
 | `/codex-pair` | Marker-gated continuous hooks plus dashboard | On-demand skill-backed persisted reviewer session |
-| Registration | Claude plugin + `.mcp.json` (Codex only) | Cursor Plugin Agent Skills + `mcp.json` (unified `ask-llm` only, started with `node` from the plugin's own pinned `@ask-llm/mcp` release; split servers user-installed) |
+| Registration | Claude plugin + `.mcp.json` (Codex only) | Cursor Plugin Agent Skills + `mcp.json` (unified `ask-llm` only, started with `node` from the plugin's own pinned `@ask-llm/mcp` release) |
 | Include directories | Per-edit context from marker/project | Explicit safe relative `includeDirs` on first Codex call |
 | Completion gate | Optional Claude Stop hook | Explicit completed/cancelled/failed session report |
 | Cancellation | Claude hook/provider process lifecycle | Cursor MCP AbortSignal/interrupt |
@@ -690,7 +689,7 @@ Ready: Codex, signed in.
 Not installed: Grok, Ollama, Antigravity
 ```
 
-Neither command makes a live call to check a sign-in. **Ready** means the provider's own CLI reports a signed-in account (or `--live` got an answer); quota and model access can still stop a review. **Likely ready** means the sign-in, API key or local model is unchecked, and the line says so. Both prefer a reviewer from another company than your assistant's. JSON and TOON output, and the provider-only `ask-llm-mcp doctor`, do not carry this ending.
+Neither command makes a live call to check a sign-in. **Ready** means the provider's own CLI reports a signed-in account (or `--live` got an answer); quota and model access can still stop a review. **Likely ready** means the sign-in, API key or local model is unchecked, and the line says so. Both prefer a reviewer from another company than your assistant's. See [Workflow names by host](https://lykhoyda.github.io/ask-llm/reference/skills#workflow-names-by-host) for how `ask-llm-review` is invoked in each assistant. JSON and TOON output, and the provider-only `ask-llm-mcp doctor`, do not carry this ending.
 
 The report distinguishes these states:
 
@@ -729,17 +728,17 @@ Source: https://lykhoyda.github.io/ask-llm/operation/authentication.html
 
 Ask LLM connects your host to the provider accounts you already use. Installing and signing in to a provider is your responsibility; setup never performs provider login.
 
-| Provider or route | What must be ready |
-|---|---|
-| [Codex](https://lykhoyda.github.io/ask-llm/providers/codex) | Installed Codex CLI, authenticated account |
-| [Claude](https://lykhoyda.github.io/ask-llm/providers/claude) | Installed Claude Code CLI, authenticated account; a host other than Claude Code |
-| [Grok](https://lykhoyda.github.io/ask-llm/providers/grok) | Authenticated official Grok Build with headless JSON support, or an explicitly configured metered xAI API key |
-| Cursor Agent | Authenticated Cursor CLI and exact model ID from `agent --list-models` |
-| [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Authenticated [supported agy version](https://lykhoyda.github.io/ask-llm/providers/antigravity#prerequisites) with the OS sandbox (`bwrap` + `xdg-dbus-proxy` on Linux, `sandbox-exec` on macOS), or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start (unisolated opt-in has no read-only guarantee) |
-| [Ollama](https://lykhoyda.github.io/ask-llm/providers/ollama) | Running local server and the requested model pulled |
-| [Gemini](https://lykhoyda.github.io/ask-llm/providers/gemini) | Authenticated CLI and an eligible Standard/Enterprise seat |
+| Provider or route | What must be ready | Sign in |
+|---|---|---|
+| [Codex](https://lykhoyda.github.io/ask-llm/providers/codex) | Installed Codex CLI, authenticated account | `codex login` |
+| [Claude](https://lykhoyda.github.io/ask-llm/providers/claude) | Installed Claude Code CLI, authenticated account; a host other than Claude Code | `claude auth login` |
+| [Grok](https://lykhoyda.github.io/ask-llm/providers/grok) | Metered xAI API key (default `xai-api`), or authenticated official Grok Build (`grok-cli`) with headless JSON support | Set `XAI_API_KEY` (default API) or run `grok login` (Grok Build) |
+| Cursor Agent | Authenticated Cursor CLI and exact model ID from `agent --list-models` | `agent login` (or set `CURSOR_API_KEY`) |
+| [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) | Authenticated [supported agy version](https://lykhoyda.github.io/ask-llm/providers/antigravity#prerequisites) with the OS sandbox (`bwrap` + `xdg-dbus-proxy` on Linux, `sandbox-exec` on macOS), or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start (unisolated opt-in has no read-only guarantee) | Run `agy` once and sign in |
+| [Ollama](https://lykhoyda.github.io/ask-llm/providers/ollama) | Running local server and the requested model pulled | None (`ollama pull qwen3.8:27b`) |
+| [Gemini](https://lykhoyda.github.io/ask-llm/providers/gemini) (deprecated, removed in the next major release) | Authenticated CLI and an eligible Standard/Enterprise seat | Run `gemini` once and sign in with Google |
 
-For subscription-backed routes, no separate model API key is needed. Grok's `xai-api` route requires `XAI_API_KEY` in the host's server environment and incurs metered charges. Pin `grok-cli` to use Grok Build rather than the default API route; routes never fail over to one another.
+For subscription-backed routes, no separate model API key is needed. Grok uses xAI's metered API (`xai-api`) by default and needs `XAI_API_KEY` in the host's server environment. To use a Grok Build plan instead, ask for the `grok-cli` harness; routes never fail over to one another.
 
 Provider credentials stay in the provider's login/configuration flow. The xAI API route reads the key from the process environment to authenticate requests; Ask LLM does not log or return it. Keep keys out of committed configuration.
 
@@ -751,7 +750,7 @@ Restart the host after adding a provider or changing its environment. See [diagn
 
 Source: https://lykhoyda.github.io/ask-llm/operation/data-flow.html
 
-The coding assistant gathers the diff, selected files and relevant project context, then sends that material to the provider you choose. The review workflows leave out files whose [names suggest secrets](https://lykhoyda.github.io/ask-llm/workflows/review-changes#what-gets-reviewed) and list them; they do not scan file contents. That provider returns an opinion; your assistant remains the editor. Hosting Ask LLM in Claude Code does not mean Claude is the reviewer, and Claude Code cannot consult a nested Claude session.
+The coding assistant gathers the diff, selected files and relevant project context, then sends that material to the provider you choose. The review workflows leave out files whose [names suggest secrets](https://lykhoyda.github.io/ask-llm/workflows/review-changes#what-gets-reviewed) and list them; they do not scan file contents. This needs the release after 1.13.0. With 1.13.0, check your staged files yourself before a review. That provider returns an opinion; your assistant remains the editor. Hosting Ask LLM in Claude Code does not mean Claude is the reviewer, and Claude Code cannot consult a nested Claude session.
 
 ## Review boundaries
 
@@ -764,13 +763,13 @@ Ask LLM sends no telemetry. Selected hosted providers receive your prompts and c
 
 
 
-For a single-provider call (`ask-llm` with `provider: "gemini"`), only one of the provider lanes fires. For `multi-llm`, both fire in parallel via `Promise.all` inside the Ask LLM process; per-provider failures are isolated, so one provider hitting quota doesn't fail the whole call.
+For a single-provider call (`ask-llm` with a chosen `provider`), only that provider lane fires. For `multi-llm`, every chosen provider runs in parallel via `Promise.all` inside the Ask LLM process; per-provider failures are isolated, so one provider hitting quota doesn't fail the whole call.
 
 ## Connection details
 
 Provider executors apply their own controls:
 
-- **Quota fallback**: Gemini Pro → Flash on `RESOURCE_EXHAUSTED`; Codex `gpt-6.2-sol` → `gpt-6.1-terra` on quota errors; a review you ask for tries `gpt-6.3-astra` first and moves to `gpt-6.2-sol` if that fails
+- **Model fallback**: Codex (`gpt-6.2-sol` → `gpt-6.1-terra`; a review you ask for tries `gpt-6.3-astra` first and moves to `gpt-6.2-sol` if that fails), Claude, Antigravity, and deprecated Gemini fall back automatically; Grok and Ollama never fall back. See the [fallback table](https://lykhoyda.github.io/ask-llm/operation/costs#defaults-fallbacks).
 - **Stdin handling**: Codex needs an EOF-terminated pipe rather than `/dev/null`, otherwise it errors out
 - **PATH resolution**: macOS GUI clients (Claude Desktop) don't inherit your shell's PATH; the server resolves it from your login shell at startup
 - **Live progressive output**: Gemini's `--output-format stream-json` deltas are parsed and forwarded to MCP progress notifications, so users see Gemini's prose unfolding rather than a frozen wait
@@ -799,7 +798,7 @@ Hosted CLI providers (Gemini, Codex, Claude, Antigravity) auto-select a sensible
 
 | Provider | Default | Fallback | Trigger |
 |---|---|---|---|
-| Gemini | `gemini-4-neon` | `gemini-3.8-flash` | `RESOURCE_EXHAUSTED` quota error or "exhausted your capacity" pattern |
+| Gemini (deprecated, removed in the next major release) | `gemini-4-neon` | `gemini-3.8-flash` | `RESOURCE_EXHAUSTED` quota error or "exhausted your capacity" pattern |
 | Codex | `gpt-6.2-sol` | `gpt-6.1-terra` | Quota errors (`rate_limit_exceeded`, `429`, `insufficient_quota`) |
 | Claude | `opus` (Opus 5.6, `claude-opus-5-6`, on most plans) | `sonnet` | Claude Code native fallback when Opus is overloaded or unavailable |
 | Grok | `grok-4.7` (`reasoning.effort=high`) | none | Every error is terminal; requested ID is sent unchanged |
@@ -810,11 +809,11 @@ Structured output includes a model label and `usage.fellBack`. For Antigravity, 
 
 `codex-pair` defaults to `gpt-6.2-sol` at `high` reasoning effort and quota-falls back to `gpt-6.1-terra`. Other unpinned Codex consultations also use `gpt-6.2-sol`. [Reviews you ask for](https://lykhoyda.github.io/ask-llm/providers/codex#reviews-you-ask-for) use `gpt-6.3-astra`, which takes longer and writes more.
 
-Codex uses `medium` reasoning effort for ordinary calls to preserve the previous default behavior. The quality-first `/ask-llm-review` and `/ask-llm-brainstorm` skills use `high`. Direct `ask-llm` with `provider: "codex"` calls can override this with `reasoningEffort` (`low`, `medium`, `high`, `xhigh`, `max`, or `ultra`). `ultra` is opt-in only: Codex's catalog describes it as maximum reasoning with automatic task delegation, so review and brainstorm defaults stay at `high`.
+Codex uses `medium` reasoning effort for ordinary calls to preserve the previous default behavior. The quality-first `ask-llm-review` and `ask-llm-brainstorm` workflows use `high` (see [Workflow names by host](https://lykhoyda.github.io/ask-llm/reference/skills#workflow-names-by-host)). Direct `ask-llm` with `provider: "codex"` calls can override this with `reasoningEffort` (`low`, `medium`, `high`, `xhigh`, `max`, or `ultra`). `ultra` is opt-in only: Codex's catalog describes it as maximum reasoning with automatic task delegation, so review and brainstorm defaults stay at `high`.
 
 ## Account costs
 
-Review calls consume the quota or billing of the provider account you authenticate. Ask LLM does not enable billing, buy credits, or alter spending limits. Grok's metered xAI API is an explicit option requiring `XAI_API_KEY`; Grok Build and Cursor routes follow their own plans. Ollama uses local compute. Model agreement does not prove correctness.
+Review calls consume the quota or billing of the provider account you authenticate. Ask LLM does not enable billing, buy credits, or alter spending limits. Grok uses xAI's metered API by default and needs your key (`XAI_API_KEY`). To use a Grok Build plan instead, ask for the `grok-cli` harness; Grok Build and Cursor routes follow their own plans. Ollama uses local compute. Model agreement does not prove correctness.
 
 ## Choosing a Provider
 
@@ -825,27 +824,27 @@ Different providers excel at different things. Pick by what you're doing, not by
 | Targeted code reasoning, refactor critique | **Codex** | GPT-6.3 Astra reviews by default, other questions use GPT-6.2 Sol; see [Codex Pair](https://lykhoyda.github.io/ask-llm/advanced/codex-pair#configuration-knobs) for pair-review defaults |
 | Claude second opinion while working in Codex | **Claude** | Opus 5.6 (`opus`) review through Claude Code CLI, with native session continuation and read-only file access |
 | Grok 4.7 independent critique | **Grok** | Exact model selection, configurable reasoning depth, structured JSON Schema output |
-| Private / air-gapped analysis | **Ollama** | Runs locally, nothing leaves your machine |
+| Private / air-gapped analysis | **Ollama** | Stays on your machine with a local `OLLAMA_HOST` |
 | Antigravity second opinion | **Antigravity** | Unified `ask-llm` with `provider: "antigravity"` (isolated automatically on Linux and macOS, or `ASK_ANTIGRAVITY_ALLOW_UNISOLATED=1` where the OS sandbox cannot start). See [Google's Antigravity terms and account checks](https://lykhoyda.github.io/ask-llm/providers/antigravity). |
-| Gemini CLI review | **Gemini** | An [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini). Access to the pinned models is unverified. |
-| "What do they all think?" comparison | **Multi-LLM** (`multi-llm` tool or `/ask-llm-compare` skill) | Parallel dispatch, see all responses side-by-side |
-| Code review with verified findings | **`/ask-llm-multi-review` skill** | Antigravity + Codex in parallel, then verifies each finding against source |
+| Gemini CLI review (deprecated, removed in the next major release) | **Gemini** | Use Antigravity for Google models; Gemini requires an [existing, eligible Gemini Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini) and access to the pinned models is unverified. |
+| "What do they all think?" comparison | **Multi-LLM** (`multi-llm` tool or `ask-llm-compare`) | Parallel dispatch, see all responses side-by-side |
+| Code review with verified findings | **`ask-llm-multi-review`** | Antigravity + Codex in parallel, then verifies each finding against source |
 
 ## Overriding the Model
-
-For a Gemini CLI model override, see [Flash-Lite configuration and seat eligibility](https://lykhoyda.github.io/ask-llm/providers/gemini#flash-lite).
 
 Pass `model` explicitly when you have a reason to:
 
 ```text
-Use ask-llm with provider gemini and model gemini-3.8-flash to quickly check this CSS file
+Use ask-llm with provider codex and model gpt-6.1-terra to quickly check this CSS file
 ```
 
 Or programmatically:
 
 ```json
-{ "name": "ask-llm", "arguments": { "provider": "gemini", "model": "gemini-3.8-flash", "prompt": "..." } }
+{ "name": "ask-llm", "arguments": { "provider": "codex", "model": "gpt-6.1-terra", "prompt": "..." } }
 ```
+
+For the deprecated Gemini CLI provider (removed in the next major release), see [Flash-Lite configuration and seat eligibility](https://lykhoyda.github.io/ask-llm/providers/gemini#flash-lite).
 
 For Grok, choose the harness first. Discover API IDs with authenticated `GET https://api.x.ai/v1/models`, or CLI IDs with `grok models`, then pass the desired ID unchanged. Reasoning depth is a separate `reasoningEffort` parameter (`low`, `medium`, `high`, `xhigh`), not a model suffix. There is no harness or model fallback. Cursor Agent is separate and model-neutral: `ask-cursor-agent` requires a canonical provider family (`claude`, `codex`, `gemini`, `grok`) plus an exact account ID from `agent --list-models` (for example a Cursor Grok ID may differ from xAI's API ID); the ID must belong to that family, and Cursor Auto or other noncanonical IDs are refused.
 
@@ -871,7 +870,7 @@ Use the unified `ask-llm` tool with `provider: "antigravity"`. For model and eff
 
 | Provider | Context window | Cost model |
 |---|---|---|
-| Gemini CLI | Depends on available model | Existing, eligible Gemini Code Assist Standard or Enterprise seat |
+| Gemini CLI (deprecated, removed in the next major release) | Depends on available model | Existing, eligible Gemini Code Assist Standard or Enterprise seat |
 | Codex GPT-6.3 Astra / GPT-6.2 Sol | Per OpenAI's published context window | Your authenticated account’s quota/billing |
 | Grok 4.7 | 500k tokens on xAI API | API is metered; Grok CLI follows its authenticated plan |
 | Cursor Agent harness | Per selected catalog model | Included usage/on-demand spend follows the user's Cursor plan; Ask LLM never changes spend settings |
@@ -891,11 +890,11 @@ This is in-memory only; no persistence to disk, resets when the MCP server resta
 ## Recommendations by Use Case
 
 - **General code review** → defaults are correct; let the fallback chain handle quota
-- **Whole-codebase analysis with Google** → use the [Gemini CLI route](https://lykhoyda.github.io/ask-llm/providers/gemini) if you have an eligible seat, or review the [Antigravity route prerequisites](https://lykhoyda.github.io/ask-llm/providers/antigravity#prerequisites).
-- **Quick fixes, fast iteration** → request Flash or `gpt-6.1-terra` explicitly to skip the flagship→fallback round-trip
-- **Grok consultation** → `ask-grok`; confirm xAI pricing and data transfer first, then use exact model IDs with no fallback
-- **Privacy-sensitive code** → `ask-ollama`, never leaves your machine
-- **Multi-perspective debate** → `multi-llm` or `/ask-llm-brainstorm` skill; Claude weighs verified vs inferred
+- **Whole-codebase analysis with Google** → use [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity#prerequisites) (the [Gemini CLI route](https://lykhoyda.github.io/ask-llm/providers/gemini) is deprecated and removed in the next major release)
+- **Quick fixes, fast iteration** → request `gpt-6.1-terra` or `gemini-4-hydrogen` explicitly to skip the flagship→fallback round-trip
+- **Grok consultation** → `ask-llm` with `provider: "grok"`; confirm xAI pricing and data transfer first (or pass `harness: "grok-cli"` for a Grok Build plan), then use exact model IDs with no fallback
+- **Privacy-sensitive code** → `ask-llm` with `provider: "ollama"`, stays on your machine with a local `OLLAMA_HOST`
+- **Multi-perspective debate** → `multi-llm` or `ask-llm-brainstorm`; Claude weighs verified vs inferred
 
 
 ## Advanced
@@ -906,7 +905,7 @@ Source: https://lykhoyda.github.io/ask-llm/advanced/codex-pair.html
 
 In the portable `/codex-pair` skill, a positively identified Codex writer with a Codex reviewer ends before setup or consent in one message: the same family reviewing itself is not an independent review; use `/grok-pair`; `completed (not applicable)`. It asks no question and makes no review call. This depends on the writer's model family, never the host name: Cursor and Pi can run other families. An unknown writer or a different provider keeps the existing adapter behavior. Pi's native `/codex-pair` command also supports explicit Claude review of Codex-family edits after reviewer consent.
 
-Codex-pair supports each host with a different lifecycle adapter. The detailed detached-worker and Stop-gate material on this page describes **Claude Code**. On **Cursor Agent** there is no background reviewer: `/codex-pair` runs an on-demand, consent-gated persisted Codex session (through a user-installed `ask-codex` leaf when exposed, otherwise the fully pinned unified `ask-llm`) and the `-ack`/`-pause`/`-resume` toggles are not exposed; see [Cursor Agent Host](https://lykhoyda.github.io/ask-llm/compatibility/cursor). On **Pi**, successful `tool_result` edit/write events feed an in-process debounce; findings are delivered with non-triggering `steer`; the marker, project trust and consent for the selected reviewer and canonical project are required; shutdown aborts active review work; blocking Stop-gate and one-shot print parity are unsupported. See [Pi Host Support](https://lykhoyda.github.io/ask-llm/compatibility/pi#pi-codex-pair-consent).
+Codex-pair supports each host with a different lifecycle adapter. The detailed detached-worker and Stop-gate material on this page describes **Claude Code**. On **Cursor Agent** there is no background reviewer: `/codex-pair` runs an on-demand, consent-gated persisted Codex session (through the fully pinned unified `ask-llm`, or an `ask-codex` tool left from an earlier install when exposed) and the `-ack`/`-pause`/`-resume` skills are installed but do not control a Cursor session; end or restart it instead; see [Cursor Agent Host](https://lykhoyda.github.io/ask-llm/compatibility/cursor). On **Pi**, successful `tool_result` edit/write events feed an in-process debounce; findings are delivered with non-triggering `steer`; the marker, project trust and consent for the selected reviewer and canonical project are required; shutdown aborts active review work; blocking Stop-gate and one-shot print parity are unsupported. See [Pi Host Support](https://lykhoyda.github.io/ask-llm/compatibility/pi#pi-codex-pair-consent).
 
 **codex-pair** is the plugin's flagship feature: continuous, opt-in code review where Codex reviews eligible files Claude edits. It is the recall-first complement to the on-demand `/codex-review` skill. Setup never enables pairing. The hook is always loaded but **requires a project marker and a separate user-owned Codex grant** and stays completely silent (zero cost, zero Codex calls) until a project opts in. Once enabled, a burst of edits to one file coalesces into a single debounced review of the **settled** file state, run by a detached worker; verdicts surface to Claude on both hook channels (transcript `systemMessage` plus model-visible `additionalContext`) and drain on the next edit, the next user prompt, or at turn end via the Stop hook.
 
@@ -1014,7 +1013,7 @@ In an existing version 2 file, preserve other projects and keep only one entry p
 
 `/codex-pair` setup on Claude Code appends that line to git's local exclude file, the path `git rev-parse --git-path info/exclude` prints. A linked worktree has a `.git` file rather than a folder, so the path comes from git; all worktrees of a repository share that file. Setup never edits `.gitignore` and skips the exclude entry when git already ignores the entire `.codex-pair/` directory. It verifies directory-wide exclusion after appending and exits non-zero if higher-priority rules still prevent it. Add the line to `.gitignore` or your global ignore file yourself if you prefer.
 
-For a new contributor or a fresh worktree, commit a template at `.codex-pair.example/context.md` in the repository root: `/codex-pair` copies it with no questions, and each developer can then edit their own copy. You can run the same step directly from the project with `node packages/llm-mcp/scripts/codex-pair-log.mjs setup`. Its first word reports the outcome: `created`, `exists`, `no-template`, `not-git`, `invalid-template`, `invalid-marker` or `ignore-failed`. Templates and markers must be regular files inside the repository with no symlinked path components; invalid paths are refused before copying or changing ignore rules. Setup verifies directory-wide exclusion before copying a template; exclusion failure leaves no new marker. Status warns when an existing marker's directory is unignored and names the setup command to fix it without overwriting the marker.
+For a new contributor or a fresh worktree, commit a template at `.codex-pair.example/context.md` in the repository root: `/codex-pair` copies it with no questions, and each developer can then edit their own copy. You can run the same step directly from the project with `node "$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs" setup`. Its first word reports the outcome: `created`, `exists`, `no-template`, `not-git`, `invalid-template`, `invalid-marker` or `ignore-failed`. Templates and markers must be regular files inside the repository with no symlinked path components; invalid paths are refused before copying or changing ignore rules. Setup verifies directory-wide exclusion before copying a template; exclusion failure leaves no new marker. Status warns when an existing marker's directory is unignored and names the setup command to fix it without overwriting the marker.
 
 Once present, every `Edit` / `Write` / `MultiEdit` triggers a Codex review of the changed file. HIGH and MED concerns appear to Claude as a system reminder on the next turn, prefixed with `[codex-pair]` and the file path:
 
@@ -1134,7 +1133,8 @@ For typical opted-in projects (small surface where review depth matters), the co
 |---|---|
 | Temporarily for this project | `/codex-pair-pause` (resume with `/codex-pair-resume`) |
 | Permanently for this project | `rm -rf .codex-pair/` |
-| Just this Claude Code session | `/plugin disable ask-llm` |
+| Until you enable it again | `/plugin disable ask-llm` |
+| Just this Claude Code session | Start Claude Code with `CODEX_PAIR_DISABLED=1` |
 | Just this command | `CODEX_PAIR_DISABLED=1 <command>` |
 
 ## Stop gate (opt-in)
@@ -1188,27 +1188,29 @@ Any error in the stop-gate hook (missing log, parse error, git unavailable) warn
 
 ### Inspecting log activity: the `codex-pair-log` CLI
 
-Shipped alongside the hook at `packages/llm-mcp/scripts/codex-pair-log.mjs`. Log and status commands walk up from cwd to find the marker (same gate as the hook), then read the sibling `.codex-pair/log.jsonl`. Useful for "is the hook actually running" diagnostics and for forensic analysis of what's been reviewed. The `setup` subcommand can run before a marker exists; see [Setup](#setup).
+Shipped inside the global `@ask-llm/mcp` install at `$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs`. Log and status commands walk up from cwd to find the marker (same gate as the hook), then read the sibling `.codex-pair/log.jsonl`. Useful for "is the hook actually running" diagnostics and for forensic analysis of what's been reviewed. The `setup` subcommand can run before a marker exists; see [Setup](#setup).
 
 ```bash
+PAIR_LOG="$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs"
+
 # Read-only status: resolved configuration, disable/pause state, last five reviews
-node packages/llm-mcp/scripts/codex-pair-log.mjs --status
+node "$PAIR_LOG" --status
 
 # Default: last 10 entries
-node packages/llm-mcp/scripts/codex-pair-log.mjs
+node "$PAIR_LOG"
 
 # Aggregate stats: verdict breakdown, top 5 files, cache hit rate, fallback frequency
-node packages/llm-mcp/scripts/codex-pair-log.mjs --summary
+node "$PAIR_LOG" --summary
 
 # Filter to one file's history (including reviews logged through another path to the same file)
-node packages/llm-mcp/scripts/codex-pair-log.mjs --file src/billing/charge.ts
+node "$PAIR_LOG" --file src/billing/charge.ts
 
 # Only the last 24 hours
-node packages/llm-mcp/scripts/codex-pair-log.mjs --since 24h --latest 50
+node "$PAIR_LOG" --since 24h --latest 50
 
 # Pairing evidence for the last 24 hours
-node packages/llm-mcp/scripts/codex-pair-log.mjs --report --since 24h
-node packages/llm-mcp/scripts/codex-pair-log.mjs --report --since 24h --json
+node "$PAIR_LOG" --report --since 24h
+node "$PAIR_LOG" --report --since 24h --json
 ```
 
 `--report` uses the repository marker found from the current directory. By default it covers all retained log entries, including Pi reviews. With `--since`, review counts, findings and attributions use the selected window, and the report includes pause windows that overlap it. **HIGH blocking now** uses the full retained log and the current Stop gate's rules, including marker opt-in, the file's dirty state and current content, and acknowledgements. Other unacknowledged HIGHs are listed separately.
@@ -1219,7 +1221,7 @@ The current coverage section lists eligible dirty files as pending, failed, or n
 
 If coverage cannot be determined because Git scanning, marker reading, or reviewer configuration fails in the project or a registered sibling, `--report` exits with an error instead of returning empty coverage. A disappeared sibling marker is skipped. In a non-Git project, historical metrics remain available, with no files in Git coverage.
 
-From the project directory, the same CLI accepts `pause` and `resume` to change the sentinel and record transitions. Use `ack <hash>` with a non-empty reason on stdin to acknowledge a finding. For example, pipe `printf '%s\n' 'Accepted pending follow-up'` to `node packages/llm-mcp/scripts/codex-pair-log.mjs ack fc69d46835dfd2ab`.
+From the project directory, the same CLI accepts `pause` and `resume` to change the sentinel and record transitions. Use `ack <hash>` with a non-empty reason on stdin to acknowledge a finding. For example, pipe `printf '%s\n' 'Accepted pending follow-up'` to `node "$PAIR_LOG" ack fc69d46835dfd2ab`.
 
 `--status` reads the same resolver as the hook and works before any review is logged; a missing marker produces an error. It reports `disabled (CODEX_PAIR_DISABLED=1)`, `paused (manual|quota|failures)`, `disabled (missing user-owned Codex grant)` or `active`. An invalid or same-family reviewer also reports `disabled` with the refusal reason, unless the disable switch or a pause takes precedence. For valid configuration it shows the reviewer, model, fallback, effort, threshold, timeout, file-size limit, debounce settings and `Guards turn end on: HIGH` or `nothing`. Claude review labels fallback and effort as unused.
 
@@ -1241,35 +1243,10 @@ Some Claude Code installations don't auto-invoke plugin-declared PostToolUse hoo
 
 **Quick diagnostic**: edit any file under your marker-anchored project. If `.codex-pair/log.jsonl` mtime doesn't advance within ~60s, you're hitting the dispatch bug.
 
-**Workaround**: add a `hooks.PostToolUse` block to your **project-local** `.claude/settings.local.json` (per-developer; gitignored by convention) that invokes the hook script directly, bypassing the plugin-dispatch path. Pick the command form that matches your use case:
+<span id="form-a-plugin-maintainer-you-re-working-on-the-ask-llm-repo-itself"></span>
+<span id="form-b-plugin-user-you-installed-via-marketplace"></span>
 
-#### Form A: Plugin maintainer (you're working on the ask-llm repo itself)
-
-Point at the local repo source via `$PWD` so the path resolves to whatever directory Claude Code was launched in (the workspace root). Always reflects your current branch's working tree: no manual update on version bumps, no hardcoded absolute paths to maintain, and the same config works for every contributor regardless of where they cloned the repo:
-
-```json
-{
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'node \"$PWD/packages/llm-mcp/scripts/codex-pair-watch.mjs\"'"
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Caveats:
-- Requires launching Claude Code from the repo root (so `$PWD` resolves there). If you launch from a parent directory the hook silently fails; easy to spot via `node packages/llm-mcp/scripts/codex-pair-log.mjs --latest`.
-- Requires a POSIX shell (`sh`) in `PATH`, which macOS and Linux have natively.
-
-#### Form B: Plugin user (you installed via marketplace)
+**Workaround**: add a `hooks.PostToolUse` block to your **project-local** `.claude/settings.local.json` (per-developer; gitignored by convention) that invokes the hook script directly, bypassing the plugin-dispatch path. (Contributors working on the `ask-llm` repository itself can use the local source-tree form in [`docs/CONTRIBUTING.md`](https://github.com/Lykhoyda/ask-llm/blob/main/docs/CONTRIBUTING.md#local-codex-pair-hook-workaround).)
 
 Resolve the highest semver-sorted version from the cache at invocation time with Node's cross-platform numeric sort, so the workaround keeps working across plugin updates without relying on GNU-only `sort -V`:
 
@@ -1293,9 +1270,11 @@ Resolve the highest semver-sorted version from the cache at invocation time with
 
 The Node command picks the highest numeric semver directory under the cache and passes the hook payload through inherited stdin. It is a silent no-op if no install is present.
 
-#### After either form
+<span id="after-either-form"></span>
 
-Fully quit and restart Claude Code to pick up the new hook config; `/reload-plugins` refreshes plugin files but does not re-register hooks in the current session. After restarting, the next Edit/Write/MultiEdit should fire the hook automatically. Verify with `node <plugin-path>/scripts/codex-pair-log.mjs --latest` or a new `.codex-pair/log.jsonl` entry (typical wall clock 5-30s per call).
+#### After adding the workaround
+
+Fully quit and restart Claude Code to pick up the new hook config; `/reload-plugins` refreshes plugin files but does not re-register hooks in the current session. After restarting, the next Edit/Write/MultiEdit should fire the hook automatically. Verify with `node "$(npm root -g)/@ask-llm/mcp/scripts/codex-pair-log.mjs" --latest` or a new `.codex-pair/log.jsonl` entry (typical wall clock 5-30s per call).
 
 Note: this workaround is per-developer (project-local) and gitignored. Once Claude Code's plugin-hook dispatch is fixed upstream, you can remove the `hooks` block and rely on the plugin's own registration again.
 
@@ -1310,7 +1289,7 @@ Claude Code's `/grok-pair` selects one immutable Grok route: `cursor-agent` (pre
 /grok-pair route=xai-api model=grok-4.7 effort=xhigh review this change
 ```
 
-On Claude Code, setup registers the connection for Cursor and direct Grok tools; the Claude adapter itself bundles only Codex. The unified `ask-llm` tool is used only with provider, harness, exact model, and effort pinned. When Cursor itself hosts `/grok-pair`, it avoids recursive Cursor invocation and offers only explicit API/CLI routes through `ask-grok` or that fully pinned unified form; missing tools produce `.cursor/mcp.json` plus Cursor Tools & MCP reload guidance, never Claude-only setup commands.
+On Claude Code, setup registers the connection for Cursor and direct Grok tools; the Claude adapter itself bundles only Codex. The unified `ask-llm` tool is used only with provider, harness, exact model, and effort pinned. When Cursor itself hosts `/grok-pair`, it avoids recursive Cursor invocation and offers only explicit API/CLI routes through that fully pinned unified form (or an `ask-grok` tool left from an earlier install); missing tools produce `.cursor/mcp.json` plus Cursor Tools & MCP reload guidance, never Claude-only setup commands.
 
 On Pi this workflow refuses because a dedicated Grok consent/lifecycle adapter is not available. Setup leaves pairing off on every host. See [Cursor host notes](https://lykhoyda.github.io/ask-llm/compatibility/cursor#grok-pair-route-safety) and [costs](https://lykhoyda.github.io/ask-llm/operation/costs).
 
@@ -1371,6 +1350,10 @@ If you raise `GMCPT_TIMEOUT_MS` or a provider-specific limit (`ASK_CODEX_TIMEOUT
 
 Source: https://lykhoyda.github.io/ask-llm/advanced/enterprise-gemini.html
 
+::: danger Deprecated
+The Gemini CLI provider is deprecated and will be removed in the next major release of Ask LLM. Use [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) for Google models.
+:::
+
 Gemini CLI requires an existing, eligible Code Assist Standard or Enterprise seat. Check your organisation's data-transfer policy before sending project material. See the [Gemini provider reference](https://lykhoyda.github.io/ask-llm/providers/gemini) for account eligibility and failure behavior.
 
 Ask LLM normally supplies Gemini workspace-trust settings for the current directory. Set `ASK_GEMINI_REQUIRE_WORKSPACE_TRUST=1` to require explicit workspace trust instead; untrusted directories then block. User-scope Gemini registrations load only in trusted folders. See [environment variables](https://lykhoyda.github.io/ask-llm/reference/environment-variables).
@@ -1381,11 +1364,13 @@ Gemini CLI ships a sandboxed code-execution environment that lets the model writ
 Gemini CLI sandbox mode requires the same [account eligibility](https://lykhoyda.github.io/ask-llm/providers/gemini) as other Gemini CLI calls.
 :::
 
-## Why isn't there a `sandbox` parameter on `ask-gemini` anymore?
+<span id="why-isn-t-there-a-sandbox-parameter-on-ask-gemini-anymore"></span>
 
-The `ask-gemini` MCP tool schema was simplified from 8 parameters to 2 (`prompt` + `model`) for token efficiency and to reduce LLM-induced parameter hallucinations. The `sandbox` parameter was one of the casualties; it's a niche feature that most users don't need, and exposing it added noise to every Claude/Codex/Cursor instance loading the tool definition.
+## Why isn't there a `sandbox` parameter on Gemini MCP calls?
 
-The underlying executor still supports sandbox mode programmatically; only the MCP-facing schema dropped it.
+The unified `ask-llm` tool has a `sandbox` parameter, but it works only with `provider: "codex"` and is refused when `provider` is `"gemini"` (the legacy `ask-gemini` tool omitted `sandbox` too). Keeping Gemini's sandbox out of the MCP tool schema reduces noise and parameter hallucinations for a niche feature most users do not need.
+
+The underlying Gemini executor still supports sandbox mode programmatically; only the MCP-facing schema omits Gemini sandbox control.
 
 ## How to use sandbox mode today
 
@@ -1409,7 +1394,7 @@ The plugin's `ask-gemini-run` binary (a small node wrapper) also passes through 
 - Quick proof-of-concepts where you want runtime evidence, not just code
 - Learning: see code execute with real output
 
-For most workflows (review, analysis, refactor suggestions), sandbox is unnecessary and the simpler `ask-gemini` / `ask-llm` MCP tools are the right call.
+For most workflows (review, analysis, refactor suggestions), sandbox is unnecessary; use `ask-llm` with `provider: "gemini"`.
 
 ## Limitations
 
@@ -1450,12 +1435,20 @@ After a global install, use `ask-llm doctor` for host and provider states. The o
 
 Provider CLI is not installed or not on PATH
 
-A provider CLI is missing or not on PATH. Install:
+A provider CLI is missing or not on PATH. Install and sign in:
 
 ```bash
 # Codex
-npm install -g @openai/codex
-# then follow the codex CLI's auth instructions
+npm install -g @openai/codex && codex login
+
+# Claude Code (for non-Claude hosts)
+npm install -g @anthropic-ai/claude-code && claude auth login
+
+# Antigravity (install agy >=1.5.9 from https://antigravity.google, then run agy once to sign in)
+agy --version
+
+# Grok (default xAI API uses XAI_API_KEY; Grok Build CLI uses grok login)
+grok login
 
 # Ollama (https://ollama.com)
 ollama pull qwen3.8:27b
@@ -1491,12 +1484,14 @@ If it's still failing:
       "command": "/absolute/path/to/ask-llm-mcp",
       "args": [],
       "env": {
-        "ASK_LLM_PATH": "/usr/local/bin:/opt/homebrew/bin:$HOME/.nvm/versions/node/v24.0.0/bin"
+        "ASK_LLM_PATH": "/usr/local/bin:/opt/homebrew/bin:/Users/you/.nvm/versions/node/v24.0.0/bin"
       }
     }
   }
 }
 ```
+
+Write the full path; JSON configuration does not expand `$HOME` or `~`.
 
 3. Restart your MCP client completely (not just reload).
 
@@ -1543,17 +1538,22 @@ Earlier cache-based registrations can contain stale package metadata. Use [Migra
 
 Provider CLI isn't authenticated
 
-Each provider has its own auth flow:
+Each provider has its own auth flow (see [Authentication](https://lykhoyda.github.io/ask-llm/operation/authentication)):
 
-- **Gemini:** Sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini). Individual access ended June 18, 2026. If you choose Antigravity through Ask LLM, check [Google's Antigravity terms and the local prerequisites](https://lykhoyda.github.io/ask-llm/providers/antigravity).
-- **Codex**: follow `codex` CLI's auth instructions (varies by version)
-- **Ollama**: no auth needed; Ollama just needs to be running locally
+- **Codex:** run `codex login`
+- **Claude:** run `claude auth login`
+- **Grok:** set `XAI_API_KEY` for the default `xai-api` route, or run `grok login` for Grok Build (`grok-cli`)
+- **Antigravity:** run `agy` once to sign in, and confirm [Google's Antigravity terms and the local prerequisites](https://lykhoyda.github.io/ask-llm/providers/antigravity)
+- **Ollama:** no auth needed; Ollama just needs to be running locally
+- **Gemini (deprecated, removed in the next major release):** run `gemini` once and sign in with the account assigned to your [existing, eligible Code Assist Standard or Enterprise seat](https://lykhoyda.github.io/ask-llm/providers/gemini). Individual access ended June 18, 2026.
 
 Verify each CLI works directly before blaming the MCP server:
 
 ```bash
-gemini "Hello"
-codex exec --skip-git-repo-check "Hello"
+codex login status
+claude auth status
+grok models
+agy --version
 curl http://localhost:11434/api/tags    # Ollama
 ```
 
@@ -1578,32 +1578,27 @@ If both the default model and its fallback hit quota, the call fails with both e
 
 Provider call exceeded the per-provider wall-clock timeout
 
-Defaults differ by provider: **codex 800s** (reasoning models routinely take 5–10 min on substantive prompts), **gemini 210s** (stream-json emits tokens incrementally, usually fast enough). Resolution ladder: per-provider env var > `GMCPT_TIMEOUT_MS` > provider default.
+Defaults differ by provider: **codex 800s** (reasoning models routinely take 5–10 min on substantive prompts), **claude 600s**, **grok 600s**, **cursor-harness 600s**, **ollama 600s**, **antigravity 300s** (900s for `gemini-4-carbon-high`), and **gemini 210s** (deprecated). Resolution ladder: per-provider env var > `GMCPT_TIMEOUT_MS` > provider default.
 
 For long analyses (large diffs, deep Codex reasoning):
 
-1. **Override codex's timeout** when only codex is slow:
+1. **Override a single provider's timeout** when only one route is slow (for example `ASK_CODEX_TIMEOUT_MS`, `ASK_CLAUDE_TIMEOUT_MS`, `ASK_GROK_TIMEOUT_MS`, `ASK_CURSOR_TIMEOUT_MS`, `ASK_OLLAMA_TIMEOUT_MS`, `ASK_ANTIGRAVITY_TIMEOUT_MS`, or `ASK_GEMINI_TIMEOUT_MS`):
    ```json
    { "env": { "ASK_CODEX_TIMEOUT_MS": "1200000" } }   // 20 minutes
    ```
 
-2. **Override gemini's timeout** independently:
+2. **Lift every provider at once** with the global override:
    ```json
-   { "env": { "ASK_GEMINI_TIMEOUT_MS": "600000" } }   // 10 minutes
+   { "env": { "GMCPT_TIMEOUT_MS": "1200000" } }       // applies to every provider
    ```
 
-3. **Lift both at once** with the global override (kept for backward compatibility):
-   ```json
-   { "env": { "GMCPT_TIMEOUT_MS": "1200000" } }       // applies to gemini AND codex
-   ```
+3. **For multi-provider review skills** (`ask-llm-multi-review`, `ask-llm-brainstorm`), large diffs may take 5–15 min; use the diff size policy in those skills (filter docs/binaries, truncate above 150KB) to keep them tractable.
 
-4. **For multi-provider review skills** (`/multi-review`, `/brainstorm`), large diffs may take 5–15 min; use the diff size policy in those skills (filter docs/binaries, truncate above 150KB) to keep them tractable.
-
-5. **For very large prompts**, consider splitting the work or using `ask-gemini` with `includeDirs` instead of one giant prompt.
+4. **For very large prompts**, consider splitting the work or using `ask-llm` with provider `codex`, `claude`, or `antigravity` and `includeDirs` instead of one giant prompt.
 
 Note: Claude Desktop has its own client-side timeout (~4 min on some setups) that runs independently of the server. Raising server-side timeouts past that gives the REPL and direct executor calls more headroom but won't help Claude Desktop sessions specifically.
 
-To check the resolved per-provider timeouts on your machine, run `ask-llm:diagnose`; its `Timeouts:` line shows the effective values for both codex and gemini.
+To check the resolved per-provider timeouts on your machine, run `ask-llm doctor` or `ask-llm:diagnose`; its `Timeouts:` line shows the effective values for `codex`, `claude`, `grok`, `cursor-harness`, and `gemini`.
 
 
 
@@ -1641,9 +1636,7 @@ The brainstorm-coordinator agent uses the correct pattern (single foreground blo
 
 MCP message size limits or executor timeout
 
-For Gemini, large responses are chunked automatically; Claude can call `fetch-chunk` to retrieve subsequent chunks from the cached response.
-
-For Codex / Ollama, very large responses can hit the MCP message limit. Workarounds:
+Very large responses can hit the MCP message limit. Workarounds:
 
 - Ask for shorter responses ("3 bullets max", "1-paragraph summary")
 - Split the work; run the prompt twice with narrower scope
@@ -1719,7 +1712,7 @@ There is one install line on [Install](https://lykhoyda.github.io/ask-llm/start/
 
 ## What does a review cost?
 
-Calls consume the selected account's quota or billing. Subscription-backed routes need no separate model API key. Grok's xAI API is an explicit metered option requiring a key; Grok Build and Cursor follow their plans. Ollama uses local compute. See [Costs and fallbacks](https://lykhoyda.github.io/ask-llm/operation/costs).
+Calls consume the selected account's quota or billing. Subscription-backed routes need no separate model API key. Grok uses xAI's metered API by default and needs your key (`XAI_API_KEY`); to use a Grok Build plan instead, ask for the `grok-cli` harness. Grok Build and Cursor follow their plans. Ollama uses local compute. See [Costs and fallbacks](https://lykhoyda.github.io/ask-llm/operation/costs).
 
 ## Can Codex ask Claude?
 
@@ -1735,7 +1728,7 @@ See [Hosts](https://lykhoyda.github.io/ask-llm/compatibility/hosts). Claude Desk
 
 ## Why is Gemini restricted?
 
-The provider requires an eligible Code Assist Standard/Enterprise seat. See [Enterprise environments / Gemini](https://lykhoyda.github.io/ask-llm/advanced/enterprise-gemini) and the [provider reference](https://lykhoyda.github.io/ask-llm/providers/gemini). Ask LLM cannot grant provider eligibility.
+The Gemini CLI provider is deprecated and will be removed in the next major release; use [Antigravity](https://lykhoyda.github.io/ask-llm/providers/antigravity) for Google models. Until then, Gemini requires an eligible Code Assist Standard/Enterprise seat. See [Enterprise environments / Gemini](https://lykhoyda.github.io/ask-llm/advanced/enterprise-gemini) and the [provider reference](https://lykhoyda.github.io/ask-llm/providers/gemini). Ask LLM cannot grant provider eligibility.
 
 ## Where does my code go?
 
